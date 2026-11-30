@@ -131,7 +131,8 @@ describe("buildEarnTokenRows", () => {
 
   it("falls back through symbol, then balance code, then a truncated id", () => {
     // The live catalog returns symbol AND name null for native XLM, so symbol
-    // cannot be the only source of the display code.
+    // cannot be the only source of the display code. A reserve that isn't
+    // native and has neither ends at a truncated id.
     const { supported } = buildEarnTokenRows({
       options: [option({ symbol: null, name: null })],
       poolId: POOL_ID,
@@ -216,6 +217,29 @@ describe("buildEarnTokenRows", () => {
     });
 
     expect(supported[0].isNative).toBe(true);
+  });
+
+  // The catalog reports native XLM with no symbol and no name, and an
+  // unfunded account holds no XLM to read the code from, so the native
+  // contract itself has to name it, as the extension does. A truncated id
+  // ("CDLZ…") would also reach the "Not enough" sheet, its Buy check and the
+  // analytics.
+  it("names native XLM by its contract when the account holds none", () => {
+    const { supported } = buildEarnTokenRows({
+      options: [
+        option({
+          assetId: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+          symbol: null,
+          name: null,
+        }),
+      ],
+      poolId: POOL_ID,
+      balances: {} as never,
+      networkDetails: { network: NETWORKS.TESTNET } as never,
+      findBalance: () => undefined,
+    });
+
+    expect(supported[0].code).toBe("XLM");
   });
 
   // XLM's total includes the minimum balance, which can't be deposited.

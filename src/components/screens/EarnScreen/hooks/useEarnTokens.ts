@@ -5,6 +5,7 @@ import { BlendCatalogPool, BlendEarnAssetOption } from "config/blendTypes";
 import {
   DEFAULT_DECIMALS,
   mapNetworkToNetworkDetails,
+  NATIVE_TOKEN_CODE,
   NetworkDetails,
 } from "config/constants";
 import { logger } from "config/logger";
@@ -153,16 +154,22 @@ export const buildEarnTokenRows = ({
     const balance = findBalance(option.assetId, balances, networkDetails);
     const total = balance?.total ? getBalanceInWholeUnits(balance) : null;
 
+    const isNative = option.assetId === nativeContractId;
+
     // `symbol` is null for native XLM on the live catalog, so it cannot be the
     // only source of the display code — taking it alone renders the row with no
     // token code at all. `name` is never shown as is: for classic assets the
     // catalog returns the canonical there ("USDC:GA5ZSEJY…"), not a friendly
-    // name, so only its code half is a candidate, as in the extension.
+    // name, so only its code half is a candidate, as in the extension. Native
+    // XLM's name is null too, and an unfunded account has no XLM balance to
+    // read the code from, so the native contract names it, as in the
+    // extension.
     const balanceCode = balance && "token" in balance ? balance.token.code : "";
     const code =
       option.symbol ||
       balanceCode ||
       parseCanonicalAsset(option.name)?.code ||
+      (isNative ? NATIVE_TOKEN_CODE : "") ||
       `${option.assetId.slice(0, 4)}…`;
 
     const row: EarnTokenOption = {
@@ -178,7 +185,7 @@ export const buildEarnTokenRows = ({
       apy: offer.supplyApy,
       poolId: offer.id,
       canonicalId: option.name,
-      isNative: option.assetId === nativeContractId,
+      isNative,
       balance,
     };
 

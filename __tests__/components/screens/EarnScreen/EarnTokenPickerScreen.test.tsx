@@ -1054,6 +1054,17 @@ describe("EarnTokenPickerScreen", () => {
       expect(getByText("0 XLM")).toBeTruthy();
       expect(queryByText(formatTokenForDisplay("1.5", "XLM"))).toBeNull();
     });
+
+    // An unfunded account has no XLM balance to read the name from, but its
+    // row reads as the held one does.
+    it('names XLM "Stellar Lumens" when the account holds none', () => {
+      mockUseEarnTokens.supported = [{ ...makeOption("XLM"), isNative: true }];
+
+      const { getByText } = renderScreen();
+
+      expect(getByText("Stellar Lumens")).toBeTruthy();
+      expect(getByText("0 XLM")).toBeTruthy();
+    });
   });
 
   // As on main Swap: a swap Blockaid couldn't scan opens the security sheet

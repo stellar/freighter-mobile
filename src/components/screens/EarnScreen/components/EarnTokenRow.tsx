@@ -93,8 +93,10 @@ export const EarnTokenRow: React.FC<EarnTokenRowProps> = ({
 
   // The token's display name ("Stellar Lumens" for native XLM, otherwise the
   // code) is the primary line. Zero-balance rows have no `balance` to read it
-  // from, so they fall back to the row's display code.
-  const primaryText = option.balance?.displayName ?? option.code;
+  // from, so they name it the same way themselves.
+  const primaryText =
+    option.balance?.displayName ??
+    (option.isNative ? "Stellar Lumens" : option.code);
 
   // A zero balance reads "0 EURC" rather than `formatTokenForDisplay`'s
   // "0.00 EURC".
