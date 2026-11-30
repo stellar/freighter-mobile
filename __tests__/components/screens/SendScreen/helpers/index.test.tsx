@@ -293,6 +293,26 @@ describe("SendScreen Helpers", () => {
       });
     });
 
+    it("should prioritize suspicious over an unfunded destination", () => {
+      const onSecurityWarningPress = jest.fn();
+      mockIsUnfundedDestinationError.mockReturnValue(true);
+
+      const { result } = renderHook(() =>
+        useSendBannerContent({
+          isMalicious: false,
+          isSuspicious: true,
+          unfundedContext: {} as never,
+          onSecurityWarningPress,
+        }),
+      );
+
+      expect(result.current).toEqual({
+        text: "transactionAmountScreen.errors.suspicious",
+        variant: "warning",
+        onPress: onSecurityWarningPress,
+      });
+    });
+
     it("should return normal suspicious banner when error is not unfunded destination", () => {
       const onSecurityWarningPress = jest.fn();
       mockIsUnfundedDestinationError.mockReturnValue(false);

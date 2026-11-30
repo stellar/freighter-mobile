@@ -223,17 +223,18 @@ export function useSendBannerContent({
       };
     }
 
-    if (isExpectedToFail || isUnfundedDestination) {
+    // A risk verdict wins over an expected failure.
+    if (isSuspicious) {
       return {
-        text: t("blockaid.security.transaction.expectedToFail"),
+        text: t("transactionAmountScreen.errors.suspicious"),
         variant: "warning" as const,
         onPress: onSecurityWarningPress,
       };
     }
 
-    if (isSuspicious) {
+    if (isExpectedToFail || isUnfundedDestination) {
       return {
-        text: t("transactionAmountScreen.errors.suspicious"),
+        text: t("blockaid.security.transaction.expectedToFail"),
         variant: "warning" as const,
         onPress: onSecurityWarningPress,
       };
