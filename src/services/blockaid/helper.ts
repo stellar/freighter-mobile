@@ -281,6 +281,11 @@ export const isUnfundedDestinationError = (
  * Evaluates transaction scan results using simulation + validation for transaction-specific logic.
  * Returns "Unable to scan" state when scanResult is null/undefined (scan failed).
  *
+ * Priority: a risk verdict (Malicious, then Warning or Spam) wins over an
+ * expected failure (simulation error or unfunded destination). Consumers that
+ * combine these flags must keep the same order:
+ * malicious > suspicious > expected to fail > unable to scan.
+ *
  * @param scanResult - The Blockaid transaction scan result
  * @param debugOverride - Debug override for testing
  * @param unfundedContext - Optional context to determine if unfunded destination

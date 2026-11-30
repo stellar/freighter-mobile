@@ -55,12 +55,16 @@ The `useBiometrics` hook manages biometric auth:
 
 Every dApp transaction goes through Blockaid security scanning:
 
-| Scan Result   | Action                        |
-| ------------- | ----------------------------- |
-| `malicious`   | Show warning, let user decide |
-| `suspicious`  | Show warning, let user decide |
-| `benign`      | Process normally              |
-| `scan-failed` | Show warning, let user decide |
+| Scan Result        | Action                        |
+| ------------------ | ----------------------------- |
+| `malicious`        | Show warning, let user decide |
+| `suspicious`       | Show warning, let user decide |
+| `expected to fail` | Show warning, let user decide |
+| `benign`           | Process normally              |
+| `scan-failed`      | Show warning, let user decide |
+
+A failed simulation (for example, a missing trustline) is "expected to fail",
+not suspicious. A `malicious` or `suspicious` verdict always wins over it.
 
 Additional WalletConnect validations:
 

@@ -97,7 +97,8 @@ await rejectSessionRequest({ sessionRequest, message: "User rejected the request
 
 - dApp information (name, icon, URL)
 - Transaction details (parsed from XDR)
-- Blockaid security warnings (malicious, suspicious, benign, scan-failed)
+- Blockaid security warnings (malicious, suspicious, expected to fail, benign,
+  scan-failed)
 - Approve / Reject buttons
 
 ## Transaction Details
@@ -109,12 +110,16 @@ showing operations, amounts, destinations, and other relevant transaction data.
 
 Every dApp transaction is scanned by Blockaid:
 
-| Result        | Behavior                          |
-| ------------- | --------------------------------- |
-| `malicious`   | Show warning banner, user decides |
-| `suspicious`  | Show warning banner, user decides |
-| `benign`      | Process normally, no warnings     |
-| `scan-failed` | Show warning banner, user decides |
+| Result             | Behavior                          |
+| ------------------ | --------------------------------- |
+| `malicious`        | Show warning banner, user decides |
+| `suspicious`       | Show warning banner, user decides |
+| `expected to fail` | Show warning banner, user decides |
+| `benign`           | Process normally, no warnings     |
+| `scan-failed`      | Show warning banner, user decides |
+
+A failed simulation (for example, a missing trustline) is "expected to fail",
+not suspicious. A `malicious` or `suspicious` verdict always wins over it.
 
 ## Mock dApp
 

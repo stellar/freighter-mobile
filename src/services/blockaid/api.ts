@@ -308,9 +308,9 @@ export const scanTransaction = async (
 
     // Derive from the raw validation.result_type (missing/unrecognized ->
     // "unknown"), NOT assessTransactionSecurity().level — the UI model defaults
-    // unclassifiable results to SAFE and maps simulation.error to SUSPICIOUS,
-    // both of which would diverge from the extension (which reads the raw
-    // result_type and ignores simulation). Guard the validation union exactly
+    // unclassifiable results to SAFE and maps simulation.error to
+    // EXPECTED_TO_FAIL, both of which would diverge from the extension (which
+    // reads the raw result_type and ignores simulation). Guard the validation union exactly
     // like the extension's `"result_type" in validation` check. Mirrors mobile's
     // own token path (resultFromResultType) so all scan targets bucket alike.
     const { validation } = scanResult;
