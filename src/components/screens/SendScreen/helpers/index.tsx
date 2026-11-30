@@ -117,9 +117,9 @@ function getTransactionSecurityWarnings(
 function getTransactionSecuritySeverity(
   assessment: ReturnType<typeof assessTransactionSecurity>,
 ): Exclude<SecurityLevel, SecurityLevel.SAFE> | undefined {
-  if (assessment.isExpectedToFail) return SecurityLevel.EXPECTED_TO_FAIL;
   if (assessment.isMalicious) return SecurityLevel.MALICIOUS;
   if (assessment.isSuspicious) return SecurityLevel.SUSPICIOUS;
+  if (assessment.isExpectedToFail) return SecurityLevel.EXPECTED_TO_FAIL;
   if (assessment.isUnableToScan) return SecurityLevel.UNABLE_TO_SCAN;
 
   return undefined;
@@ -223,17 +223,18 @@ export function useSendBannerContent({
       };
     }
 
-    if (isExpectedToFail || isUnfundedDestination) {
+    // A risk verdict wins over an expected failure.
+    if (isSuspicious) {
       return {
-        text: t("blockaid.security.transaction.expectedToFail"),
+        text: t("transactionAmountScreen.errors.suspicious"),
         variant: "warning" as const,
         onPress: onSecurityWarningPress,
       };
     }
 
-    if (isSuspicious) {
+    if (isExpectedToFail || isUnfundedDestination) {
       return {
-        text: t("transactionAmountScreen.errors.suspicious"),
+        text: t("blockaid.security.transaction.expectedToFail"),
         variant: "warning" as const,
         onPress: onSecurityWarningPress,
       };
