@@ -1,7 +1,7 @@
 /**
  * The user's theme choice from Preferences. "system" follows the device's
  * color scheme; "light" and "dark" pin the theme. Same values as the
- * extension, so both report the same `preferred_theme`.
+ * extension.
  */
 export const THEME_PREFERENCES = ["system", "light", "dark"] as const;
 

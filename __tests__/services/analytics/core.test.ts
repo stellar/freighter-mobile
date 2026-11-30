@@ -897,7 +897,7 @@ describe("syncPreferredThemeTrait", () => {
     useAnalyticsStore.persist.hasHydrated.mockReturnValue(true);
   });
 
-  it("sends preferred_theme once per change", () => {
+  it("sends preferred_mobile_theme once per change", () => {
     const { mod, store, identify, set } = load();
     store.getState.mockReturnValue({ isEnabled: true });
     mod.initAnalytics();
@@ -907,7 +907,7 @@ describe("syncPreferredThemeTrait", () => {
     mod.syncPreferredThemeTrait("dark");
 
     expect(identify).toHaveBeenCalledTimes(1);
-    expect(set).toHaveBeenCalledWith("preferred_theme", "dark");
+    expect(set).toHaveBeenCalledWith("preferred_mobile_theme", "dark");
   });
 
   it("re-sends a value it already sent when forced", () => {
@@ -921,7 +921,7 @@ describe("syncPreferredThemeTrait", () => {
     expect(identify).not.toHaveBeenCalled();
     mod.syncPreferredThemeTrait("system", { force: true });
     expect(identify).toHaveBeenCalledTimes(1);
-    expect(set).toHaveBeenCalledWith("preferred_theme", "system");
+    expect(set).toHaveBeenCalledWith("preferred_mobile_theme", "system");
   });
 
   it("re-sends an unchanged preference when the user ID changes", () => {
@@ -958,7 +958,7 @@ describe("syncPreferredThemeTrait", () => {
     store.persist.hasHydrated.mockReturnValue(false);
     store.getState.mockReturnValue({ isEnabled: true });
     mod.initAnalytics();
-    expect(set).not.toHaveBeenCalledWith("preferred_theme", "system");
+    expect(set).not.toHaveBeenCalledWith("preferred_mobile_theme", "system");
 
     store.persist.hasHydrated.mockReturnValue(true);
     const onFinish = store.persist.onFinishHydration.mock.calls.at(
@@ -966,7 +966,7 @@ describe("syncPreferredThemeTrait", () => {
     )![0] as () => void;
     onFinish();
 
-    expect(set).toHaveBeenCalledWith("preferred_theme", "system");
+    expect(set).toHaveBeenCalledWith("preferred_mobile_theme", "system");
   });
 });
 

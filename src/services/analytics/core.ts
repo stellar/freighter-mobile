@@ -116,15 +116,10 @@ let lastIdentifiedTheme: {
   preference: ThemePreference;
 } | null = null;
 
-/**
- * Sends the Preferences theme choice as the `preferred_theme` user property.
- * Unlike `color_scheme` (event-level, flips with the device), this only changes
- * when the user changes the setting. Same consent and dirty-check rules as
- * syncIdentifyTraits; same name and values as the extension.
- *
- * `force` skips the dirty-check, which only knows what this app sent. The
- * extension can write the same profile, so a pick must always send.
- */
+// Mobile's own name so it doesn't collide and overwrite the extension's
+const PREFERRED_THEME_USER_PROPERTY = "preferred_mobile_theme";
+
+/** `force` resends an unchanged value, since the same wallet on another device may have overwritten it. */
 export const syncPreferredThemeTrait = (
   preference: ThemePreference,
   { force = false }: { force?: boolean } = {},
@@ -142,13 +137,13 @@ export const syncPreferredThemeTrait = (
 
   try {
     const identify = new amplitude.Identify();
-    identify.set("preferred_theme", preference);
+    identify.set(PREFERRED_THEME_USER_PROPERTY, preference);
     amplitude.identify(identify);
     lastIdentifiedTheme = { userId, preference };
   } catch (error) {
     logger.error(
       DEBUG_CONFIG.LOG_PREFIX,
-      "Failed to sync preferred_theme",
+      `Failed to sync ${PREFERRED_THEME_USER_PROPERTY}`,
       error,
     );
   }
