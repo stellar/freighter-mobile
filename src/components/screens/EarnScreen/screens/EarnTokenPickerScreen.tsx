@@ -1030,6 +1030,10 @@ export const EarnTokenPickerScreen: React.FC<EarnTokenPickerScreenProps> = ({
   }
 
   const heldSection = held.length > 0;
+  // The footnote explains the rates' asterisk, so it goes only with a rate.
+  const isRateShown = [...held, ...supported].some(
+    (option) => option.apy !== null,
+  );
   const poolLabel = pool?.name
     ? `${t("earnTokenPicker.protocolName")} · ${getPoolDisplayName(pool.name, t)}`
     : t("earnTokenPicker.protocolName");
@@ -1139,9 +1143,16 @@ export const EarnTokenPickerScreen: React.FC<EarnTokenPickerScreenProps> = ({
           </View>
 
           {/* The footnote to the APY pills' asterisk. */}
-          <Text sm regular secondary testID="earn-token-picker-apy-disclaimer">
-            {t("earnTokenPicker.apyDisclaimer")}
-          </Text>
+          {isRateShown && (
+            <Text
+              sm
+              regular
+              secondary
+              testID="earn-token-picker-apy-disclaimer"
+            >
+              {t("earnTokenPicker.apyDisclaimer")}
+            </Text>
+          )}
         </ScrollView>
       </BaseLayout>
       <BottomSheet

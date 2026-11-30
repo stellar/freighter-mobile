@@ -850,6 +850,7 @@
     "inYourWallet": "In your wallet",
     "otherSupportedAssets": "Supported tokens",
     "apyPill": "{{rate}} APY*",
+    "apyPillNoRate": "{{rate}} APY",
     "apyDisclaimer": "*APY is variable and subject to change."
   },
   "earnPoolDetails": {

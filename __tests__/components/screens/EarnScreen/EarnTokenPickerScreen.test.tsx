@@ -422,6 +422,45 @@ describe("EarnTokenPickerScreen", () => {
       expect(queryByTestId("earn-glow")).toBeNull();
     });
 
+    // The footnote explains the asterisk on each rate, so it goes only with
+    // a rate, as in the extension.
+    it("leaves the APY footnote out when no token is listed", () => {
+      const { queryByTestId } = renderScreen();
+
+      expect(queryByTestId("earn-token-picker-apy-disclaimer")).toBeNull();
+    });
+
+    it("leaves the APY footnote out when no listed token has a rate", () => {
+      mockUseEarnTokens.held = [{ ...makeOption("XLM", "100"), apy: null }];
+      mockUseEarnTokens.supported = [{ ...makeOption("USDC"), apy: null }];
+
+      const { queryByTestId } = renderScreen();
+
+      expect(queryByTestId("earn-token-picker-apy-disclaimer")).toBeNull();
+    });
+
+    it("shows the APY footnote when any listed token has a rate", () => {
+      mockUseEarnTokens.held = [{ ...makeOption("XLM", "100"), apy: null }];
+      mockUseEarnTokens.supported = [makeOption("USDC")];
+
+      const { getByTestId } = renderScreen();
+
+      expect(getByTestId("earn-token-picker-apy-disclaimer")).toBeTruthy();
+    });
+
+    // An unknown rate has nothing for the asterisk to qualify.
+    it("marks only known rates with the footnote's asterisk", () => {
+      mockUseEarnTokens.supported = [
+        makeOption("USDC"),
+        { ...makeOption("EURC"), apy: null },
+      ];
+
+      const { getByText } = renderScreen();
+
+      expect(getByText("earnTokenPicker.apyPill")).toBeTruthy();
+      expect(getByText("earnTokenPicker.apyPillNoRate")).toBeTruthy();
+    });
+
     it("names the pool in the 'Deposit into' chip, which opens Blend's app", () => {
       mockUseEarnTokens.supported = [makeOption("USDC")];
       mockUseEarnTokens.pool = { name: "Testnet v2.1", reserves: [] };

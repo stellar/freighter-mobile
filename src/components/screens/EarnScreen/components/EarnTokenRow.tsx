@@ -31,7 +31,8 @@ export interface EarnTokenRowProps {
  *
  * A null rate means the pool oracle has no fresh price. The pill then reads
  * "-- APY" in neutral grays rather than green, so an unknown rate is never
- * dressed up as a yield.
+ * dressed up as a yield, and without the asterisk that ties a rate to the
+ * picker's footnote.
  */
 export const EarnApyPill: React.FC<{ apy: number | null; testID?: string }> = ({
   apy,
@@ -56,7 +57,10 @@ export const EarnApyPill: React.FC<{ apy: number | null; testID?: string }> = ({
         medium
         color={isKnown ? themeColors.green[11] : themeColors.text.secondary}
       >
-        {t("earnTokenPicker.apyPill", { rate: formatRate(apy) })}
+        {t(
+          isKnown ? "earnTokenPicker.apyPill" : "earnTokenPicker.apyPillNoRate",
+          { rate: formatRate(apy) },
+        )}
       </Text>
     </View>
   );

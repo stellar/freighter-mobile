@@ -815,6 +815,7 @@
     "inYourWallet": "Na sua carteira",
     "otherSupportedAssets": "Tokens suportados",
     "apyPill": "{{rate}} APY*",
+    "apyPillNoRate": "{{rate}} APY",
     "apyDisclaimer": "*O APY é variável e está sujeito a alterações."
   },
   "earnPoolDetails": {
