@@ -4,6 +4,7 @@ import { AnalyticsEvent, SwapSelectionSource } from "config/analyticsConfig";
 import { NETWORKS } from "config/constants";
 import { TokenTypeWithCustomToken } from "config/types";
 import { useSwapStore } from "ducks/swap";
+import { truncateAddress } from "helpers/stellar";
 import { InteractionManager } from "react-native";
 import { analytics } from "services/analytics";
 
@@ -157,6 +158,35 @@ describe("useSelectSwapDestination", () => {
         list: SwapSelectionSource.TRENDING,
         source: "home",
       }),
+    );
+  });
+
+  it("names a code-less Soroban token by its full contract id in analytics", async () => {
+    mockGetTokenDetails.mockResolvedValue({
+      name: "",
+      symbol: "",
+      decimals: 7,
+    });
+    const codeless = {
+      ...record,
+      tokenCode: truncateAddress(CONTRACT),
+    };
+    const { result } = renderHook(() =>
+      useSelectSwapDestination({ record: codeless, onSelected }),
+    );
+
+    await act(async () => {
+      result.current.select();
+      await flush();
+    });
+
+    expect(analytics.track).toHaveBeenCalledWith(
+      AnalyticsEvent.SWAP_TRENDING_SWAP_TO_PRESSED,
+      expect.objectContaining({ tokenCode: CONTRACT }),
+    );
+    expect(analytics.track).toHaveBeenCalledWith(
+      AnalyticsEvent.SWAP_DESTINATION_SELECTED,
+      expect.objectContaining({ asset_code: CONTRACT }),
     );
   });
 
