@@ -880,8 +880,6 @@ describe("EarnTokenPickerScreen", () => {
     });
   });
 
-  // XLM's total includes the minimum balance the account can't spend, so the
-  // row shows what the deposit screen will offer instead.
   // A frozen pool takes no deposits. Its picker says so above everything
   // else, and lists its tokens as always, without letting any be picked.
   describe("a frozen pool", () => {
@@ -979,6 +977,8 @@ describe("EarnTokenPickerScreen", () => {
     });
   });
 
+  // XLM's total includes the minimum balance the account can't spend, so the
+  // row shows what the deposit screen will offer instead.
   describe("the XLM row in your wallet", () => {
     beforeEach(() => {
       usePreferencesStore.getState().setHasSeenEarnIntro(true);
