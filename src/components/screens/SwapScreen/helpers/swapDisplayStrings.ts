@@ -2,11 +2,13 @@ import BigNumber from "bignumber.js";
 import { DestinationTokenDescriptor } from "components/screens/SwapScreen/helpers/types";
 import { NATIVE_TOKEN_CODE } from "config/constants";
 import { PricedBalance, Token } from "config/types";
+import { isNativeAssetId } from "helpers/assetIdentity";
 import {
   formatBalanceAmount,
   formatFiatAmount,
   formatFiatInputDisplay,
   formatTokenForDisplay,
+  hasDecimals,
 } from "helpers/formatAmount";
 
 /**
@@ -94,7 +96,7 @@ export const buildReceiveTexts = ({
   receiveBigText: string;
   receiveSmallText: string;
 } => {
-  // `destinationAmount` arrives from Horizon/the path-finder as a raw
+  // `destinationAmount` arrives from the swap quote as a raw
   // dot-notation string ("0.1228789"). Run it through
   // formatTokenForDisplay so the rendered amount uses the device
   // locale's decimal separator (e.g. "0,1228789" on EU-style locales).
@@ -150,9 +152,40 @@ export const buildSourceBalanceRight = ({
   availableLabel: string;
 }): string => {
   if (!sourceBalance) return "";
+  // spendableAmount is in whole tokens; formatBalanceAmount scales a Soroban
+  // balance's amount from raw units.
+  const rawSpendable =
+    spendableAmount && hasDecimals(sourceBalance)
+      ? spendableAmount.shiftedBy(sourceBalance.decimals)
+      : spendableAmount;
   return `${formatBalanceAmount(
     sourceBalance,
     sourceBalance.tokenCode ?? sourceTokenSymbol,
-    spendableAmount ?? undefined,
+    rawSpendable ?? undefined,
   )} ${availableLabel}`;
+};
+
+/**
+ * The swap's network fee for its "See details" line and sheet: in XLM, and in
+ * fiat at the account's XLM price. A fee under a cent would read "$0.00", so
+ * the fiat is left out and the line shows the XLM.
+ */
+export const buildSwapNetworkFeeTexts = ({
+  totalFee,
+  balanceItems,
+}: {
+  totalFee: string;
+  balanceItems: (PricedBalance & { id: string })[];
+}): { networkFeeText: string; networkFeeFiatText: string | undefined } => {
+  const xlmPrice = balanceItems.find((b) =>
+    isNativeAssetId(b.id),
+  )?.currentPrice;
+  const networkFeeFiat = xlmPrice?.times(totalFee);
+  return {
+    networkFeeText: formatTokenForDisplay(totalFee, NATIVE_TOKEN_CODE),
+    networkFeeFiatText:
+      networkFeeFiat?.isFinite() && networkFeeFiat.gte(0.01)
+        ? formatFiatAmount(networkFeeFiat)
+        : undefined,
+  };
 };

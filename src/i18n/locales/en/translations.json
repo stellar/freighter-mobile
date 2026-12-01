@@ -50,6 +50,7 @@
     "buy": "Add",
     "send": "Send",
     "swap": "Swap",
+    "earn": "Earn",
     "actions": {
       "settings": "Settings",
       "myQRCode": "My QR code"
@@ -164,7 +165,8 @@
     },
     "buyWithCoinbase": {
       "title": "Buy with Coinbase",
-      "description": "Transfer from Coinbase & other options"
+      "description": "Transfer from Coinbase & other options",
+      "error": "Unable to communicate with Coinbase"
     }
   },
   "changeNetworkScreen": {
@@ -277,6 +279,23 @@
     "continueButton": "Continue to Varial",
     "closeAccessibilityLabel": "Close",
     "illustrationAccessibilityLabel": "The Varial logo"
+  },
+  "ethenaLaunchScreen": {
+    "title": "Meet Ethena on Stellar",
+    "subtitle": "Discover USDe and sUSDe,\nnow available on Stellar.",
+    "scrollCue": "Scroll to discover tokens",
+    "usdeName": "Synthetic Dollar",
+    "usdeDescription": "A synthetic dollar designed to maintain a value of $1.",
+    "susdeName": "Staked USDe",
+    "susdeDescription": "A staked version of USDe that accrues variable protocol rewards.",
+    "swapTo": "Swap to {{code}}",
+    "receive": "Receive {{code}}",
+    "learnMore": "Learn more about Ethena"
+  },
+  "ethenaLaunchBanner": {
+    "title": "Meet Ethena on Stellar",
+    "subtitle": "USDe and sUSDe are now available.",
+    "dismissAccessibilityLabel": "Dismiss banner"
   },
   "lockScreen": {
     "title": "Welcome back",
@@ -711,18 +730,40 @@
       "xdr": "XDR",
       "sheetTitle": "Review swap"
     },
+    "details": {
+      "networkFeeLine": "{{fee}} network fee",
+      "seeDetails": "See details",
+      "title": "Details",
+      "networkFee": "Network fee",
+      "rate": "Rate",
+      "route": "Route",
+      "oneProvider": "1 provider",
+      "providers": "{{count}} providers",
+      "footer": "Best route selected based on rates and fees. Quote may update as market conditions change."
+    },
+    "route": {
+      "title": "Route",
+      "splitAcross": "Split across {{count}} paths",
+      "onePath": "1 path",
+      "onePool": "1 pool",
+      "pools": "{{count}} pools",
+      "hint": "Routes may be split across multiple hops to optimize rates and fees.",
+      "providers": "Providers",
+      "amount": "Amount"
+    },
     "errors": {
       "failedToSetupTransaction": "Failed to setup swap transaction",
       "swapTransactionFailed": "Swap transaction failed",
       "insufficientBalance": "Insufficient balance. Maximum spendable: {{amount}} {{symbol}}",
       "insufficientXlmForFees": "Insufficient XLM for transaction fees. You need at least {{fee}} XLM to pay the transaction fee.",
-      "noPathFound": "No path found between these tokens",
+      "noPathFound": "No quote available",
+      "tokenDetailsUnavailable": "Couldn't read this token's details. Please try again.",
       "pathFindFailed": "Couldn't fetch swap path. Please try again.",
-      "customTokenSwapNotSupported": "Swapping custom tokens is not supported yet",
-      "quoteExpired": "Quote has expired, please try again to get a new quote"
+      "swapsUnavailable": "Swaps are temporarily unavailable",
+      "quoteExpired": "Quote has expired, please try again to get a new quote",
+      "swapTransactionMismatch": "The swap transaction didn't match your request. Please try again."
     },
     "stellarExpertDown": "Token discovery is temporarily unavailable. You can still swap between tokens you already hold.",
-    "sorobanEmptyState": "Soroban contract tokens aren't supported for swaps yet. Try searching for a Classic token instead.",
     "noResults": "No tokens match {{term}}",
     "yourTokenSection": "Your token",
     "yourTokensSection": "Your tokens",
@@ -752,6 +793,10 @@
       "bodySuffix": " from your balance. You can get it back by removing the trustline after your {{tokenCode}} balance is zero.",
       "confirm": "Got it"
     },
+    "quoteUnavailable": {
+      "title": "Quote unavailable",
+      "body": "We couldn't get a quote for this swap right now. Try a different amount or token pair, or try again later."
+    },
     "trustlineBanner": "This will add a trustline to {{tokenCode}}",
     "xlmReserve": {
       "title": "You need XLM to create a trustline",
@@ -775,6 +820,122 @@
   },
   "swapTransactionDetails": {
     "swapped": "Swapped"
+  },
+  "earnIntro": {
+    "title": "Put your tokens to work",
+    "subtitle": "Supply tokens to Blend and earn variable yield.",
+    "variableYield": {
+      "title": "Earn variable yield",
+      "body": "Supply supported token and earn based on current APY."
+    },
+    "stayInControl": {
+      "title": "Stay in control",
+      "body": "Manage and withdraw your supplied token from your wallet."
+    }
+  },
+  "earnTokenPicker": {
+    "protocolName": "Blend",
+    "heading": "Choose a token",
+    "subheading": "Select a token to deposit and earn yield.",
+    "noSupportedAssets": {
+      "title": "No supported tokens in your wallet",
+      "body": "Add a supported token to start earning."
+    },
+    "error": {
+      "title": "We couldn't load Earn right now",
+      "body": "Earn is temporarily unavailable. Please try again shortly.",
+      "retry": "Try again"
+    },
+    "depositInto": "Deposit into",
+    "inYourWallet": "In your wallet",
+    "otherSupportedAssets": "Supported tokens",
+    "apyPill": "{{rate}} APY*",
+    "apyPillNoRate": "{{rate}} APY",
+    "apyDisclaimer": "*APY is variable and subject to change."
+  },
+  "earnPoolFrozen": {
+    "banner": {
+      "title": "Deposits temporarily unavailable",
+      "link": "Why can't I deposit?"
+    },
+    "frozen": "This pool is currently frozen and isn't accepting new deposits.",
+    "sheet": {
+      "title": "Why can't I deposit?",
+      "withdraw": "You can still withdraw your existing deposits, subject to available liquidity.",
+      "unfrozen": "New deposits will be available once the pool is unfrozen.",
+      "backToHome": "Back to home"
+    }
+  },
+  "earnPoolDetails": {
+    "byBlend": "by Blend",
+    "description": "Description",
+    "supplied": "Supplied",
+    "borrowed": "Borrowed",
+    "backstop": "Backstop",
+    "poolDescription": "Deposit supported token into this Blend pool to earn yield. APY may change over time. Withdraw anytime.",
+    "depositApy": "Deposit APY",
+    "viewPoolDetails": "View pool details",
+    "currentYield": "Current yield",
+    "poolLiquidity": "Pool liquidity",
+    "poolName": "{{name}} Pool"
+  },
+  "earnAmount": {
+    "title": "Deposit",
+    "depositLabel": "You deposit",
+    "enterAmount": "Enter an amount",
+    "review": "Review deposit",
+    "poolCard": {
+      "byBlend": "by Blend",
+      "accessibilityLabel": "View pool details",
+      "depositApy": "Deposit APY: {{rate}}"
+    },
+    "networkFeeSheet": {
+      "title": "You need XLM to pay fees",
+      "body": "You don't have enough available XLM to cover the transaction fee. Add XLM to continue with your deposit."
+    },
+    "errors": {
+      "depositUnavailable": "The pool can't take this deposit right now. Try again later.",
+      "insufficientTokenBalance": "Not enough {{tokenCode}} for this deposit. Try a smaller amount.",
+      "depositFailed": "Your deposit didn't go through. Try again.",
+      "simulationFailed": "Failed to simulate the deposit. Please try again.",
+      "feeShortfall": "Not enough XLM left for the network fee. Reduce your deposit by at least {{amount}} XLM.",
+      "insufficientBalanceForFee": "Not enough XLM to cover the network fee. Try depositing a smaller amount."
+    }
+  },
+  "earnReview": {
+    "sheetTitle": "Review deposit",
+    "title": "You are depositing",
+    "to": "To",
+    "position": "Position",
+    "estMonthlyEarnings": "Monthly earnings (est.)",
+    "estYearlyEarnings": "Yearly earnings (est.)",
+    "transactionDetails": "Transaction details",
+    "depositApy": "Deposit APY",
+    "estimatedValue": "≈ {{value}}",
+    "settings": "Transaction settings"
+  },
+  "earnNotEnough": {
+    "title": "Not enough {{tokenCode}}",
+    "bodySwapBuyOrTransfer": "Get {{tokenCode}} to deposit into this pool. Swap, buy or transfer {{tokenCode}} to continue.",
+    "bodyWithBuy": "Get {{tokenCode}} to deposit into this pool. Buy or transfer {{tokenCode}} to continue.",
+    "bodySwapOnly": "Get {{tokenCode}} to deposit into this pool. Swap or transfer {{tokenCode}} to continue.",
+    "bodyTransferOnly": "Get {{tokenCode}} to deposit into this pool. Transfer {{tokenCode}} to continue.",
+    "buy": "Buy {{tokenCode}}",
+    "buyWithCoinbase": "Buy with Coinbase",
+    "swap": "Swap for {{tokenCode}}",
+    "receive": "Receive {{tokenCode}}",
+    "or": "or"
+  },
+  "earnReceiveFunds": {
+    "title": "Receive funds",
+    "copyAddress": "Copy address"
+  },
+  "earnProcessing": {
+    "depositing": "Deposit in progress",
+    "deposited": "Deposit complete",
+    "to": "to",
+    "closeMessage": "You can close this screen. Your transaction should complete in less than a minute.",
+    "viewTransaction": "View transaction"
   },
   "transactionTokenScreen": {
     "title": "Sending",
@@ -1387,5 +1548,25 @@
     "title": "Cannot run on this device",
     "description": "This device is rooted or jailbroken, which prevents the app from protecting your wallet keys.",
     "disclaimer": "The app is disabled on compromised systems. Install and use it on a device with standard security intact."
+  },
+  "earnSwapFrom": {
+    "title": "Swap from",
+    "searchPlaceholder": "Search token or address",
+    "yourTokens": "Your tokens",
+    "noResults": "No matching tokens in your wallet."
+  },
+  "earnDepositDetails": {
+    "title": "Deposited {{tokenCode}}",
+    "to": "To",
+    "deposited": "Deposited",
+    "fee": "Fee"
+  },
+  "earnSwapProcessing": {
+    "inProgress": "Swap in progress",
+    "complete": "Swap complete"
+  },
+  "earnSwap": {
+    "swappedToast": "{{sourceCode}} swapped to {{destination}}",
+    "settings": "Swap settings"
   }
 }

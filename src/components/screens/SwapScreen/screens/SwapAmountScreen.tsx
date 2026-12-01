@@ -4,13 +4,17 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import BigNumber from "bignumber.js";
 import { AmountCard } from "components/AmountCard";
 import BottomSheet from "components/BottomSheet";
+import InformationBottomSheet from "components/InformationBottomSheet";
 import { PercentageButtons } from "components/PercentageButtons";
 import Spinner from "components/Spinner";
 import TransactionSettingsBottomSheet from "components/TransactionSettingsBottomSheet";
 import { SecurityDetailBottomSheet } from "components/blockaid";
 import { BaseLayout } from "components/layout/BaseLayout";
 import {
+  SwapDetailsBottomSheet,
+  SwapQuoteUnavailableLine,
   SwapReviewBottomSheet,
+  SwapSeeDetailsLine,
   TrendingListItem,
   TrendingTokenDetailBottomSheet,
   XlmReserveBottomSheet,
@@ -20,9 +24,14 @@ import {
   buildReceiveTexts,
   buildSellSecondaryText,
   buildSourceBalanceRight,
+  buildSwapNetworkFeeTexts,
   computeDestinationFiat,
+  getSwapSpendableAmount,
+  isSwapQuotePending,
   recordTokenId,
+  shouldShowSwapQuoteUnavailable,
   shouldShowXlmReservePreflight,
+  SwapSetupAnswerError,
 } from "components/screens/SwapScreen/helpers";
 import {
   SWAP_TOAST_IDS,
@@ -31,13 +40,17 @@ import {
   useSwapBalances,
   useSwapCtaState,
   useSwapDirectionToggle,
+  useSwapFeeShortfall,
   useSwapFooter,
   useSwapForXlmReserve,
   useSwapNavigation,
   useSwapPathFinding,
+  useSwapQuoteFees,
+  useSwapRouteView,
   useSwapSecurityAssessments,
   useSwapTransactionSettings,
   useSwapTokenPrices,
+  useStableConversionRate,
   useTrendingTokenDetail,
 } from "components/screens/SwapScreen/hooks";
 import { useSwapTokenLookup } from "components/screens/SwapScreen/hooks/useSwapTokenLookup";
@@ -47,22 +60,20 @@ import { Button } from "components/sds/Button";
 import Icon from "components/sds/Icon";
 import { Text } from "components/sds/Typography";
 import { AnalyticsEvent, SwapPickerEntrypoint } from "config/analyticsConfig";
-import {
-  BASE_RESERVE,
-  DEFAULT_DECIMALS,
-  TransactionContext,
-} from "config/constants";
+import { DEFAULT_DECIMALS, TransactionContext } from "config/constants";
 import { logger } from "config/logger";
 import { SWAP_ROUTES, SwapStackParamList } from "config/routes";
 import { FormattedSearchTokenRecord } from "config/types";
 import { useAuthenticationStore } from "ducks/auth";
 import { useDebugStore } from "ducks/debug";
-import { descriptorAsPathBalance, useSwapStore } from "ducks/swap";
+import {
+  descriptorAsPathBalance,
+  SwapEntrySource,
+  useSwapStore,
+} from "ducks/swap";
 import { useSwapSettingsStore } from "ducks/swapSettings";
 import { useTransactionBuilderStore } from "ducks/transactionBuilder";
-import { isNativeAssetId } from "helpers/assetIdentity";
-import { calculateSpendableAmount } from "helpers/balances";
-import { formatFiatAmount } from "helpers/formatAmount";
+import { formatFiatAmount, getTokenDecimals } from "helpers/formatAmount";
 import { waitForKeyboardDismiss } from "helpers/keyboard";
 import useAppTranslation from "hooks/useAppTranslation";
 import { type HeldBalanceItem, useBalancesList } from "hooks/useBalancesList";
@@ -89,6 +100,7 @@ import {
   View,
 } from "react-native";
 import { analytics } from "services/analytics";
+import { swapSourceProps } from "services/analytics/swapSource";
 import { SecurityContext, SecurityLevel } from "services/blockaid/constants";
 import { assessTransactionSecurity } from "services/blockaid/helper";
 
@@ -109,22 +121,27 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
     tokenSymbol: swapFromTokenSymbol,
     source: swapEntrySource,
   } = route.params;
+  // Where the swap was opened from, as every swap event carries it. Home's
+  // Swap tile names no source.
+  const entrySource: SwapEntrySource = swapEntrySource ?? "home";
   const { t } = useAppTranslation();
   const { themeColors } = useColors();
   const headerHeight = useHeaderHeight();
   const { account } = useGetActiveAccount();
   const { network } = useAuthenticationStore();
-  const { swapFee, swapSlippage, resetToDefaults } = useSwapSettingsStore();
+  const { swapFee, resetToDefaults } = useSwapSettingsStore();
   const { overriddenBlockaidResponse } = useDebugStore();
   const { isBuilding, resetTransaction } = useTransactionBuilderStore();
   const { transactionXDR, transactionHash } = useTransactionBuilderStore();
 
   const swapReviewBottomSheetModalRef = useRef<BottomSheetModal>(null);
+  const swapDetailsBottomSheetModalRef = useRef<BottomSheetModal>(null);
   // Review-side security sheet — its Proceed Anyway submits a tx. The
   // trending-detail security sheet is owned by useTrendingTokenDetail and
   // kept structurally separate so the two can't share a proceed handler.
   const transactionSecurityWarningBottomSheetModalRef =
     useRef<BottomSheetModal>(null);
+  const quoteUnavailableSheetRef = useRef<BottomSheetModal>(null);
   const amountInputRef = useRef<TextInput>(null);
   const { showToast } = useToast();
 
@@ -132,6 +149,9 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
   // flips back to false) and the review sheet's mount animation finishing
   // — without this latch the CTA briefly snaps out of its loading state
   // while the sheet is still sliding up.
+  //
+  // It also locks the form for that span: Review shows the swap as it is
+  // when it opens, so nothing may change while the transaction is built.
   const [isOpeningReviewSheet, setIsOpeningReviewSheet] = useState(false);
 
   const { balanceItems, scanResults } = useBalancesList({
@@ -150,6 +170,8 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
     pathResult,
     isLoadingPath,
     pathError,
+    pathErrorReason,
+    pathErrorQuoteKey,
     setSourceToken,
     setDestinationToken,
     setEntrySource,
@@ -165,35 +187,54 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
       destinationTokenDescriptor,
     });
 
-  const spendableAmount = useMemo(() => {
-    if (!sourceBalance || !account) return null;
-
-    const baseSpendable = calculateSpendableAmount({
-      balance: sourceBalance,
-      subentryCount: account.subentryCount || 0,
-      transactionFee: swapFee,
-    });
-
-    // Swapping XLM → a new token locks BASE_RESERVE (0.5 XLM) for the new
-    // trustline, so that XLM isn't actually spendable. Reserve it up-front
-    // (so the percentage buttons + insufficient-balance check exclude it).
-    // Only when there's at least 0.5 XLM spendable to begin with — below
-    // that, leave the value untouched and let the XlmReserveBottomSheet
-    // pre-flight surface the shortfall as usual.
-    const swappingXlmToNewToken =
-      isNativeAssetId(sourceBalance.id) &&
-      !!destinationTokenDescriptor?.requiresTrustline;
-    if (swappingXlmToNewToken && baseSpendable.gte(BASE_RESERVE)) {
-      return baseSpendable.minus(BASE_RESERVE);
+  // For held destinations, useSwapPathFinding / useSwapTransaction
+  // receive the matching held PricedBalance. For non-held destinations
+  // the balance list doesn't include the token; we feed them a shim of
+  // the descriptor (`descriptorAsPathBalance`) that exposes the same
+  // fields findSwapPath / buildSwapTransaction read (token.code/issuer/
+  // type + id + tokenCode + tokenType). The shim returns PricedBalance
+  // structurally — no `any` cast needed.
+  const destinationForPath: HeldBalanceItem | undefined = useMemo(() => {
+    if (destinationBalance) return destinationBalance;
+    if (destinationTokenDescriptor) {
+      return descriptorAsPathBalance(destinationTokenDescriptor);
     }
+    return undefined;
+  }, [destinationBalance, destinationTokenDescriptor]);
 
-    return baseSpendable;
-  }, [
+  const {
+    currentQuoteKey,
+    isQuoteCurrent,
+    resourceFee,
+    totalFee,
+    spendableFee,
+  } = useSwapQuoteFees({
     sourceBalance,
-    account,
+    destinationBalance: destinationForPath,
+    sourceAmount,
+    network,
+    publicKey: account?.publicKey,
     swapFee,
-    destinationTokenDescriptor?.requiresTrustline,
-  ]);
+  });
+
+  const spendableAmount = useMemo(
+    () =>
+      sourceBalance && account
+        ? getSwapSpendableAmount({
+            sourceBalance,
+            subentryCount: account.subentryCount || 0,
+            transactionFee: spendableFee,
+            destinationRequiresTrustline:
+              !!destinationTokenDescriptor?.requiresTrustline,
+          })
+        : null,
+    [
+      sourceBalance,
+      account,
+      spendableFee,
+      destinationTokenDescriptor?.requiresTrustline,
+    ],
+  );
 
   // Token/fiat amount input is driven by the system keyboard via TextInput.
   // We mirror the converter's tokenAmount back into the swap store so that
@@ -231,30 +272,22 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
     spendableAmount,
     sourceTokenSymbol,
     pathError,
+    pathErrorReason,
     pathResult,
     destinationTokenDescriptor,
   });
 
-  // For held destinations, useSwapPathFinding / useSwapTransaction
-  // receive the matching held PricedBalance. For non-held destinations
-  // the balance list doesn't include the token; we feed them a shim of
-  // the descriptor (`descriptorAsPathBalance`) that exposes the same
-  // fields findSwapPath / buildSwapTransaction read (token.code/issuer/
-  // type + id + tokenCode + tokenType). The shim returns PricedBalance
-  // structurally — no `any` cast needed.
-  const destinationForPath: HeldBalanceItem | undefined = useMemo(() => {
-    if (destinationBalance) return destinationBalance;
-    if (destinationTokenDescriptor) {
-      return descriptorAsPathBalance(destinationTokenDescriptor);
-    }
-    return undefined;
-  }, [destinationBalance, destinationTokenDescriptor]);
+  const swapRouteView = useSwapRouteView(balanceItems, network);
+  const { stableConversionRate } = useStableConversionRate({
+    pathResult: isQuoteCurrent ? pathResult : null,
+    sourceTokenSymbol,
+    destinationTokenSymbol: destinationTokenDescriptor?.tokenCode ?? "",
+  });
 
   useSwapPathFinding({
     sourceBalance,
     destinationTokenForPath: destinationForPath,
     sourceAmount,
-    swapSlippage,
     network,
     publicKey: account?.publicKey,
     amountError,
@@ -268,14 +301,16 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
     sourceToken,
     destinationToken,
     transactionScanResult,
+    scannedTransactionXDR,
   } = useSwapTransaction({
     sourceAmount,
     sourceBalance,
     destinationTokenInput: destinationForPath,
     pathResult,
-
+    currentQuoteKey,
     account,
     network,
+    recommendedFee,
     navigation,
   });
 
@@ -362,8 +397,11 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
   } = useTrendingTokenDetail({
     balanceItems,
     sourceTokenId,
+    entrySource,
     setSourceToken,
     setDestinationToken,
+    publicKey: account?.publicKey ?? "",
+    network,
   });
 
   // Scroll the amount screen back to the top whenever the selected source or
@@ -374,7 +412,29 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
     trendingListRef.current?.scrollToOffset({ offset: 0, animated: false });
   }, [sourceTokenId, destinationTokenDescriptor?.id, trendingListRef]);
 
-  const { ctaState, ctaLabel, isCtaDisabled } = useSwapCtaState({
+  const lacksXlmForTotalFee = useSwapFeeShortfall({
+    resourceFee,
+    totalFee,
+    sourceBalance,
+    balanceItems,
+    subentryCount: account?.subentryCount,
+    transactionHash,
+    setActiveError,
+  });
+
+  const isQuotePending = isSwapQuotePending({
+    currentQuoteKey,
+    sourceAmount,
+    amountError,
+    isQuoteCurrent,
+    pathErrorQuoteKey,
+  });
+
+  const {
+    ctaState,
+    ctaLabel,
+    isCtaDisabled: isCtaStateDisabled,
+  } = useSwapCtaState({
     sourceBalance,
     destinationTokenDescriptor,
     sourceAmount,
@@ -384,7 +444,24 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
     pathResult,
     pathError,
     amountError,
+    currentQuoteKey,
+    isQuotePending,
   });
+  const isCtaDisabled = isCtaStateDisabled || lacksXlmForTotalFee;
+
+  const showQuoteUnavailable = shouldShowSwapQuoteUnavailable({
+    isLoadingPath,
+    currentQuoteKey,
+    pathErrorQuoteKey,
+    isInsufficient: ctaState.kind === "insufficient",
+    amountError,
+    sourceAmount,
+    hasPathErrorReason: pathErrorReason !== null,
+  });
+
+  useEffect(() => {
+    if (!showQuoteUnavailable) quoteUnavailableSheetRef.current?.dismiss();
+  }, [showQuoteUnavailable]);
 
   useEffect(() => {
     if (swapFromTokenId && swapFromTokenSymbol) {
@@ -415,12 +492,12 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
     setDestinationToken,
   });
 
-  // Stamp the analytics entry tag every mount/param change (undefined for
-  // non-detail entries), so swap.completed can carry `source` (§7.5). Kept
-  // in the swap store because the success tracking fires screens later.
+  // Stamp where the swap was opened from every mount/param change, so every
+  // swap event can carry `source`. Kept in the swap store because the
+  // success tracking fires screens later.
   useEffect(() => {
-    setEntrySource(swapEntrySource ?? null);
-  }, [swapEntrySource, setEntrySource]);
+    setEntrySource(entrySource);
+  }, [entrySource, setEntrySource]);
 
   // The network fee auto-refreshes every 30s and is paid in XLM, so a fee
   // bump would shrink an XLM source's spendable and flash "Insufficient
@@ -452,26 +529,38 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
   } = useSwapTransactionSettings({
     recommendedFee,
     operationCount: swapOperationCount,
+    isHeaderButtonDisabled: isOpeningReviewSheet,
   });
 
   const {
     openDestinationPicker,
     openDestinationFromDropdown,
     openSourcePicker,
-  } = useSwapNavigation({ navigation });
+  } = useSwapNavigation({ navigation, entrySource });
 
+  // Max taps before the pair's first quote can't know its resource fee. When
+  // that quote leaves the Max amount over spendable, Max is applied again, once
+  // per tap, so a fee that moves with the amount can't keep re-sizing it.
+  const maxPendingRef = useRef<string | null>(null);
   const handlePercentagePress = useCallback(
-    (percentage: number) => {
+    (percentage: number, isTap = true) => {
       if (!spendableAmount) return;
+      maxPendingRef.current = null;
+      const decimals = sourceBalance
+        ? getTokenDecimals(sourceBalance)
+        : DEFAULT_DECIMALS;
 
       const targetAmount =
         percentage === 100
           ? spendableAmount
           : spendableAmount.multipliedBy(percentage / 100);
 
-      if (percentage === 100) {
+      if (percentage === 100 && isTap) {
         analytics.track(AnalyticsEvent.SEND_PAYMENT_SET_MAX);
       }
+      const trackMax = (amount: string) => {
+        if (percentage === 100 && isTap) maxPendingRef.current = amount;
+      };
 
       // In fiat-input mode the primary display IS the fiat field, so we
       // have to update fiatAmountDisplay alongside the token amount —
@@ -497,12 +586,14 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
           const finalFiat = finalToken.multipliedBy(tokenPrice).toFixed(2);
 
           updateFiatDisplay(finalFiat);
-          setTokenAmount(finalToken.toFixed(DEFAULT_DECIMALS));
+          setTokenAmount(finalToken.toFixed(decimals));
+          trackMax(finalToken.toFixed(decimals));
           return;
         }
       }
 
-      setTokenAmount(targetAmount.toFixed(DEFAULT_DECIMALS));
+      setTokenAmount(targetAmount.toFixed(decimals));
+      trackMax(targetAmount.toFixed(decimals));
     },
     [
       spendableAmount,
@@ -513,6 +604,23 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
     ],
   );
 
+  useEffect(() => {
+    const pending = maxPendingRef.current;
+    // Only the quote for the Max amount itself settles it.
+    if (
+      pending === null ||
+      !isQuoteCurrent ||
+      !spendableAmount ||
+      !new BigNumber(pending).eq(sourceAmount || "0")
+    ) {
+      return;
+    }
+    maxPendingRef.current = null;
+    if (spendableAmount.lt(pending)) {
+      handlePercentagePress(100, false);
+    }
+  }, [isQuoteCurrent, spendableAmount, sourceAmount, handlePercentagePress]);
+
   // XlmReserveBottomSheet's "Swap for 0.5 XLM" affordance — see hook.
   const {
     xlmReserveBottomSheetRef,
@@ -522,6 +630,7 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
     sourceBalance,
     bestNonXlmClassicBalance,
     network,
+    publicKey: account?.publicKey,
     subentryCount: account?.subentryCount ?? 0,
     swapFee,
     setSourceToken,
@@ -530,9 +639,9 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
   });
 
   // Swap source ↔ destination via the chevron-down button between the
-  // cards. Always enabled: the held source token can always be moved down
-  // to the receive slot. The receive-side token only moves UP to the sell
-  // slot when it's held; otherwise the sell side resets to "Select".
+  // cards. Enabled whenever the form is: the held source token can always be
+  // moved down to the receive slot. The receive-side token only moves UP to
+  // the sell slot when it's held; otherwise the sell side resets to "Select".
   const { handleSwapDirection } = useSwapDirectionToggle({
     sourceBalance,
     destinationBalance,
@@ -583,6 +692,7 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
     isTokenUnableToScan,
     isMalicious,
     isSuspicious,
+    isExpectedToFail,
     swapSecuritySeverity,
     securityWarnings,
   } = useSwapSecurityAssessments({
@@ -604,6 +714,10 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
       if (shouldPresent) setIsOpeningReviewSheet(true);
       try {
         const setup = await setupSwapTransaction();
+        if (setup && "superseded" in setup) {
+          if (shouldPresent) setIsOpeningReviewSheet(false);
+          return;
+        }
 
         if (shouldPresent) {
           // Decide the gate from the FRESH tx scan (the lazily-scanned XDR),
@@ -624,11 +738,13 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
         }
       } catch (error) {
         if (shouldPresent) setIsOpeningReviewSheet(false);
-        logger.error(
-          "SwapAmountScreen",
-          "Failed to setup swap transaction:",
-          error,
-        );
+        if (!(error instanceof SwapSetupAnswerError)) {
+          logger.error(
+            "SwapAmountScreen",
+            "Failed to setup swap transaction:",
+            error,
+          );
+        }
 
         const errorMessage =
           error instanceof Error
@@ -683,9 +799,12 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
   }, [executeSwap]);
 
   const handleSettingsChange = useCallback(() => {
+    // Review stays disabled until the matching quote lands, so there is
+    // nothing to rebuild yet.
+    if (pathResult?.quoteKey !== currentQuoteKey) return;
     // Settings have changed, rebuild the swap transaction with new values
     prepareSwapTransaction(false);
-  }, [prepareSwapTransaction]);
+  }, [prepareSwapTransaction, pathResult?.quoteKey, currentQuoteKey]);
 
   const handleMainButtonPress = useCallback(async () => {
     // "enter" branch focuses the input — let the keyboard rise naturally.
@@ -699,6 +818,12 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
     // before continuing so any sheet we present next opens at its final
     // position rather than at the keyboard-occluded height first and
     // then jumping down.
+    //
+    // Review's form lock starts now rather than once the keyboard has gone:
+    // the build takes the swap as it is at this tap.
+    if (ctaState.kind === "review") {
+      setIsOpeningReviewSheet(true);
+    }
     await waitForKeyboardDismiss();
 
     if (ctaState.kind === "select") {
@@ -722,13 +847,19 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
       shouldShowXlmReservePreflight({
         balanceItems,
         subentryCount: account?.subentryCount ?? 0,
-        swapFee,
+        // With a Soroban route's resource fee, as the review will charge.
+        swapFee: totalFee,
         sourceTokenId,
         destinationRequiresTrustline:
           !!destinationTokenDescriptor?.requiresTrustline,
       })
     ) {
-      analytics.track(AnalyticsEvent.SWAP_XLM_RESERVE_INSUFFICIENT_SHOWN);
+      analytics.track(
+        AnalyticsEvent.SWAP_XLM_RESERVE_INSUFFICIENT_SHOWN,
+        swapSourceProps(entrySource),
+      );
+      // Nothing is built, so the form unlocks.
+      setIsOpeningReviewSheet(false);
       xlmReserveBottomSheetRef.current?.present();
       return;
     }
@@ -743,10 +874,11 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
     openSourcePicker,
     destinationTokenDescriptor,
     balanceItems,
-    swapFee,
+    totalFee,
     account,
     sourceTokenId,
     xlmReserveBottomSheetRef,
+    entrySource,
   ]);
 
   // Reset everything on unmount (incl. the frozen network-fee snapshot, so the
@@ -766,13 +898,24 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
     transactionSecurityWarningBottomSheetModalRef.current?.dismiss();
   };
 
-  const handleConfirmAnyway = () => {
-    transactionSecurityWarningBottomSheetModalRef.current?.dismiss();
+  // A rebuild stores its XDR before its scan lands; until then the shown
+  // verdict is the previous transaction's, so confirming waits.
+  const confirmableXDR =
+    transactionXDR && scannedTransactionXDR === transactionXDR
+      ? transactionXDR
+      : undefined;
 
+  const handleConfirmAnyway = () => {
     if (isUnableToScan) {
+      transactionSecurityWarningBottomSheetModalRef.current?.dismiss();
       swapReviewBottomSheetModalRef.current?.present();
-    } else {
+    } else if (!isBuilding && confirmableXDR) {
+      // Review first (the confirm closes it), then this sheet over it.
+      // Closing this sheet first would bring Review back, and gorhom ignores
+      // Review's own dismiss while that happens, leaving Review open over
+      // the processing step.
       handleConfirmSwap();
+      transactionSecurityWarningBottomSheetModalRef.current?.dismiss();
     }
   };
 
@@ -782,7 +925,8 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
     isBuilding,
     isMalicious,
     isSuspicious,
-    transactionXDR,
+    isExpectedToFail,
+    transactionXDR: confirmableXDR,
     onSettingsPress: openSettings,
   });
 
@@ -796,10 +940,13 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
         item={item}
         prices={prices}
         network={network}
-        onPress={() => openTrendingDetail(item, index)}
+        onPress={() => {
+          // The detail sheet can change the destination.
+          if (!isOpeningReviewSheet) openTrendingDetail(item, index);
+        }}
       />
     ),
-    [prices, network, openTrendingDetail],
+    [prices, network, openTrendingDetail, isOpeningReviewSheet],
   );
 
   if (isProcessing) {
@@ -839,6 +986,14 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
     spendableAmount,
     availableLabel: t("common.available"),
   });
+  const { networkFeeText, networkFeeFiatText } = buildSwapNetworkFeeTexts({
+    totalFee,
+    balanceItems,
+  });
+  const openSwapDetails = async () => {
+    await waitForKeyboardDismiss();
+    swapDetailsBottomSheetModalRef.current?.present();
+  };
   const listHeader = (
     <View>
       {/* Sell card */}
@@ -852,6 +1007,7 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
         }
         pickerSecurityLevel={sourceSecurityAssessment.level}
         onPickerPress={() => openSourcePicker(SwapPickerEntrypoint.DROPDOWN)}
+        disabled={isOpeningReviewSheet}
         pickerTestID={
           sourceBalance ? "swap-sell-pill" : "swap-sell-choose-pill"
         }
@@ -869,13 +1025,14 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
         secondaryAmountText={sellSmallText}
       />
 
-      {/* Swaps source ↔ destination. Always enabled — when the previous
-          destination is non-held the sell side resets to "Select" rather
-          than being prevented. */}
+      {/* Swaps source ↔ destination. Enabled except while Review is being
+          built — when the previous destination is non-held the sell side
+          resets to "Select" rather than being prevented. */}
       <View className="items-center my-[-14px] z-10" pointerEvents="box-none">
         <TouchableOpacity
           testID="swap-direction-toggle"
           onPress={handleSwapDirection}
+          disabled={isOpeningReviewSheet}
           hitSlop={10}
           className="w-[40px] h-[40px] rounded-full items-center justify-center bg-background-secondary"
         >
@@ -902,6 +1059,7 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
         // balances pipeline hydrates useTokenIconsStore.
         pickerIconUrl={destinationTokenDescriptor?.iconUrl}
         onPickerPress={openDestinationFromDropdown}
+        disabled={isOpeningReviewSheet}
         pickerTestID={
           destinationTokenDescriptor
             ? "swap-receive-pill"
@@ -912,10 +1070,35 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
           destinationTokenDescriptor ? receiveSmallText : formatFiatAmount("0")
         }
         placeholderActive={!destinationTokenDescriptor}
+        isAmountLoading={isQuotePending}
       />
 
+      {isQuoteCurrent && destinationTokenDescriptor && (
+        <SwapSeeDetailsLine
+          className="mt-[16px]"
+          networkFee={networkFeeFiatText ?? networkFeeText}
+          onPress={() => {
+            openSwapDetails();
+          }}
+        />
+      )}
+
+      {showQuoteUnavailable && (
+        <SwapQuoteUnavailableLine
+          className="mt-[16px]"
+          onPress={() => {
+            waitForKeyboardDismiss(500).then(() =>
+              quoteUnavailableSheetRef.current?.present(),
+            );
+          }}
+        />
+      )}
+
       <View className="items-center mt-[24px]">
-        <PercentageButtons onPress={handlePercentagePress} />
+        <PercentageButtons
+          onPress={handlePercentagePress}
+          disabled={isOpeningReviewSheet}
+        />
       </View>
 
       {(showTrending || showTrendingSpinner) && (
@@ -1005,6 +1188,7 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
           onDismiss: handleReviewDismiss,
         }}
         analyticsEvent={AnalyticsEvent.VIEW_SWAP_CONFIRM}
+        analyticsProps={swapSourceProps(entrySource)}
         customContent={
           <SwapReviewBottomSheet
             transactionSecurityAssessment={transactionSecurityAssessment}
@@ -1016,6 +1200,20 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
           />
         }
         scrollViewFooterComponent={renderFooterComponent}
+      />
+      <BottomSheet
+        modalRef={swapDetailsBottomSheetModalRef}
+        scrollable
+        customContent={
+          <SwapDetailsBottomSheet
+            networkFee={networkFeeText}
+            networkFeeFiat={networkFeeFiatText}
+            showSorobanFeeNote={!!resourceFee}
+            rate={isQuoteCurrent ? stableConversionRate : ""}
+            routeView={isQuoteCurrent ? swapRouteView : null}
+            onClose={() => swapDetailsBottomSheetModalRef.current?.dismiss()}
+          />
+        }
       />
       <BottomSheet
         modalRef={transactionSecurityWarningBottomSheetModalRef}
@@ -1078,6 +1276,19 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
             onConfirm={confirmSettings}
             onSettingsChange={handleSettingsChange}
             operationCount={swapOperationCount}
+          />
+        }
+      />
+      <BottomSheet
+        modalRef={quoteUnavailableSheetRef}
+        customContent={
+          <InformationBottomSheet
+            title={t("swapScreen.quoteUnavailable.title")}
+            texts={[
+              { key: "body", value: t("swapScreen.quoteUnavailable.body") },
+            ]}
+            onClose={() => quoteUnavailableSheetRef.current?.dismiss()}
+            closeTestID="quote-unavailable-close"
           />
         }
       />

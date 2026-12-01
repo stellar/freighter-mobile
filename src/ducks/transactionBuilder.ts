@@ -1,5 +1,9 @@
 import BigNumber from "bignumber.js";
 import {
+  DecodedSwapTx,
+  decodeSwapTx,
+} from "components/screens/SwapScreen/helpers/decodeSwapTx";
+import {
   MIN_TRANSACTION_FEE,
   NETWORKS,
   mapNetworkToNetworkDetails,
@@ -7,18 +11,21 @@ import {
 import { logger } from "config/logger";
 import { PricedBalance } from "config/types";
 import { useDebugStore } from "ducks/debug";
-import { stroopToXlm } from "helpers/formatAmount";
+import { getTokenDecimals, stroopToXlm } from "helpers/formatAmount";
 import { isContractDestination, isMuxedContract } from "helpers/muxedContract";
 import { isMuxedAccount } from "helpers/stellar";
 import { t } from "i18next";
 import { SimulationTransactionType } from "services/analytics/types";
+import { isApiError } from "services/apiFactory";
+import { BuildSwapTxParams, buildSwapTx } from "services/backend";
 import { isHorizonError, signTransaction, submitTx } from "services/stellar";
 import {
+  buildBlendDepositTransaction,
   buildPaymentTransaction,
   buildSendCollectibleTransaction,
-  buildSwapTransaction,
   simulateCollectibleTransfer,
   simulateContractTransfer,
+  validateSwapTransactionParams,
 } from "services/transactionService";
 import { create } from "zustand";
 
@@ -71,6 +78,19 @@ export interface SubmitTransactionOutcome {
   isProtocolAnswer: boolean;
 }
 
+/**
+ * A simulation's minimum resource fee, in XLM. Null when the simulation
+ * omits it or it doesn't parse: unknown, rather than "0", which would
+ * understate the real cost.
+ */
+const resourceFeeToXlm = (minResourceFee?: string | null): string | null => {
+  if (!minResourceFee) {
+    return null;
+  }
+  const resourceFeeBn = new BigNumber(minResourceFee);
+  return resourceFeeBn.isNaN() ? null : stroopToXlm(resourceFeeBn).toFixed(7);
+};
+
 const FAILED_SUBMIT_OUTCOME: SubmitTransactionOutcome = {
   hash: null,
   resultXdr: null,
@@ -95,6 +115,8 @@ interface TransactionBuilderState {
   isSoroban: boolean;
   sorobanResourceFeeXlm: string | null;
   sorobanInclusionFeeXlm: string | null;
+  /** The review values of `transactionXDR` when it is a swap from `/swap/tx`. */
+  swapReview: DecodedSwapTx | null;
 
   buildTransaction: (params: {
     tokenAmount: string;
@@ -108,21 +130,17 @@ interface TransactionBuilderState {
     senderAddress?: string;
   }) => Promise<string | null>;
 
+  /**
+   * Builds the swap on the backend and decodes it for review. Throws on
+   * failure, with the backend's `ApiError` (and its status) passed through.
+   */
   buildSwapTransaction: (params: {
-    sourceAmount: string;
+    request: BuildSwapTxParams;
     sourceBalance: PricedBalance;
     destinationBalance: PricedBalance;
-    path: string[];
+    /** The quoted amount received */
     destinationAmount: string;
-    destinationAmountMin: string;
-    transactionMemo?: string;
-    transactionFee?: string;
-    transactionTimeout?: number;
-    network?: NETWORKS;
-    senderAddress?: string;
-    /** When present, a changeTrust op for the destination asset is prepended atomically. */
-    includeTrustline?: { tokenCode: string; issuer: string };
-  }) => Promise<string | null>;
+  }) => Promise<{ xdr: string; review: DecodedSwapTx }>;
 
   buildSendCollectibleTransaction: (params: {
     collectionAddress: string;
@@ -131,6 +149,18 @@ interface TransactionBuilderState {
     transactionFee: string;
     transactionTimeout: number;
     transactionMemo?: string;
+    network: NETWORKS;
+    senderAddress: string;
+  }) => Promise<string | null>;
+
+  buildBlendDepositTransaction: (params: {
+    /** The pool the flow chose; the deposit is built for it. */
+    poolId: string;
+    assetId: string;
+    amount: string;
+    decimals: number;
+    transactionFee: string;
+    transactionTimeout: number;
     network: NETWORKS;
     senderAddress: string;
   }) => Promise<string | null>;
@@ -152,6 +182,7 @@ const initialState: Omit<
   | "buildTransaction"
   | "buildSwapTransaction"
   | "buildSendCollectibleTransaction"
+  | "buildBlendDepositTransaction"
   | "signTransaction"
   | "submitTransaction"
   | "resetTransaction"
@@ -167,6 +198,7 @@ const initialState: Omit<
   isSoroban: false,
   sorobanResourceFeeXlm: null,
   sorobanInclusionFeeXlm: null,
+  swapReview: null,
 };
 
 // Unique id to correlate async responses to the latest request
@@ -343,12 +375,9 @@ export const useTransactionBuilderStore = create<TransactionBuilderState>(
 
           sorobanInclusionFeeXlm = params.transactionFee || MIN_TRANSACTION_FEE;
 
-          if (simulateResult.minResourceFee) {
-            const resourceFeeBn = new BigNumber(simulateResult.minResourceFee);
-            if (!resourceFeeBn.isNaN()) {
-              sorobanResourceFeeXlm = stroopToXlm(resourceFeeBn).toFixed(7);
-            }
-          }
+          sorobanResourceFeeXlm = resourceFeeToXlm(
+            simulateResult.minResourceFee,
+          );
         }
 
         // Only update store if this build request is still the latest one.
@@ -391,6 +420,7 @@ export const useTransactionBuilderStore = create<TransactionBuilderState>(
 
     buildSwapTransaction: async (params) => {
       const newRequestId = createRequestId();
+      const { request } = params;
 
       // Mark new cycle and reset flags (include Soroban fields so they don't carry over from a prior Soroban build)
       set({
@@ -409,46 +439,55 @@ export const useTransactionBuilderStore = create<TransactionBuilderState>(
           throw new Error(t("debug.debugMessages.buildFailure"));
         }
 
-        const builtTxResult = await buildSwapTransaction({
-          sourceAmount: params.sourceAmount,
+        const validationError = validateSwapTransactionParams({
           sourceBalance: params.sourceBalance,
           destinationBalance: params.destinationBalance,
-          path: params.path,
+          sourceAmount: request.amount,
           destinationAmount: params.destinationAmount,
-          destinationAmountMin: params.destinationAmountMin,
-          transactionFee: params.transactionFee,
-          transactionTimeout: params.transactionTimeout,
-          network: params.network,
-          senderAddress: params.senderAddress,
-          includeTrustline: params.includeTrustline,
+          fee: request.fee,
+          timeout: request.timeout,
         });
-
-        if (!builtTxResult) {
-          throw new Error("Failed to build swap transaction");
+        if (validationError) {
+          throw new Error(validationError);
         }
 
-        // For swaps, we don't need Soroban preparation since we're using pathPaymentStrictSend
-        const finalXdr = builtTxResult.xdr;
+        const { xdr } = await buildSwapTx(request);
+        const review = decodeSwapTx({
+          transactionXdr: xdr,
+          networkPassphrase: mapNetworkToNetworkDetails(request.network)
+            .networkPassphrase,
+          account: request.account,
+          fromAsset: request.fromAsset,
+          toAsset: request.toAsset,
+          minOut: request.minOut,
+          amount: request.amount,
+          fromDecimals: getTokenDecimals(params.sourceBalance),
+        });
 
         // Only update store if this swap build is still the latest one.
         // Prevents race conditions from concurrent swap transactions.
         if (get().requestId === newRequestId) {
           set({
-            transactionXDR: finalXdr,
+            transactionXDR: xdr,
+            swapReview: review,
             isBuilding: false,
             signedTransactionXDR: null,
             transactionHash: null,
           });
         }
 
-        return finalXdr;
+        return { xdr, review };
       } catch (error) {
         const errorMessage = extractErrorMessage(error);
-        logger.error(
-          "TransactionBuilderStore",
-          "Failed to build swap transaction",
-          error,
-        );
+        // A moved quote (409) is an answer, not a fault. A 400 is ours: the
+        // body is built from the client's own state.
+        if (!isApiError(error) || error.status !== 409) {
+          logger.error(
+            "TransactionBuilderStore",
+            "Failed to build swap transaction",
+            error,
+          );
+        }
 
         // Only set error state if this swap build is still current.
         // Prevents stale swap error from overwriting newer transaction state.
@@ -457,10 +496,11 @@ export const useTransactionBuilderStore = create<TransactionBuilderState>(
             error: errorMessage,
             isBuilding: false,
             transactionXDR: null,
+            swapReview: null,
           });
         }
 
-        return null;
+        throw error;
       }
     },
 
@@ -511,13 +551,9 @@ export const useTransactionBuilderStore = create<TransactionBuilderState>(
           );
         }
         const finalXdr = simulateResult.preparedTransaction;
-        let sorobanResourceFeeXlm: string | null = null;
-        if (simulateResult.minResourceFee) {
-          const resourceFeeBn = new BigNumber(simulateResult.minResourceFee);
-          if (!resourceFeeBn.isNaN()) {
-            sorobanResourceFeeXlm = stroopToXlm(resourceFeeBn).toFixed(7);
-          }
-        }
+        const sorobanResourceFeeXlm = resourceFeeToXlm(
+          simulateResult.minResourceFee,
+        );
         const sorobanInclusionFeeXlm =
           params.transactionFee || MIN_TRANSACTION_FEE;
 
@@ -552,6 +588,64 @@ export const useTransactionBuilderStore = create<TransactionBuilderState>(
             isBuilding: false,
             transactionXDR: null,
           });
+        }
+
+        return null;
+      }
+    },
+
+    buildBlendDepositTransaction: async (params) => {
+      const newRequestId = createRequestId();
+
+      // A Blend deposit is always a Soroban invoke, so the fee UI should show
+      // the inclusion/resource split from the start. Clear stale Soroban fees
+      // so the UI does not show outdated numbers mid-build.
+      set({
+        isBuilding: true,
+        error: null,
+        requestId: newRequestId,
+        isSoroban: true,
+        sorobanResourceFeeXlm: null,
+        sorobanInclusionFeeXlm: null,
+      });
+
+      try {
+        const built = await buildBlendDepositTransaction({
+          senderAddress: params.senderAddress,
+          poolId: params.poolId,
+          assetId: params.assetId,
+          amount: params.amount,
+          decimals: params.decimals,
+          network: params.network,
+          transactionFee: params.transactionFee,
+          transactionTimeout: params.transactionTimeout,
+        });
+
+        const sorobanResourceFeeXlm = resourceFeeToXlm(built.minResourceFee);
+
+        // Only update the store if this build is still the latest one.
+        if (get().requestId === newRequestId) {
+          set({
+            transactionXDR: built.preparedXdr,
+            isBuilding: false,
+            signedTransactionXDR: null,
+            transactionHash: null,
+            sorobanInclusionFeeXlm: params.transactionFee,
+            sorobanResourceFeeXlm,
+          });
+        }
+
+        return built.preparedXdr;
+      } catch (error) {
+        const errorMessage = extractErrorMessage(error);
+        logger.error(
+          "TransactionBuilderStore",
+          "Failed to build Blend deposit transaction",
+          error,
+        );
+
+        if (get().requestId === newRequestId) {
+          set({ error: errorMessage, isBuilding: false, transactionXDR: null });
         }
 
         return null;

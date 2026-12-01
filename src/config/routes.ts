@@ -20,6 +20,12 @@ export enum ScreenTransition {
 export type ScanReceiveTab = "scan" | "receive";
 
 /**
+ * How the Ethena launch promo was opened: on its own at launch, or from the
+ * Home banner.
+ */
+export type EthenaLaunchPromoSource = "launch" | "banner";
+
+/**
  * ROUTE NAMING CONVENTIONS FOR ANALYTICS
  *
  * ⚠️  IMPORTANT: Route names are automatically used for analytics tracking!
@@ -51,6 +57,7 @@ export const ROOT_NAVIGATOR_ROUTES = {
   BUY_XLM_STACK: "BuyXLMStack",
   SEND_PAYMENT_STACK: "SendPaymentStack",
   SWAP_STACK: "SwapStack",
+  EARN_STACK: "EarnStack",
   MANAGE_TOKENS_STACK: "ManageAssetsStack",
   MANAGE_WALLETS_STACK: "ManageWalletsStack",
   // This screen can be called on both stacks.
@@ -60,6 +67,7 @@ export const ROOT_NAVIGATOR_ROUTES = {
   TOKEN_DETAILS_SCREEN: "TokenDetailsScreen",
   COLLECTIBLE_DETAILS_SCREEN: "CollectibleDetailsScreen",
   ADD_COLLECTIBLE_SCREEN: "AddCollectibleScreen",
+  ETHENA_LAUNCH_SCREEN: "EthenaLaunchScreen",
 } as const;
 
 export const AUTH_STACK_ROUTES = {
@@ -119,6 +127,11 @@ export const SWAP_ROUTES = {
   SWAP_AMOUNT_SCREEN: "SwapAmountScreen",
 } as const;
 
+export const EARN_ROUTES = {
+  EARN_TOKEN_PICKER_SCREEN: "EarnTokenPickerScreen",
+  EARN_AMOUNT_SCREEN: "EarnAmountScreen",
+} as const;
+
 /**
  * ALL_ROUTE_OBJECTS - Centralized export for analytics
  *
@@ -139,11 +152,14 @@ export const ALL_ROUTES_OBJECT = [
   ADD_FUNDS_ROUTES,
   SEND_PAYMENT_ROUTES,
   SWAP_ROUTES,
+  EARN_ROUTES,
 ] as const;
 
 export type RootStackParamList = {
   [ROOT_NAVIGATOR_ROUTES.AUTH_STACK]: undefined;
-  [ROOT_NAVIGATOR_ROUTES.MAIN_TAB_STACK]: undefined;
+  [ROOT_NAVIGATOR_ROUTES.MAIN_TAB_STACK]:
+    | NavigatorScreenParams<MainTabStackParamList>
+    | undefined;
   [ROOT_NAVIGATOR_ROUTES.MANAGE_TOKENS_STACK]: NavigatorScreenParams<ManageTokensStackParamList>;
   [ROOT_NAVIGATOR_ROUTES.MANAGE_WALLETS_STACK]: undefined;
   [ROOT_NAVIGATOR_ROUTES.LOCK_SCREEN]:
@@ -162,6 +178,7 @@ export type RootStackParamList = {
   [ROOT_NAVIGATOR_ROUTES.BUY_XLM_STACK]: NavigatorScreenParams<AddFundsStackParamList>;
   [ROOT_NAVIGATOR_ROUTES.SEND_PAYMENT_STACK]: NavigatorScreenParams<SendPaymentStackParamList>;
   [ROOT_NAVIGATOR_ROUTES.SWAP_STACK]: NavigatorScreenParams<SwapStackParamList>;
+  [ROOT_NAVIGATOR_ROUTES.EARN_STACK]: NavigatorScreenParams<EarnStackParamList>;
   [ROOT_NAVIGATOR_ROUTES.TOKEN_DETAILS_SCREEN]: {
     tokenId: string;
     tokenSymbol: string;
@@ -171,6 +188,9 @@ export type RootStackParamList = {
     tokenId: string;
   };
   [ROOT_NAVIGATOR_ROUTES.ADD_COLLECTIBLE_SCREEN]: undefined;
+  [ROOT_NAVIGATOR_ROUTES.ETHENA_LAUNCH_SCREEN]: {
+    source: EthenaLaunchPromoSource;
+  };
 };
 
 export type AuthStackParamList = {
@@ -221,6 +241,8 @@ export type ManageWalletsStackParamList = {
 export type AddFundsStackParamList = {
   [ADD_FUNDS_ROUTES.ADD_FUNDS_SCREEN]: {
     isUnfunded: boolean;
+    /** The token Coinbase opens on, when the caller knows what's needed. */
+    token?: string;
   };
   [ROOT_NAVIGATOR_ROUTES.SCAN_RECEIVE_SCREEN]: {
     initialTab?: ScanReceiveTab;
@@ -267,5 +289,14 @@ export type SwapStackParamList = {
      * `source: "token_details"` (design §7.5). Absent for other entries.
      */
     source?: "token_details";
+  };
+};
+
+export type EarnStackParamList = {
+  [EARN_ROUTES.EARN_TOKEN_PICKER_SCREEN]: undefined;
+  [EARN_ROUTES.EARN_AMOUNT_SCREEN]: {
+    /** The reserve's asset contract address. */
+    assetId: string;
+    tokenCode: string;
   };
 };
