@@ -68,6 +68,7 @@ const safe = createSecurityAssessment(SecurityLevel.SAFE);
 const malicious = createSecurityAssessment(SecurityLevel.MALICIOUS);
 const suspicious = createSecurityAssessment(SecurityLevel.SUSPICIOUS);
 const unableToScan = createSecurityAssessment(SecurityLevel.UNABLE_TO_SCAN);
+const expectedToFail = createSecurityAssessment(SecurityLevel.EXPECTED_TO_FAIL);
 
 describe("EarnReviewBottomSheet", () => {
   const defaultProps = {
@@ -203,6 +204,23 @@ describe("EarnReviewBottomSheet", () => {
     );
 
     expect(getByText("Proceed with caution")).toBeTruthy();
+  });
+
+  // As Swap's review since #1087: a simulation that reverts isn't a risk
+  // verdict, but the deposit will fail, so Review says so and asks for
+  // Confirm anyway.
+  it("says a deposit is expected to fail, and asks for Confirm anyway", () => {
+    const { getByText, getByTestId, queryByTestId } = renderWithProviders(
+      <EarnReviewBottomSheet
+        {...defaultProps}
+        transactionSecurityAssessment={expectedToFail}
+      />,
+    );
+
+    expect(getByText("Transaction is expected to fail.")).toBeTruthy();
+    expect(getByTestId("security-warning-banner")).toBeTruthy();
+    expect(getByTestId("earn-review-confirm-anyway-button")).toBeTruthy();
+    expect(queryByTestId("earn-review-confirm-button")).toBeNull();
   });
 
   it("does not show a banner for a safe assessment", () => {

@@ -212,15 +212,22 @@ export const EarnReviewBottomSheet: React.FC<EarnReviewBottomSheetProps> = ({
 
   // Swap's banner copy, from the transaction scan alone: a deposit has no
   // token on either side for Blockaid to scan, only the pool call.
-  const { isMalicious, isSuspicious, isUnableToScan, bannerText } =
-    useReviewSecuritySummary({
-      transactionSecurityAssessment,
-      sourceSecurityAssessment: NO_TOKEN_SCAN,
-      destinationSecurityAssessment: NO_TOKEN_SCAN,
-      sourceTokenId: undefined,
-      destinationTokenDescriptor: null,
-    });
-  const isTrusted = !isMalicious && !isSuspicious;
+  const {
+    isMalicious,
+    isSuspicious,
+    isExpectedToFail,
+    isUnableToScan,
+    bannerText,
+  } = useReviewSecuritySummary({
+    transactionSecurityAssessment,
+    sourceSecurityAssessment: NO_TOKEN_SCAN,
+    destinationSecurityAssessment: NO_TOKEN_SCAN,
+    sourceTokenId: undefined,
+    destinationTokenDescriptor: null,
+  });
+  // As Swap's review: a deposit expected to fail isn't trusted either, so it
+  // asks for Confirm anyway.
+  const isTrusted = !isMalicious && !isSuspicious && !isExpectedToFail;
 
   const handleCancel = useCallback(() => {
     bottomSheetModalRef.current?.dismiss();
@@ -317,10 +324,13 @@ export const EarnReviewBottomSheet: React.FC<EarnReviewBottomSheetProps> = ({
           )}
         </View>
 
-        {(isMalicious || isSuspicious || isUnableToScan) && (
+        {(isMalicious ||
+          isSuspicious ||
+          isExpectedToFail ||
+          isUnableToScan) && (
           <Banner
             testID="security-warning-banner"
-            variant={isSuspicious || isUnableToScan ? "warning" : "error"}
+            variant={isMalicious ? "error" : "warning"}
             text={bannerText}
             onPress={onSecurityWarningPress}
           />

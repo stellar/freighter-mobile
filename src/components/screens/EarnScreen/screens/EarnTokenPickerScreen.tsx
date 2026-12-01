@@ -825,6 +825,7 @@ export const EarnTokenPickerScreen: React.FC<EarnTokenPickerScreenProps> = ({
     isBuilding: earnSwap.isBuilding,
     isMalicious: earnSwap.isMalicious,
     isSuspicious: earnSwap.isSuspicious,
+    isExpectedToFail: earnSwap.isExpectedToFail,
     transactionXDR: confirmableSwapXDR,
     onSettingsPress: handleSwapSettingsPress,
   });

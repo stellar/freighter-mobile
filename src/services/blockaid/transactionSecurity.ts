@@ -43,9 +43,9 @@ function getTransactionSecurityWarnings(
 function getTransactionSecuritySeverity(
   assessment: ReturnType<typeof assessTransactionSecurity>,
 ): Exclude<SecurityLevel, SecurityLevel.SAFE> | undefined {
-  if (assessment.isExpectedToFail) return SecurityLevel.EXPECTED_TO_FAIL;
   if (assessment.isMalicious) return SecurityLevel.MALICIOUS;
   if (assessment.isSuspicious) return SecurityLevel.SUSPICIOUS;
+  if (assessment.isExpectedToFail) return SecurityLevel.EXPECTED_TO_FAIL;
   if (assessment.isUnableToScan) return SecurityLevel.UNABLE_TO_SCAN;
 
   return undefined;

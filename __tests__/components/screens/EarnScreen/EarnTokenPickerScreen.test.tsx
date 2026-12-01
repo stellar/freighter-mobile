@@ -194,7 +194,10 @@ jest.mock("components/screens/EarnScreen/hooks/useEarnSwap", () => {
 
 // Records each useSwapFooter call (a plain function, so mock resets keep it),
 // as main Swap's test does.
-const mockFooterCalls: { transactionXDR?: string | null }[] = [];
+const mockFooterCalls: {
+  transactionXDR?: string | null;
+  isExpectedToFail?: boolean;
+}[] = [];
 jest.mock("components/screens/SwapScreen/hooks/useSwapFooter", () => {
   const actual = jest.requireActual(
     "components/screens/SwapScreen/hooks/useSwapFooter",
@@ -1172,6 +1175,16 @@ describe("EarnTokenPickerScreen", () => {
       });
 
       expect(review?.ref.present).toHaveBeenCalledTimes(1);
+    });
+
+    // As on main Swap since #1087: a swap whose simulation reverts is
+    // expected to fail, which Review's footer turns into Confirm anyway.
+    it("tells Review's footer when the swap is expected to fail", () => {
+      mockEarnSwapOverrides = { isExpectedToFail: true };
+
+      renderScreen();
+
+      expect(mockFooterCalls.at(-1)?.isExpectedToFail).toBe(true);
     });
 
     // As on main Swap: a rebuild, such as a Save from Review's settings,
