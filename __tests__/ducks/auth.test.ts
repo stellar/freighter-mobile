@@ -1634,6 +1634,15 @@ describe("auth duck", () => {
           result.current.setNavigationRef(mockNavigationRef);
         });
 
+        (
+          Keychain.getAllGenericPasswordServices as jest.Mock
+        ).mockResolvedValueOnce([
+          "stellarwallet_key-1",
+          "stellarwallet_index",
+          "freighter_secure_storage_hashKey",
+        ]);
+        (Keychain.resetGenericPassword as jest.Mock).mockClear();
+
         // Call logout with wipe all data flag
         await act(async () => {
           result.current.logout(true);
@@ -1650,6 +1659,18 @@ describe("auth duck", () => {
         expect(dataStorage.remove).toHaveBeenCalledWith(
           STORAGE_KEYS.COLLECTIBLES_LIST,
         );
+
+        // The keystore entries and their index go too, and nothing outside
+        // the keystore service
+        expect(Keychain.resetGenericPassword).toHaveBeenCalledWith({
+          service: "stellarwallet_key-1",
+        });
+        expect(Keychain.resetGenericPassword).toHaveBeenCalledWith({
+          service: "stellarwallet_index",
+        });
+        expect(Keychain.resetGenericPassword).not.toHaveBeenCalledWith({
+          service: "freighter_secure_storage_hashKey",
+        });
 
         // Auto-lock is reset to the default so the next wallet doesn't inherit
         // the wiped wallet's timer
@@ -3204,6 +3225,90 @@ describe("auth duck", () => {
       );
       // The imported key is a source of its own.
       expect(linkWalletSources).toHaveBeenCalledTimes(1);
+    });
+
+    describe("importSecretKey failure analytics", () => {
+      const importKey = async (secretKey = importedSecretKey) => {
+        const { result } = renderHook(() => useAuthenticationStore());
+        act(() => {
+          useAuthenticationStore.setState({
+            importSecretKey: originalStoreMethods.importSecretKey,
+          });
+        });
+        await act(async () => {
+          await result.current
+            .importSecretKey({ secretKey, password: mockPassword })
+            .catch(() => undefined);
+        });
+      };
+
+      beforeEach(() => {
+        dataStorageMemory[STORAGE_KEYS.ACTIVE_ACCOUNT_ID] = mockAccountId;
+        dataStorageMemory[STORAGE_KEYS.ACCOUNT_LIST] = JSON.stringify([
+          {
+            id: mockAccountId,
+            name: mockAccountName,
+            publicKey: mockPublicKey,
+          },
+        ]);
+      });
+
+      it("reports an invalid key", async () => {
+        mockAuthenticatedSession(mockTemporaryStore);
+
+        await importKey(`${importedSecretKey.slice(0, -1)}A`);
+
+        expect(
+          analytics.trackAccountScreenImportAccountFail,
+        ).toHaveBeenCalledWith("invalid_secret_key");
+      });
+
+      it("reports a key the wallet already holds", async () => {
+        mockAuthenticatedSession(mockTemporaryStore);
+        dataStorageMemory[STORAGE_KEYS.ACCOUNT_LIST] = JSON.stringify([
+          {
+            id: mockAccountId,
+            name: mockAccountName,
+            publicKey: importedPublicKey,
+          },
+        ]);
+
+        await importKey();
+
+        expect(
+          analytics.trackAccountScreenImportAccountFail,
+        ).toHaveBeenCalledWith("account_already_exists");
+      });
+
+      it("reports a missing session", async () => {
+        await importKey();
+
+        expect(
+          analytics.trackAccountScreenImportAccountFail,
+        ).toHaveBeenCalledWith("temporary_store_not_found");
+      });
+
+      // `key_S…` has no word boundary before the key, so scrubStrKeys
+      // would let it through.
+      it("reports a failed store with a fixed code, never the error text", async () => {
+        mockAuthenticatedSession(mockTemporaryStore);
+        sharedKeyManager.storeKey.mockRejectedValue(
+          new Error(`could not store key_${importedSecretKey}`),
+        );
+
+        await importKey();
+
+        expect(
+          analytics.trackAccountScreenImportAccountFail,
+        ).toHaveBeenCalledWith("store_failed");
+        expect(
+          JSON.stringify([
+            (analytics.track as jest.Mock).mock.calls,
+            (analytics.trackAccountScreenImportAccountFail as jest.Mock).mock
+              .calls,
+          ]),
+        ).not.toContain(importedSecretKey);
+      });
     });
 
     it("importSecretKey skips a default name already in use", async () => {
