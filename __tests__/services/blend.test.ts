@@ -17,6 +17,10 @@ const mockPost = freighterBackendV2.post as jest.Mock;
 const networkDetails = { network: NETWORKS.PUBLIC } as never;
 const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
 const USDC_SAC = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
+/** A Blend pool other than the one Freighter supports on this network. */
+const OTHER_POOL_ID =
+  "CDVQVKOY2YSXS2IC7KN6MNASSHPAO7UN2UR2ON4OI2SKMFJNVAMDX6DP";
+const OTHER_SAC = "CDTKPWPLOURQA2SGTKTUQOWRCBZEORB4BWBOMJ3D3ZTQQSGE5F6JBQLV";
 
 beforeEach(() => jest.clearAllMocks());
 
@@ -72,6 +76,45 @@ describe("getBlendEarnOptions", () => {
     mockGet.mockResolvedValue({ data: { data: {} } });
     await expect(getBlendEarnOptions({ networkDetails })).resolves.toEqual([]);
   });
+
+  it("keeps only the supported pool's offers, and drops a token only other pools take", async () => {
+    const offer = (id: string, supplyApy: number) => ({
+      id,
+      name: id,
+      supply_apy: supplyApy,
+      emissions_supply_apr: null,
+      supplied_usd: 0,
+    });
+    mockGet.mockResolvedValue({
+      data: {
+        data: {
+          options: [
+            {
+              asset_id: USDC_SAC,
+              symbol: "USDC",
+              name: null,
+              decimals: 7,
+              pools: [offer(OTHER_POOL_ID, 0.1325), offer(POOL_ID, 0.0476)],
+            },
+            {
+              asset_id: OTHER_SAC,
+              symbol: "EURC",
+              name: null,
+              decimals: 7,
+              pools: [offer(OTHER_POOL_ID, 0.09)],
+            },
+          ],
+        },
+      },
+    });
+
+    const options = await getBlendEarnOptions({ networkDetails });
+
+    expect(options).toHaveLength(1);
+    expect(options[0].assetId).toBe(USDC_SAC);
+    expect(options[0].pools.map((pool) => pool.id)).toEqual([POOL_ID]);
+    expect(options[0].pools[0].supplyApy).toBe(0.0476);
+  });
 });
 
 describe("getBlendPools", () => {
@@ -99,6 +142,26 @@ describe("getBlendPools", () => {
     expect(pool.backstopUsd).toBeNull();
     expect(pool.suppliedUsd).toBe(50050000);
     expect(pool.borrowedUsd).toBeNull();
+  });
+
+  it("keeps only the supported pool", async () => {
+    const pool = (id: string) => ({
+      id,
+      name: id,
+      status: "ACTIVE",
+      supplied_usd: 0,
+      borrowed_usd: 0,
+      interest_apy: 0.05,
+      net_apy: 0.07,
+      reserves: [],
+    });
+    mockGet.mockResolvedValue({
+      data: { data: { pools: [pool(OTHER_POOL_ID), pool(POOL_ID)] } },
+    });
+
+    const pools = await getBlendPools({ networkDetails });
+
+    expect(pools.map(({ id }) => id)).toEqual([POOL_ID]);
   });
 });
 
@@ -317,6 +380,30 @@ describe("getBlendPositions", () => {
     });
     expect(positions).toHaveLength(1);
     expect(positions[0].supply).toEqual([]);
+  });
+
+  it("drops positions in pools Freighter doesn't support", async () => {
+    mockPost.mockResolvedValue(
+      accountWith([
+        {
+          protocol: "blend",
+          id: OTHER_POOL_ID,
+          name: "YieldBlox",
+          blend: { supply: [supplyRow], borrow: [] },
+        },
+        {
+          protocol: "blend",
+          id: POOL_ID,
+          name: "Fixed v2.1",
+          blend: { supply: [supplyRow], borrow: [] },
+        },
+      ]),
+    );
+    const { positions } = await getBlendPositions({
+      publicKey: "GABC",
+      networkDetails,
+    });
+    expect(positions.map((position) => position.poolId)).toEqual([POOL_ID]);
   });
 
   it("throws when the payload has no data envelope", async () => {

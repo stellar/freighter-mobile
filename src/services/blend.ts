@@ -1,3 +1,4 @@
+import { isEarnSupportedPool } from "config/blend";
 import {
   ApiAccountPositions,
   ApiBlendCatalogPool,
@@ -27,6 +28,9 @@ import { freighterBackendV2 } from "services/backend";
  * enum), which is what the handler validates against. Networks outside those two
  * are rejected with a 400 — callers should gate on `isEarnSupportedNetwork`
  * rather than relying on the error.
+ *
+ * Each client keeps only the pools Freighter supports (`isEarnSupportedPool`,
+ * the Fixed pool today), so no caller sees a pool it can't deposit into.
  */
 
 const mapEarnPool = (pool: ApiBlendEarnPool): BlendEarnPool => ({
@@ -80,7 +84,9 @@ const mapCatalogPool = (pool: ApiBlendCatalogPool): BlendCatalogPool => ({
 
 /**
  * Assets that can be deposited into a Blend pool, with each pool's headline
- * rate. Already filtered by the backend's operator-curated allowlist.
+ * rate. Only the supported pool's offers are kept, and an asset with no offer
+ * left is dropped, so the token picker and the empty Positions tab's "Earn up
+ * to" only count rates Freighter can deposit at.
  *
  * Auth-signing note: this call passes `network` via axios's `params` option
  * rather than folding it into the URL string (as the browser-extension
@@ -113,12 +119,21 @@ export const getBlendEarnOptions = async ({
     throw new Error("Failed to fetch Blend earn options");
   }
 
-  return (data.data.options || []).map(mapEarnAssetOption);
+  return (data.data.options || [])
+    .map(mapEarnAssetOption)
+    .map((option) => ({
+      ...option,
+      pools: option.pools.filter((pool) =>
+        isEarnSupportedPool(pool.id, networkDetails),
+      ),
+    }))
+    .filter((option) => option.pools.length > 0);
 };
 
 /**
- * The full pool catalog — unfiltered by the earn allowlist. Powers the pool
- * details sheet's Lending Interest / Current Net APY / Supplied / Borrowed rows.
+ * The pool catalog, narrowed to the supported pool: its status, rates and
+ * reserves, for the pool details sheet, a position's Deposit and whether the
+ * pool is frozen.
  */
 export const getBlendPools = async ({
   networkDetails,
@@ -136,7 +151,9 @@ export const getBlendPools = async ({
     throw new Error("Failed to fetch Blend pools");
   }
 
-  return (data.data.pools || []).map(mapCatalogPool);
+  return (data.data.pools || [])
+    .map(mapCatalogPool)
+    .filter((pool) => isEarnSupportedPool(pool.id, networkDetails));
 };
 
 const mapSupplyPosition = (row: ApiBlendSupplyRow): BlendSupplyPosition => ({
@@ -178,9 +195,12 @@ const isFullyLeft = (position: ApiPoolPosition) =>
   !position.blend.borrow?.length;
 
 /**
- * The account's positions in every Blend pool, with each pool's supplied
- * tokens. An account with none, or one the indexer doesn't know, gets an
- * empty list: the endpoint can't tell the two apart.
+ * The account's position in the supported pool, with its supplied tokens,
+ * left out once the account has fully left it. Positions in other pools are
+ * dropped; the account-level `totalValueUsd` still covers every pool the
+ * indexer tracks, and nothing reads it. An account with no position, or one
+ * the indexer doesn't know, gets an empty list: the endpoint can't tell the
+ * two apart.
  */
 export const getBlendPositions = async ({
   publicKey,
@@ -208,7 +228,11 @@ export const getBlendPositions = async ({
   return {
     totalValueUsd: account?.total_value_usd ?? null,
     positions: (account?.positions || [])
-      .filter((position) => !isFullyLeft(position))
+      .filter(
+        (position) =>
+          isEarnSupportedPool(position.id, networkDetails) &&
+          !isFullyLeft(position),
+      )
       .map(mapPoolPosition),
   };
 };
