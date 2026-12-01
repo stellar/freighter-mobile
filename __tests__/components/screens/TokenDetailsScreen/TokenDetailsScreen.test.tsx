@@ -1615,7 +1615,7 @@ describe("TokenDetailsScreen", () => {
       expect(mockGoBack).toHaveBeenCalledTimes(1);
     });
 
-    it("for a held Popular row, selects through the held balance without a decimals read", () => {
+    it("for a held Popular row, offers Hide but no Remove and selects through the held balance without a decimals read", () => {
       const { useBalancesList } = jest.requireMock("hooks/useBalancesList");
       useBalancesList.mockReturnValue({
         balanceItems: [
@@ -1644,6 +1644,8 @@ describe("TokenDetailsScreen", () => {
         "components/screens/SwapScreen/helpers",
       );
 
+      const { useRightHeaderMenu } = jest.requireMock("hooks/useRightHeader");
+
       const screen = renderWithProviders(
         <TokenDetailsScreen
           navigation={mockNavigation}
@@ -1653,6 +1655,13 @@ describe("TokenDetailsScreen", () => {
       expect(screen.getByTestId("token-balance-header")).toBeTruthy();
       expect(screen.getByTestId("token-balance-details")).toBeTruthy();
       expect(screen.queryByTestId("non-held-token-header")).toBeNull();
+      // Same menu as the swap picker's details: Hide, no Remove.
+      const { actions } = useRightHeaderMenu.mock.calls.at(-1)[0];
+      expect(actions.map((a: { title: string }) => a.title)).toEqual([
+        "Copy address",
+        "Hide SHX",
+        "View on stellar.expert",
+      ]);
       fireEvent.press(screen.getByTestId("token-details-swap-to-button"));
 
       expect(withTokenDecimals).not.toHaveBeenCalled();
