@@ -1057,7 +1057,7 @@ describe("EarnTokenPickerScreen", () => {
 
     // An unfunded account has no XLM balance to read the name from, but its
     // row reads as the held one does.
-    it('names XLM "Stellar Lumens" when the account holds none', () => {
+    it("names XLM Stellar Lumens when the account holds none", () => {
       mockUseEarnTokens.supported = [{ ...makeOption("XLM"), isNative: true }];
 
       const { getByText } = renderScreen();
