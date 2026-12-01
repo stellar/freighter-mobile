@@ -855,7 +855,7 @@
   },
   "earnPoolFrozen": {
     "badge": "Frozen",
-    "unavailable": "Deposits temporarily unavailable",
+    "limited": "Deposits temporarily limited",
     "frozen": "This pool is currently frozen and isn't accepting new deposits.",
     "sheet": {
       "whyTitle": "Why can't I deposit?",

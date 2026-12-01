@@ -4,13 +4,13 @@ import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
 
 describe("PoolFrozenNotice", () => {
-  it("says deposits are paused, in one line", () => {
+  it("says deposits are limited, in one line", () => {
     const { getByTestId } = renderWithProviders(
       <PoolFrozenNotice onPress={jest.fn()} />,
     );
 
     expect(getByTestId("earn-pool-frozen-notice")).toHaveTextContent(
-      "Deposits temporarily unavailable",
+      "Deposits temporarily limited",
     );
   });
 

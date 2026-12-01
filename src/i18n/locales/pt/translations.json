@@ -820,7 +820,7 @@
   },
   "earnPoolFrozen": {
     "badge": "Congelado",
-    "unavailable": "Depósitos temporariamente indisponíveis",
+    "limited": "Depósitos temporariamente limitados",
     "frozen": "Este pool está congelado no momento e não está aceitando novos depósitos.",
     "sheet": {
       "whyTitle": "Por que não consigo depositar?",

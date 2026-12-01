@@ -183,17 +183,17 @@ describe("PoolPositionScreen", () => {
       });
     });
 
-    it("says deposits are paused, under its figures and above its tokens", () => {
+    it("says deposits are limited, under its figures and above its tokens", () => {
       const { getByTestId, getAllByText } = renderScreen();
 
       expect(getByTestId("earn-pool-frozen-notice")).toHaveTextContent(
-        "Deposits temporarily unavailable",
+        "Deposits temporarily limited",
       );
       expect(
-        getAllByText(
-          /^(Deposits temporarily unavailable|Supplied tokens)$/,
-        ).map((node) => node.props.children),
-      ).toEqual(["Deposits temporarily unavailable", "Supplied tokens"]);
+        getAllByText(/^(Deposits temporarily limited|Supplied tokens)$/).map(
+          (node) => node.props.children,
+        ),
+      ).toEqual(["Deposits temporarily limited", "Supplied tokens"]);
     });
 
     it("explains why in a sheet, and reports it", () => {

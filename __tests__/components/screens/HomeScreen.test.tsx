@@ -1171,7 +1171,7 @@ describe("HomeScreen", () => {
         });
       });
 
-      it("answers the Earn button with a sheet that says deposits are paused", () => {
+      it("answers the Earn button with a sheet that says deposits are limited", () => {
         // No Earn session starts, so its tag stays as it was.
         useEarnStore.getState().setSource("positions_pill");
         const props = buildProps();
@@ -1185,7 +1185,7 @@ describe("HomeScreen", () => {
           (props.navigation as unknown as { navigate: jest.Mock }).navigate,
           "home",
         );
-        expect(getByText("earnPoolFrozen.unavailable")).toBeTruthy();
+        expect(getByText("earnPoolFrozen.limited")).toBeTruthy();
         expect(useEarnStore.getState().source).toBe("positions_pill");
       });
 

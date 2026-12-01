@@ -35,10 +35,10 @@ describe("PoolFrozenBottomSheet", () => {
 
   it("takes its title from where it opens", () => {
     const { getByText, queryByText } = renderSheet(
-      "Deposits temporarily unavailable",
+      "Deposits temporarily limited",
     );
 
-    expect(getByText("Deposits temporarily unavailable")).toBeTruthy();
+    expect(getByText("Deposits temporarily limited")).toBeTruthy();
     expect(queryByText("Why can't I deposit?")).toBeNull();
   });
 

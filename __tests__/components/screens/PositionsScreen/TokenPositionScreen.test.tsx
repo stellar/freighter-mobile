@@ -295,7 +295,7 @@ describe("TokenPositionScreen", () => {
         const { getByTestId } = renderScreen();
 
         expect(getByTestId("earn-pool-frozen-notice")).toHaveTextContent(
-          "Deposits temporarily unavailable",
+          "Deposits temporarily limited",
         );
         expect(getByTestId("token-position-deposit")).toBeDisabled();
 
@@ -355,6 +355,16 @@ describe("TokenPositionScreen", () => {
 
       expect(queryByTestId("earn-pool-frozen-notice")).toBeNull();
       expect(getByTestId("token-position-deposit")).not.toBeDisabled();
+    });
+
+    // The page color fades in over the content above Deposit's area, and
+    // that faded strip must still let the content under it scroll.
+    it("leaves the content under its fade to scroll", () => {
+      const { getByTestId } = renderScreen();
+
+      expect(getByTestId("token-position-cta").props.pointerEvents).toBe(
+        "box-none",
+      );
     });
   });
 

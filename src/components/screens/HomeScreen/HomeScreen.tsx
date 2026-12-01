@@ -618,7 +618,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
 
         <PoolFrozenSheet
           modalRef={frozenSheetRef}
-          title={t("earnPoolFrozen.unavailable")}
+          title={t("earnPoolFrozen.limited")}
         />
 
         {/* WalletConnect E2E Helper - E2E Test Mode Only */}

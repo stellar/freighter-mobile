@@ -14,7 +14,7 @@ import {
 
 export interface PoolFrozenBottomSheetProps {
   /**
-   * "Deposits temporarily unavailable" over Home, where an entry into Earn
+   * "Deposits temporarily limited" over Home, where an entry into Earn
    * is turned away; "Why can't I deposit?" from a position's notice.
    */
   title: string;

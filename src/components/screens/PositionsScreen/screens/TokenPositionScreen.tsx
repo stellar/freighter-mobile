@@ -80,34 +80,52 @@ type TokenPositionScreenProps = NativeStackScreenProps<
   typeof ROOT_NAVIGATOR_ROUTES.TOKEN_POSITION_SCREEN
 >;
 
+/** How far above the CTA's first line the page color fades in. */
+const CTA_FADE_HEIGHT = 48;
+
 /**
- * The CTA's backdrop: the page color, fading out over its top `fadeEnd` so
- * the content scrolling under it dissolves, as Figma draws it: the top 30%
- * over Deposit alone, the top 15% when a frozen pool's notice sits above it,
- * so the notice reads on the page color.
+ * The CTA's backdrop: the page color, fading in over `CTA_FADE_HEIGHT` above
+ * the CTA's first line, then solid. That line is a frozen pool's notice when
+ * there is one, otherwise Deposit, so the content scrolling under the CTA
+ * dissolves before it and the notice always reads on the page color.
  */
-const CtaFade: React.FC<{ color: string; fadeEnd: number }> = ({
-  color,
-  fadeEnd,
-}) => {
+const CtaFade: React.FC<{ color: string }> = ({ color }) => {
   const gradientId = `position-cta-fade-${useId().replace(/:/g, "")}`;
 
   return (
-    <View
-      pointerEvents="none"
-      style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}
-    >
-      <Svg width="100%" height="100%">
-        <Defs>
-          <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={color} stopOpacity={0} />
-            <Stop offset={fadeEnd} stopColor={color} stopOpacity={1} />
-            <Stop offset="1" stopColor={color} stopOpacity={1} />
-          </LinearGradient>
-        </Defs>
-        <Rect width="100%" height="100%" fill={`url(#${gradientId})`} />
-      </Svg>
-    </View>
+    <>
+      <View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          top: 0,
+          right: 0,
+          left: 0,
+          height: CTA_FADE_HEIGHT,
+        }}
+      >
+        <Svg width="100%" height="100%">
+          <Defs>
+            <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={color} stopOpacity={0} />
+              <Stop offset="1" stopColor={color} stopOpacity={1} />
+            </LinearGradient>
+          </Defs>
+          <Rect width="100%" height="100%" fill={`url(#${gradientId})`} />
+        </Svg>
+      </View>
+      <View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          top: CTA_FADE_HEIGHT,
+          right: 0,
+          bottom: 0,
+          left: 0,
+          backgroundColor: color,
+        }}
+      />
+    </>
   );
 };
 
@@ -406,16 +424,16 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
           className="absolute bottom-0 left-0 right-0"
           style={{
             paddingHorizontal: sidePadding,
-            paddingTop: sidePadding,
+            paddingTop: CTA_FADE_HEIGHT,
             paddingBottom: bottomInset + sidePadding,
           }}
+          // The faded strip above the CTA's first line still scrolls the
+          // content under it.
+          pointerEvents="box-none"
           onLayout={handleCtaLayout}
           testID="token-position-cta"
         >
-          <CtaFade
-            color={themeColors.base[0]}
-            fadeEnd={isFrozen ? 0.15 : 0.3}
-          />
+          <CtaFade color={themeColors.base[0]} />
           <View className="items-center gap-[12px]">
             {isFrozen ? (
               <PoolFrozenNotice
