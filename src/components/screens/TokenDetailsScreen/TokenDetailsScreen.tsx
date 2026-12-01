@@ -368,7 +368,8 @@ const TokenDetailsScreen: React.FC<TokenDetailsScreenProps> = ({
             },
           ]
         : []),
-      ...(canOfferBalanceActions && canOfferRemove
+      // The swap picker's details design has no Remove.
+      ...(canOfferBalanceActions && canOfferRemove && !isFromSwapPicker
         ? [
             {
               title: t("common.remove"),
@@ -408,6 +409,7 @@ const TokenDetailsScreen: React.FC<TokenDetailsScreenProps> = ({
       hideTokenCode,
       handleHideToken,
       canOfferRemove,
+      isFromSwapPicker,
       openInAppBrowser,
       stellarExpertUrl,
       tokenType,

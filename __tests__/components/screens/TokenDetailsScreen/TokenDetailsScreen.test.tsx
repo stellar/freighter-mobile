@@ -930,7 +930,7 @@ describe("TokenDetailsScreen", () => {
       });
     });
 
-    it("renders the held variant (balance rows, history list) with the full held menu and a Swap To footer", () => {
+    it("renders the held variant (balance rows, history list) with Hide but no Remove and a Swap To footer", () => {
       useRemoteConfigStore.setState({ swap_enabled: true });
       const { useBalancesList } = jest.requireMock("hooks/useBalancesList");
       useBalancesList.mockReturnValue({
@@ -970,11 +970,10 @@ describe("TokenDetailsScreen", () => {
       expect(screen.getByTestId("token-balance-details")).toBeTruthy();
       expect(screen.getByTestId("history-list")).toBeTruthy();
       const { actions } = useRightHeaderMenu.mock.calls.at(-1)[0];
-      // Hide and Remove follow the held balance, not the entry point.
+      // Hide follows the held balance; the picker's design has no Remove.
       expect(actions.map((a: { title: string }) => a.title)).toEqual([
         "Copy address",
         "Hide USDC",
-        "Remove",
         "View on stellar.expert",
       ]);
       expect(screen.queryByText("tokenDetailsScreen.swap")).toBeNull();
