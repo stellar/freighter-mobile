@@ -12,9 +12,15 @@ import { DebugBottomSheet } from "components/analytics/DebugBottomSheet";
 import { DebugTrigger } from "components/debug/DebugTrigger";
 import { BaseLayout } from "components/layout/BaseLayout";
 import { getNavigationHeaderHeight } from "components/layout/CustomNavigationHeader";
+import {
+  PoolFrozenSheet,
+  usePoolFrozenSheet,
+} from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
+import { isPoolFrozen } from "components/screens/EarnScreen/helpers/poolStatus";
 import ConnectedApps from "components/screens/HomeScreen/ConnectedApps";
 import ManageAccounts from "components/screens/HomeScreen/ManageAccounts";
 import { PositionsTab } from "components/screens/PositionsScreen/components/PositionsTab";
+import { useEarnPool } from "components/screens/PositionsScreen/hooks/useCatalogPool";
 import {
   useArePositionsAvailable,
   useIsEarnDepositAvailable,
@@ -22,6 +28,7 @@ import {
 import { useEarnEntry } from "components/screens/PositionsScreen/hooks/useEarnEntry";
 import {
   useAwaitedDepositFollow,
+  usePoolsCatalog,
   usePositionsRefresh,
 } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
 import Icon from "components/sds/Icon";
@@ -76,6 +83,7 @@ import {
   RefreshControl,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { POOL_FROZEN_INFO_SOURCE } from "services/analytics/earn";
 import {
   trackPositionsEmptyCtaSelected,
   trackPositionsPoolSelected,
@@ -189,6 +197,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     const activeTab = useHomeTabsStore((state) => state.activeTab);
     const setActiveTab = useHomeTabsStore((state) => state.setActiveTab);
     const fetchPositions = usePositionsStore((state) => state.fetchPositions);
+    const fetchPools = usePositionsStore((state) => state.fetchPools);
     const { openEarn } = useEarnEntry(navigation);
 
     usePositionsRefresh({
@@ -196,6 +205,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
       network,
       isAvailable: arePositionsAvailable,
     });
+    // The pool catalog says whether Earn's pool is frozen, so Home reads it
+    // wherever Earn takes deposits, not only with Positions on.
+    const isPoolsCatalogNeeded = earnEnabled || arePositionsAvailable;
+    usePoolsCatalog({ network, isNeeded: isPoolsCatalogNeeded });
+
+    // While Earn's pool is frozen, Home's ways into Earn say so in a sheet
+    // instead of opening a picker with nothing to deposit into. Until its
+    // status is known they open Earn as usual.
+    const earnPool = useEarnPool();
+    const isEarnPoolFrozen = isPoolFrozen(earnPool);
+    const { modalRef: frozenSheetRef, open: openFrozenSheet } =
+      usePoolFrozenSheet(earnPool);
     useAwaitedDepositFollow({
       publicKey: account?.publicKey,
       network,
@@ -321,8 +342,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     }, [navigation]);
 
     const handleEarnPress = useCallback(() => {
+      if (isEarnPoolFrozen) {
+        openFrozenSheet(POOL_FROZEN_INFO_SOURCE.HOME);
+        return;
+      }
       openEarn("home");
-    }, [openEarn]);
+    }, [isEarnPoolFrozen, openFrozenSheet, openEarn]);
 
     const handlePoolPress = useCallback(
       (position: BlendPoolPosition) => {
@@ -338,13 +363,21 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     );
 
     const handlePositionsDepositPress = useCallback(() => {
+      if (isEarnPoolFrozen) {
+        openFrozenSheet(POOL_FROZEN_INFO_SOURCE.POSITIONS_PILL);
+        return;
+      }
       openEarn("positions_pill");
-    }, [openEarn]);
+    }, [isEarnPoolFrozen, openFrozenSheet, openEarn]);
 
     const handleStartEarningPress = useCallback(() => {
       trackPositionsEmptyCtaSelected();
+      if (isEarnPoolFrozen) {
+        openFrozenSheet(POOL_FROZEN_INFO_SOURCE.POSITIONS_EMPTY);
+        return;
+      }
       openEarn("positions_empty");
-    }, [openEarn]);
+    }, [isEarnPoolFrozen, openFrozenSheet, openEarn]);
 
     const positionsContent = useMemo(
       () =>
@@ -406,6 +439,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
           arePositionsAvailable
             ? fetchPositions({ publicKey: account.publicKey, network })
             : Promise.resolve(),
+          // Again on a refresh, for a pool frozen or unfrozen since.
+          isPoolsCatalogNeeded ? fetchPools(network) : Promise.resolve(),
           Promise.resolve(fetchActiveSessions(account.publicKey, network)),
           // Refresh the manage-accounts sheet's per-account USD totals too,
           // so a pull-to-refresh reflects transfers between own accounts.
@@ -432,6 +467,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
       fetchCollectibles,
       arePositionsAvailable,
       fetchPositions,
+      isPoolsCatalogNeeded,
+      fetchPools,
       fetchActiveSessions,
       fetchAccountsFiatTotals,
       allAccounts,
@@ -578,6 +615,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
           />
         )}
         <DebugTrigger onPress={handleDebugPress} />
+
+        <PoolFrozenSheet
+          modalRef={frozenSheetRef}
+          title={t("earnPoolFrozen.unavailable")}
+        />
 
         {/* WalletConnect E2E Helper - E2E Test Mode Only */}
         <WalletConnectE2EHelper ref={walletConnectE2EHelperRef} />

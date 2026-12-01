@@ -8,6 +8,7 @@ import {
 import {
   POSITIONS_REFRESH_MS,
   useAwaitedDepositFollow,
+  usePoolsCatalog,
   usePositionsRefresh,
 } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
 import { BlendPoolPosition } from "config/blendTypes";
@@ -150,6 +151,44 @@ describe("usePositionsRefresh", () => {
 
     expect(mockGetBlendEarnOptions).toHaveBeenCalledTimes(1);
     expect(mockGetBlendPools).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Home reads the catalog wherever Earn takes deposits too: it says whether
+// Earn's pool is frozen before Home opens Earn.
+describe("usePoolsCatalog", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    usePositionsStore.getState().reset();
+    mockGetBlendPools.mockResolvedValue([]);
+  });
+
+  it("reads the catalog once per network while it's needed", async () => {
+    const { rerender } = renderHook(
+      ({ network }: { network: NETWORKS }) =>
+        usePoolsCatalog({ network, isNeeded: true }),
+      { initialProps: { network: NETWORKS.PUBLIC } },
+    );
+    await flush();
+    rerender({ network: NETWORKS.PUBLIC });
+    await flush();
+
+    expect(mockGetBlendPools).toHaveBeenCalledTimes(1);
+
+    rerender({ network: NETWORKS.TESTNET });
+    await flush();
+
+    expect(mockGetBlendPools).toHaveBeenCalledTimes(2);
+    expect(usePositionsStore.getState().poolsNetwork).toBe(NETWORKS.TESTNET);
+  });
+
+  it("reads nothing while it isn't needed", async () => {
+    renderHook(() =>
+      usePoolsCatalog({ network: NETWORKS.PUBLIC, isNeeded: false }),
+    );
+    await flush();
+
+    expect(mockGetBlendPools).not.toHaveBeenCalled();
   });
 });
 

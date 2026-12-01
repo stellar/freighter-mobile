@@ -1,4 +1,8 @@
-import { fireEvent } from "@testing-library/react-native";
+import { fireEvent, within } from "@testing-library/react-native";
+import {
+  findMockSheet,
+  resetMockSheets,
+} from "__tests__/support/bottomSheetMock";
 import {
   OTHER_POOL_ID,
   POOL_ID,
@@ -10,6 +14,7 @@ import {
   supplyRow,
 } from "__tests__/support/positionFixtures";
 import BigNumber from "bignumber.js";
+import { PoolFrozenBottomSheet } from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
 import { TokenPositionScreen } from "components/screens/PositionsScreen";
 import { NETWORKS } from "config/constants";
 import { EARN_ROUTES, ROOT_NAVIGATOR_ROUTES } from "config/routes";
@@ -39,6 +44,10 @@ jest.mock("services/analytics/positions", () => ({
   trackPositionsActivityRowSelected: jest.fn(),
   trackPositionsActivityDetailsAction: jest.fn(),
 }));
+
+jest.mock("components/BottomSheet", () =>
+  jest.requireActual("__tests__/support/bottomSheetMock"),
+);
 
 const navigation = {
   navigate: jest.fn(),
@@ -93,6 +102,7 @@ const usdcBalance = (amount: number) => ({
 describe("TokenPositionScreen", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    resetMockSheets();
     usePositionsStore.getState().reset();
     useEarnStore.getState().resetEarn();
     useAuthenticationStore.setState({ network: NETWORKS.PUBLIC });
@@ -267,6 +277,84 @@ describe("TokenPositionScreen", () => {
       const { queryByTestId } = renderScreen();
 
       expect(queryByTestId("token-position-deposit")).toBeNull();
+    });
+
+    // A frozen pool takes no deposits: Deposit stays in view, disabled, under
+    // a line that says why, both pinned above the content.
+    describe("in a frozen pool", () => {
+      const { track: mockTrack } = jest.requireMock("services/analytics/core");
+      const frozenSheet = () => findMockSheet(PoolFrozenBottomSheet);
+
+      beforeEach(() => {
+        usePositionsStore.setState({
+          pools: [catalogPool({ status: "ADMIN_FROZEN" })],
+        });
+      });
+
+      it("disables Deposit under a notice that says why", () => {
+        const { getByTestId } = renderScreen();
+
+        expect(getByTestId("earn-pool-frozen-notice")).toHaveTextContent(
+          "Deposits temporarily unavailable",
+        );
+        expect(getByTestId("token-position-deposit")).toBeDisabled();
+
+        fireEvent.press(getByTestId("token-position-deposit"));
+        expect(navigation.navigate).not.toHaveBeenCalled();
+      });
+
+      it("pins the notice with Deposit, out of the scrolling content", () => {
+        const { getByTestId } = renderScreen();
+
+        expect(
+          within(getByTestId("token-position-cta")).getByTestId(
+            "earn-pool-frozen-notice",
+          ),
+        ).toBeTruthy();
+        expect(
+          within(getByTestId("token-position-screen")).queryByTestId(
+            "earn-pool-frozen-notice",
+          ),
+        ).toBeNull();
+      });
+
+      it("explains why in a sheet, and reports it", () => {
+        const { getByTestId, getByText } = renderScreen();
+
+        fireEvent.press(getByTestId("earn-pool-frozen-notice"));
+
+        expect(frozenSheet()?.ref.present).toHaveBeenCalledTimes(1);
+        expect(getByText("Why can't I deposit?")).toBeTruthy();
+        expect(mockTrack).toHaveBeenCalledWith("earn.pool_frozen_info_opened", {
+          protocol: "blend",
+          pool_id: POOL_ID,
+          pool_status: "ADMIN_FROZEN",
+          source: "position_row",
+        });
+      });
+
+      it("closes the sheet with Got it", () => {
+        const { getByTestId } = renderScreen();
+
+        fireEvent.press(getByTestId("earn-pool-frozen-sheet-action"));
+
+        expect(frozenSheet()?.ref.dismiss).toHaveBeenCalledTimes(1);
+      });
+
+      it("says nothing where Deposit isn't offered", () => {
+        useRemoteConfigStore.setState({ earn_deposit: false });
+
+        const { queryByTestId } = renderScreen();
+
+        expect(queryByTestId("earn-pool-frozen-notice")).toBeNull();
+      });
+    });
+
+    it("shows no frozen notice while the pool takes deposits", () => {
+      const { getByTestId, queryByTestId } = renderScreen();
+
+      expect(queryByTestId("earn-pool-frozen-notice")).toBeNull();
+      expect(getByTestId("token-position-deposit")).not.toBeDisabled();
     });
   });
 

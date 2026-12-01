@@ -8,6 +8,7 @@ import {
   getPositionPoolName,
 } from "components/screens/PositionsScreen/helpers/positionFigures";
 import { getPoolPositionSummary } from "components/screens/PositionsScreen/helpers/positionSummaries";
+import Icon from "components/sds/Icon";
 import { Text } from "components/sds/Typography";
 import { BlendPoolPosition } from "config/blendTypes";
 import { fsValue } from "helpers/dimensions";
@@ -25,8 +26,12 @@ const ICON_SIZE = 40;
 const ICON_RADIUS = 7.6;
 const ACCENT_WIDTH = 3;
 
+const FROZEN_ICON_SIZE = 14;
+
 interface PoolPositionCardProps {
   position: BlendPoolPosition;
+  /** The pool takes no deposits: a "Frozen" badge on the card's right. */
+  isFrozen?: boolean;
   onPress: (position: BlendPoolPosition) => void;
 }
 
@@ -34,10 +39,11 @@ interface PoolPositionCardProps {
  * One pool the account supplies to, on Home's Positions tab: the pool and its
  * provider, what the account holds there, its gain on principal, and the
  * pool's net APY, on a card with a blue edge. Unknown figures read "--",
- * never zero or a missing badge.
+ * never zero or a missing badge. A frozen pool's card says so.
  */
 export const PoolPositionCard: React.FC<PoolPositionCardProps> = ({
   position,
+  isFrozen = false,
   onPress,
 }) => {
   const { t } = useAppTranslation();
@@ -51,7 +57,7 @@ export const PoolPositionCard: React.FC<PoolPositionCardProps> = ({
       onPress={() => onPress(position)}
       activeOpacity={0.7}
       accessibilityRole="button"
-      className="flex-row items-center overflow-hidden px-[16px] py-[12px]"
+      className="flex-row items-center gap-[12px] overflow-hidden px-[16px] py-[12px]"
       style={{
         backgroundColor: themeColors.background.secondary,
         borderTopLeftRadius: 8,
@@ -120,6 +126,30 @@ export const PoolPositionCard: React.FC<PoolPositionCardProps> = ({
           </Text>
         </View>
       </View>
+      {isFrozen ? (
+        <View
+          className="flex-row items-center gap-[4px] rounded-full px-[12px] py-[4px]"
+          style={{
+            backgroundColor: themeColors.background.tertiary,
+            borderWidth: 1,
+            borderColor: themeColors.border.primary,
+          }}
+          testID={`pool-card-frozen-${position.poolId}`}
+        >
+          <Icon.Snowflake01
+            size={FROZEN_ICON_SIZE}
+            color={themeColors.foreground.primary}
+          />
+          <Text
+            xs
+            medium
+            secondary
+            style={{ lineHeight: fsValue(XS_LINE_HEIGHT) }}
+          >
+            {t("earnPoolFrozen.badge")}
+          </Text>
+        </View>
+      ) : null}
     </TouchableOpacity>
   );
 };

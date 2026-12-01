@@ -2,6 +2,7 @@ import { fireEvent } from "@testing-library/react-native";
 import {
   POOL_ID,
   USDC_SAC,
+  catalogPool,
   poolPosition,
   supplyRow,
 } from "__tests__/support/positionFixtures";
@@ -118,6 +119,46 @@ describe("PositionsTab", () => {
       expect(getByTestId(`pool-card-apy-${POOL_ID}`)).toHaveTextContent(
         "-- Net APY",
       );
+    });
+
+    it("marks a frozen pool's card", () => {
+      loaded();
+      usePositionsStore.setState({
+        pools: [catalogPool({ status: "ADMIN_FROZEN" })],
+        poolsNetwork: NETWORKS.PUBLIC,
+      });
+
+      const { getByTestId } = renderWithProviders(
+        <PositionsTab {...props()} />,
+      );
+
+      expect(getByTestId(`pool-card-frozen-${POOL_ID}`)).toHaveTextContent(
+        "Frozen",
+      );
+    });
+
+    it("marks no card frozen while its pool takes deposits, or before its status is known", () => {
+      loaded();
+
+      const { queryByTestId, rerender } = renderWithProviders(
+        <PositionsTab {...props()} />,
+      );
+      expect(queryByTestId(`pool-card-frozen-${POOL_ID}`)).toBeNull();
+
+      // Another network's catalog says nothing about this one's pool.
+      usePositionsStore.setState({
+        pools: [catalogPool({ status: "FROZEN" })],
+        poolsNetwork: NETWORKS.TESTNET,
+      });
+      rerender(<PositionsTab {...props()} />);
+      expect(queryByTestId(`pool-card-frozen-${POOL_ID}`)).toBeNull();
+
+      usePositionsStore.setState({
+        pools: [catalogPool({ status: "ACTIVE" })],
+        poolsNetwork: NETWORKS.PUBLIC,
+      });
+      rerender(<PositionsTab {...props()} />);
+      expect(queryByTestId(`pool-card-frozen-${POOL_ID}`)).toBeNull();
     });
 
     it("opens a pool from its card", () => {

@@ -98,18 +98,25 @@ export const trackEarnPoolDetailsOpened = ({
 };
 
 /**
- * The screen whose frozen-pool warning opened the "Why can't I deposit?"
- * sheet, named like the flow's screens. Same values as the extension's.
+ * What opened a frozen pool's sheet. An entry into Earn the pool turns away,
+ * named as in `EarnSource`: Home's Earn button, the Positions tab's Deposit
+ * button, or its empty card's Start Earning. Or a position's notice: a pool's
+ * screen (opened by its pool card) or a supplied token's (opened by its row).
+ * Same values as the extension's.
  */
 export const POOL_FROZEN_INFO_SOURCE = {
-  EARN_SELECT_TOKEN: "earn_select_token",
+  HOME: "home",
+  POSITIONS_PILL: "positions_pill",
+  POSITIONS_EMPTY: "positions_empty",
+  POOL_CARD: "pool_card",
+  POSITION_ROW: "position_row",
 } as const;
 
 export type PoolFrozenInfoSource =
   (typeof POOL_FROZEN_INFO_SOURCE)[keyof typeof POOL_FROZEN_INFO_SOURCE];
 
 /**
- * A frozen pool's warning was tapped, opening the sheet that explains it.
+ * A frozen pool's sheet opened, explaining why it takes no deposits.
  * `poolStatus` is the backend's (ADMIN_FROZEN, FROZEN or SETUP).
  */
 export const trackEarnPoolFrozenInfoOpened = ({

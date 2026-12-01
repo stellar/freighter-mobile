@@ -1,10 +1,16 @@
 import { fireEvent } from "@testing-library/react-native";
 import {
+  findMockSheet,
+  resetMockSheets,
+} from "__tests__/support/bottomSheetMock";
+import {
   NATIVE_SAC,
   POOL_ID,
+  catalogPool,
   poolPosition,
   supplyRow,
 } from "__tests__/support/positionFixtures";
+import { PoolFrozenBottomSheet } from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
 import { PoolPositionScreen } from "components/screens/PositionsScreen";
 import { NETWORKS } from "config/constants";
 import { ROOT_NAVIGATOR_ROUTES } from "config/routes";
@@ -32,10 +38,19 @@ jest.mock("services/analytics/positions", () => ({
 }));
 
 const mockTrackPoolDetailsOpened = jest.fn();
+const mockTrackFrozenInfoOpened = jest.fn();
 jest.mock("services/analytics/earn", () => ({
+  POOL_FROZEN_INFO_SOURCE: jest.requireActual("services/analytics/earn")
+    .POOL_FROZEN_INFO_SOURCE,
   trackEarnPoolDetailsOpened: (...args: unknown[]) =>
     mockTrackPoolDetailsOpened(...args),
+  trackEarnPoolFrozenInfoOpened: (...args: unknown[]) =>
+    mockTrackFrozenInfoOpened(...args),
 }));
+
+jest.mock("components/BottomSheet", () =>
+  jest.requireActual("__tests__/support/bottomSheetMock"),
+);
 
 const navigation = {
   navigate: jest.fn(),
@@ -75,6 +90,7 @@ const setPositions = (
 describe("PoolPositionScreen", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    resetMockSheets();
     usePositionsStore.getState().reset();
     useAuthenticationStore.setState({ network: NETWORKS.PUBLIC });
     useRemoteConfigStore.setState({
@@ -151,6 +167,75 @@ describe("PoolPositionScreen", () => {
         tokenCode: "USDC",
       },
     );
+  });
+
+  // A frozen pool takes no deposits, but what the account holds there can
+  // still be withdrawn, so the warning is one quiet line, explaining the
+  // card's Frozen badge.
+  describe("a frozen pool", () => {
+    const frozenSheet = () => findMockSheet(PoolFrozenBottomSheet);
+
+    beforeEach(() => {
+      setPositions();
+      usePositionsStore.setState({
+        pools: [catalogPool({ status: "FROZEN" })],
+        poolsNetwork: NETWORKS.PUBLIC,
+      });
+    });
+
+    it("says deposits are paused, under its figures and above its tokens", () => {
+      const { getByTestId, getAllByText } = renderScreen();
+
+      expect(getByTestId("earn-pool-frozen-notice")).toHaveTextContent(
+        "Deposits temporarily unavailable",
+      );
+      expect(
+        getAllByText(
+          /^(Deposits temporarily unavailable|Supplied tokens)$/,
+        ).map((node) => node.props.children),
+      ).toEqual(["Deposits temporarily unavailable", "Supplied tokens"]);
+    });
+
+    it("explains why in a sheet, and reports it", () => {
+      const { getByTestId, getByText } = renderScreen();
+
+      fireEvent.press(getByTestId("earn-pool-frozen-notice"));
+
+      expect(frozenSheet()?.ref.present).toHaveBeenCalledTimes(1);
+      expect(getByText("Why can't I deposit?")).toBeTruthy();
+      expect(mockTrackFrozenInfoOpened).toHaveBeenCalledWith({
+        poolId: POOL_ID,
+        poolStatus: "FROZEN",
+        source: "pool_card",
+      });
+    });
+
+    it("closes the sheet with Got it", () => {
+      const { getByTestId } = renderScreen();
+
+      fireEvent.press(getByTestId("earn-pool-frozen-sheet-action"));
+
+      expect(frozenSheet()?.ref.dismiss).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("shows no frozen notice while the pool takes deposits, or before its status is known", () => {
+    setPositions();
+
+    const { queryByTestId, rerender } = renderScreen();
+    expect(queryByTestId("earn-pool-frozen-notice")).toBeNull();
+
+    usePositionsStore.setState({
+      pools: [catalogPool({ status: "ACTIVE" })],
+      poolsNetwork: NETWORKS.PUBLIC,
+    });
+    rerender(
+      <PoolPositionScreen
+        navigation={navigation as never}
+        route={{ key: "pool-route", params: { poolId: POOL_ID } } as never}
+      />,
+    );
+    expect(queryByTestId("earn-pool-frozen-notice")).toBeNull();
   });
 
   it("closes when a refresh drops the pool", () => {

@@ -3,6 +3,7 @@ import { AnalyticsEvent } from "config/analyticsConfig";
 import { PriceFreshness, PriceSource } from "helpers/confirmationPriceSnapshot";
 import { AssetKind, deriveLegUsd, FailureCategory } from "helpers/usdVolume";
 import {
+  POOL_FROZEN_INFO_SOURCE,
   trackEarnBalanceInsufficientShown,
   trackEarnDepositDismissed,
   trackEarnFundingActionSelected,
@@ -99,13 +100,23 @@ describe("Earn funnel events", () => {
     trackEarnPoolFrozenInfoOpened({
       poolId: POOL_ID,
       poolStatus: "FROZEN",
-      source: "earn_select_token",
+      source: POOL_FROZEN_INFO_SOURCE.POOL_CARD,
     });
     expect(track).toHaveBeenCalledWith("earn.pool_frozen_info_opened", {
       protocol: "blend",
       pool_id: POOL_ID,
       pool_status: "FROZEN",
-      source: "earn_select_token",
+      source: "pool_card",
+    });
+  });
+
+  it("names what opened the frozen-pool sheet as the extension does", () => {
+    expect(POOL_FROZEN_INFO_SOURCE).toEqual({
+      HOME: "home",
+      POSITIONS_PILL: "positions_pill",
+      POSITIONS_EMPTY: "positions_empty",
+      POOL_CARD: "pool_card",
+      POSITION_ROW: "position_row",
     });
   });
 

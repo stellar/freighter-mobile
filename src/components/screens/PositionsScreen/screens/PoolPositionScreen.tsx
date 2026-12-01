@@ -2,7 +2,13 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { TokenIcon } from "components/TokenIcon";
 import { BaseLayout } from "components/layout/BaseLayout";
 import { BlendPoolIcon } from "components/screens/EarnScreen/components/BlendPoolIcon";
+import {
+  PoolFrozenSheet,
+  usePoolFrozenSheet,
+} from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
+import { PoolFrozenNotice } from "components/screens/EarnScreen/components/PoolFrozenNotice";
 import { formatRate } from "components/screens/EarnScreen/helpers";
+import { isPoolFrozen } from "components/screens/EarnScreen/helpers/poolStatus";
 import {
   PositionFigures,
   PositionSection,
@@ -22,6 +28,7 @@ import {
 } from "components/screens/PositionsScreen/helpers/positionRows";
 import { getPoolPositionSummary } from "components/screens/PositionsScreen/helpers/positionSummaries";
 import { useAccountPositions } from "components/screens/PositionsScreen/hooks/useAccountPositions";
+import { useCatalogPool } from "components/screens/PositionsScreen/hooks/useCatalogPool";
 import { useCloseWhenGone } from "components/screens/PositionsScreen/hooks/useCloseWhenGone";
 import { useArePositionsAvailable } from "components/screens/PositionsScreen/hooks/useEarnAvailability";
 import { usePositionsRefresh } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
@@ -35,7 +42,10 @@ import useColors from "hooks/useColors";
 import useGetActiveAccount from "hooks/useGetActiveAccount";
 import React, { useCallback, useMemo } from "react";
 import { ScrollView, View } from "react-native";
-import { trackEarnPoolDetailsOpened } from "services/analytics/earn";
+import {
+  POOL_FROZEN_INFO_SOURCE,
+  trackEarnPoolDetailsOpened,
+} from "services/analytics/earn";
 import { trackPositionsRowSelected } from "services/analytics/positions";
 
 const CHIP_ICON_SIZE = 20;
@@ -48,7 +58,9 @@ type PoolPositionScreenProps = NativeStackScreenProps<
 /**
  * Everything the account holds in one pool: the pool's total and its gain on
  * principal, then one card per supplied token, each opening that token's
- * position. It reads the live positions, so a refresh updates it in place,
+ * position. A frozen pool adds a line under the figures saying deposits are
+ * paused, which opens the reason. It reads the live positions, so a refresh
+ * updates it in place,
  * and it closes when a refresh drops the pool (fully withdrawn) or Positions
  * go away (the flag, or a network without Earn).
  */
@@ -74,6 +86,13 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
     () => (position ? toPositionTokenRows({ position, networkDetails }) : []),
     [position, networkDetails],
   );
+
+  // A frozen pool takes no deposits. The notice says so whenever it is, as it
+  // explains the card's Frozen badge, Deposit offered or not.
+  const catalogPool = useCatalogPool(poolId);
+  const isFrozen = isPoolFrozen(catalogPool);
+  const { modalRef: frozenSheetRef, open: openFrozenSheet } =
+    usePoolFrozenSheet(catalogPool);
 
   // A token screen open over this one closes itself too.
   useCloseWhenGone({
@@ -147,6 +166,14 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
           />
         </View>
 
+        {isFrozen ? (
+          <View className="items-start pt-[24px]">
+            <PoolFrozenNotice
+              onPress={() => openFrozenSheet(POOL_FROZEN_INFO_SOURCE.POOL_CARD)}
+            />
+          </View>
+        ) : null}
+
         <View className="pt-[24px]">
           <PositionSection
             title={t("positions.poolScreen.suppliedTokens")}
@@ -171,6 +198,10 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
           </PositionSection>
         </View>
       </ScrollView>
+      <PoolFrozenSheet
+        modalRef={frozenSheetRef}
+        title={t("earnPoolFrozen.sheet.whyTitle")}
+      />
     </BaseLayout>
   );
 };

@@ -2,9 +2,15 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { TokenIcon } from "components/TokenIcon";
 import { BaseLayout } from "components/layout/BaseLayout";
 import {
+  PoolFrozenSheet,
+  usePoolFrozenSheet,
+} from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
+import { PoolFrozenNotice } from "components/screens/EarnScreen/components/PoolFrozenNotice";
+import {
   formatProjection,
   formatRate,
 } from "components/screens/EarnScreen/helpers";
+import { isPoolFrozen } from "components/screens/EarnScreen/helpers/poolStatus";
 import { PositionActivityList } from "components/screens/PositionsScreen/components/PositionActivityList";
 import { PositionOverview } from "components/screens/PositionsScreen/components/PositionOverview";
 import {
@@ -30,6 +36,7 @@ import {
   getPositionSummary,
 } from "components/screens/PositionsScreen/helpers/positionSummaries";
 import { useAccountPositions } from "components/screens/PositionsScreen/hooks/useAccountPositions";
+import { useCatalogPool } from "components/screens/PositionsScreen/hooks/useCatalogPool";
 import { useCloseWhenGone } from "components/screens/PositionsScreen/hooks/useCloseWhenGone";
 import {
   useArePositionsAvailable,
@@ -49,7 +56,6 @@ import { DEFAULT_PADDING, mapNetworkToNetworkDetails } from "config/constants";
 import { ROOT_NAVIGATOR_ROUTES, RootStackParamList } from "config/routes";
 import { useAuthenticationStore } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
-import { usePositionsStore } from "ducks/positions";
 import { useTransactionSettingsStore } from "ducks/transactionSettings";
 import { pxValue } from "helpers/dimensions";
 import { NO_FIAT_VALUE } from "helpers/formatAmount";
@@ -60,6 +66,7 @@ import React, { useCallback, useId, useMemo, useState } from "react";
 import { LayoutChangeEvent, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { POOL_FROZEN_INFO_SOURCE } from "services/analytics/earn";
 import { trackEarnPoolDetailsTabSelected } from "services/analytics/positions";
 
 type PositionTab = "your_position" | "overview";
@@ -74,10 +81,15 @@ type TokenPositionScreenProps = NativeStackScreenProps<
 >;
 
 /**
- * The CTA's backdrop: the page color, fading out over the top 30% so the
- * content scrolling under it dissolves, as Figma draws it.
+ * The CTA's backdrop: the page color, fading out over its top `fadeEnd` so
+ * the content scrolling under it dissolves, as Figma draws it: the top 30%
+ * over Deposit alone, the top 15% when a frozen pool's notice sits above it,
+ * so the notice reads on the page color.
  */
-const CtaFade: React.FC<{ color: string }> = ({ color }) => {
+const CtaFade: React.FC<{ color: string; fadeEnd: number }> = ({
+  color,
+  fadeEnd,
+}) => {
   const gradientId = `position-cta-fade-${useId().replace(/:/g, "")}`;
 
   return (
@@ -89,7 +101,7 @@ const CtaFade: React.FC<{ color: string }> = ({ color }) => {
         <Defs>
           <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor={color} stopOpacity={0} />
-            <Stop offset="0.3" stopColor={color} stopOpacity={1} />
+            <Stop offset={fadeEnd} stopColor={color} stopOpacity={1} />
             <Stop offset="1" stopColor={color} stopOpacity={1} />
           </LinearGradient>
         </Defs>
@@ -108,7 +120,9 @@ const CtaFade: React.FC<{ color: string }> = ({ color }) => {
  *
  * Deposit is offered for the pool Earn offers alone, with its catalog entry
  * listing the token, and the `earn_deposit` flag on: this entry skips the
- * token picker, so it must not open deposits the flow hasn't vetted.
+ * token picker, so it must not open deposits the flow hasn't vetted. While
+ * the pool is frozen, Deposit stays in view, disabled, under a line saying
+ * why, both pinned to the bottom.
  */
 export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
   navigation,
@@ -163,12 +177,7 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
     [tab, poolId],
   );
 
-  const pools = usePositionsStore((state) => state.pools);
-  const poolsNetwork = usePositionsStore((state) => state.poolsNetwork);
-  const catalogPool =
-    poolsNetwork === network
-      ? (pools?.find((pool) => pool.id === poolId) ?? null)
-      : null;
+  const catalogPool = useCatalogPool(poolId);
   const reserve = catalogPool?.reserves.find(
     (candidate) => candidate.assetId === assetId,
   );
@@ -177,6 +186,11 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
     !!catalogPool &&
     poolId === getBlendPoolId(networkDetails) &&
     !!reserve?.enabled;
+  // A frozen pool takes no deposits: Deposit stays, disabled, under a line
+  // that says why. Only where Deposit is offered, since it explains it.
+  const isFrozen = canDeposit && isPoolFrozen(catalogPool);
+  const { modalRef: frozenSheetRef, open: openFrozenSheet } =
+    usePoolFrozenSheet(catalogPool);
 
   const pricedBalances = useBalancesStore((state) => state.pricedBalances);
   const transactionFee = useTransactionSettingsStore(
@@ -396,19 +410,37 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
             paddingBottom: bottomInset + sidePadding,
           }}
           onLayout={handleCtaLayout}
+          testID="token-position-cta"
         >
-          <CtaFade color={themeColors.base[0]} />
-          <Button
-            secondary
-            xl
-            isFullWidth
-            onPress={handleDepositPress}
-            testID="token-position-deposit"
-          >
-            {t("positions.deposit")}
-          </Button>
+          <CtaFade
+            color={themeColors.base[0]}
+            fadeEnd={isFrozen ? 0.15 : 0.3}
+          />
+          <View className="items-center gap-[12px]">
+            {isFrozen ? (
+              <PoolFrozenNotice
+                onPress={() =>
+                  openFrozenSheet(POOL_FROZEN_INFO_SOURCE.POSITION_ROW)
+                }
+              />
+            ) : null}
+            <Button
+              secondary
+              xl
+              isFullWidth
+              disabled={isFrozen}
+              onPress={handleDepositPress}
+              testID="token-position-deposit"
+            >
+              {t("positions.deposit")}
+            </Button>
+          </View>
         </View>
       ) : null}
+      <PoolFrozenSheet
+        modalRef={frozenSheetRef}
+        title={t("earnPoolFrozen.sheet.whyTitle")}
+      />
     </BaseLayout>
   );
 };

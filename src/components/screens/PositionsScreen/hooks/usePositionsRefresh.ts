@@ -22,14 +22,38 @@ interface PositionsRefreshParams {
 }
 
 /**
+ * Reads the pool catalog once per network while `isNeeded`: Positions use
+ * it for a token's Deposit and a pool's status, and Home checks Earn's pool
+ * is not frozen before opening Earn. Home's pull to refresh reads it again.
+ */
+export const usePoolsCatalog = ({
+  network,
+  isNeeded,
+}: {
+  network: NETWORKS;
+  isNeeded: boolean;
+}) => {
+  const fetchPools = usePositionsStore((state) => state.fetchPools);
+  const poolsNetwork = usePositionsStore((state) => state.poolsNetwork);
+
+  useEffect(() => {
+    if (isNeeded && poolsNetwork !== network) {
+      fetchPools(network).catch(() => {
+        // The store reports its own failures.
+      });
+    }
+  }, [isNeeded, poolsNetwork, network, fetchPools]);
+};
+
+/**
  * Keeps the positions fresh while the calling screen is focused: Home, and
  * the pool and token screens it opens, which read the same store. Reads at
  * once when the last read is older than the interval (or another account's),
  * otherwise when the interval runs out, then every interval while focused.
  *
- * Also reads the pool catalog once per network, which a token's Deposit
- * needs, and the earn catalog once positions land empty, which only the
- * empty tab's "Earn up to" uses.
+ * Also reads the pool catalog once per network (`usePoolsCatalog`), which a
+ * token's Deposit and the frozen-pool warnings need, and the earn catalog
+ * once positions land empty, which only the empty tab's "Earn up to" uses.
  */
 export const usePositionsRefresh = ({
   publicKey,
@@ -37,9 +61,7 @@ export const usePositionsRefresh = ({
   isAvailable,
 }: PositionsRefreshParams) => {
   const fetchPositions = usePositionsStore((state) => state.fetchPositions);
-  const fetchPools = usePositionsStore((state) => state.fetchPools);
   const fetchEarnOptions = usePositionsStore((state) => state.fetchEarnOptions);
-  const poolsNetwork = usePositionsStore((state) => state.poolsNetwork);
   const earnOptionsNetwork = usePositionsStore(
     (state) => state.earnOptionsNetwork,
   );
@@ -85,13 +107,7 @@ export const usePositionsRefresh = ({
     }, [isAvailable, publicKey, network, fetchPositions]),
   );
 
-  useEffect(() => {
-    if (isAvailable && poolsNetwork !== network) {
-      fetchPools(network).catch(() => {
-        // The store reports its own failures.
-      });
-    }
-  }, [isAvailable, poolsNetwork, network, fetchPools]);
+  usePoolsCatalog({ network, isNeeded: isAvailable });
 
   const hasLoadedEmpty =
     !!publicKey &&

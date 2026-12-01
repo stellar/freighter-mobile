@@ -819,16 +819,14 @@
     "apyDisclaimer": "*O APY é variável e está sujeito a alterações."
   },
   "earnPoolFrozen": {
-    "banner": {
-      "title": "Depósitos temporariamente indisponíveis",
-      "link": "Por que não consigo depositar?"
-    },
+    "badge": "Congelado",
+    "unavailable": "Depósitos temporariamente indisponíveis",
     "frozen": "Este pool está congelado no momento e não está aceitando novos depósitos.",
     "sheet": {
-      "title": "Por que não consigo depositar?",
+      "whyTitle": "Por que não consigo depositar?",
       "withdraw": "Você ainda pode sacar seus depósitos existentes, sujeito à liquidez disponível.",
       "unfrozen": "Novos depósitos estarão disponíveis quando o pool for descongelado.",
-      "backToHome": "Voltar ao início"
+      "gotIt": "Entendi"
     }
   },
   "earnPoolDetails": {

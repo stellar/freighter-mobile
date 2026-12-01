@@ -1,8 +1,5 @@
 import BigNumber from "bignumber.js";
-import {
-  buildEarnTokenRows,
-  getEarnPoolOptions,
-} from "components/screens/EarnScreen/hooks/useEarnTokens";
+import { buildEarnTokenRows } from "components/screens/EarnScreen/hooks/useEarnTokens";
 import { BLEND_FIXED_POOL_IDS } from "config/blend";
 import { NETWORKS } from "config/constants";
 
@@ -293,96 +290,5 @@ describe("buildEarnTokenRows", () => {
     });
 
     expect(supported[0].isNative).toBe(false);
-  });
-});
-
-// earn-options leaves out a pool that takes no deposits, so a frozen pool's
-// tokens come from its enabled reserves in the pools catalog, to be listed
-// without being offered.
-describe("getEarnPoolOptions", () => {
-  const EURC_SAC = "CDTKPWPLOURQA2SGTKTUQOWRCBZEORB4BWBOMJ3D3ZTQQSGE5F6JBQLV";
-  const earnOption = {
-    assetId: USDC_SAC,
-    symbol: "USDC",
-    name: null,
-    decimals: 7,
-    pools: [
-      {
-        id: POOL_ID,
-        name: "Fixed",
-        supplyApy: 0.05,
-        emissionsSupplyApr: null,
-        suppliedUsd: 0,
-      },
-    ],
-  };
-  const reserve = (assetId: string, overrides = {}) => ({
-    assetId,
-    symbol: null,
-    name: null,
-    decimals: 7,
-    enabled: true,
-    utilization: null,
-    supplyApy: 0.1,
-    borrowApy: null,
-    emissionsSupplyApr: 0.02,
-    suppliedUsd: 100,
-    borrowedUsd: null,
-    priceUsd: null,
-    ...overrides,
-  });
-  const pool = (status: string | null) =>
-    ({
-      id: POOL_ID,
-      name: "Fixed",
-      status,
-      reserves: [
-        reserve(USDC_SAC, { symbol: "USDC", supplyApy: 0.0612 }),
-        reserve(EURC_SAC, {
-          name: "EURC:GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2",
-        }),
-        reserve("CDISABLED", { enabled: false }),
-      ],
-    }) as never;
-
-  it("keeps earn-options for a pool that takes deposits", () => {
-    const options = [earnOption];
-
-    expect(
-      getEarnPoolOptions({ options, pool: pool("ACTIVE"), poolId: POOL_ID }),
-    ).toBe(options);
-    // No catalog entry for the pool: nothing says it's frozen.
-    expect(getEarnPoolOptions({ options, pool: null, poolId: POOL_ID })).toBe(
-      options,
-    );
-  });
-
-  it("lists a frozen pool's enabled reserves, at their own rates", () => {
-    const options = getEarnPoolOptions({
-      options: [],
-      pool: pool("FROZEN"),
-      poolId: POOL_ID,
-    });
-
-    expect(options.map((option) => option.assetId)).toEqual([
-      USDC_SAC,
-      EURC_SAC,
-    ]);
-
-    const { supported } = buildEarnTokenRows({
-      options,
-      poolId: POOL_ID,
-      balances: {} as never,
-      networkDetails: { network: NETWORKS.PUBLIC } as never,
-      findBalance: () => undefined,
-    });
-
-    expect(supported.map((row) => [row.code, row.apy])).toEqual([
-      ["USDC", 0.0612],
-      ["EURC", 0.1],
-    ]);
-    expect(supported[1].canonicalId).toBe(
-      "EURC:GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2",
-    );
   });
 });

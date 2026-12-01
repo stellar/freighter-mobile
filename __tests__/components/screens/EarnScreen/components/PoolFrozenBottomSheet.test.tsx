@@ -3,20 +3,18 @@ import { PoolFrozenBottomSheet } from "components/screens/EarnScreen/components/
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
 
-const renderSheet = () => {
+const renderSheet = (title = "Why can't I deposit?") => {
   const onClose = jest.fn();
-  const onBackToHome = jest.fn();
   const utils = renderWithProviders(
-    <PoolFrozenBottomSheet onClose={onClose} onBackToHome={onBackToHome} />,
+    <PoolFrozenBottomSheet title={title} onClose={onClose} />,
   );
-  return { ...utils, onClose, onBackToHome };
+  return { ...utils, onClose };
 };
 
 describe("PoolFrozenBottomSheet", () => {
   it("says what a frozen pool means and what still works", () => {
     const { getByText } = renderSheet();
 
-    expect(getByText("Why can't I deposit?")).toBeTruthy();
     expect(
       getByText(
         "This pool is currently frozen and isn't accepting new deposits.",
@@ -35,21 +33,30 @@ describe("PoolFrozenBottomSheet", () => {
     ).toBeTruthy();
   });
 
+  it("takes its title from where it opens", () => {
+    const { getByText, queryByText } = renderSheet(
+      "Deposits temporarily unavailable",
+    );
+
+    expect(getByText("Deposits temporarily unavailable")).toBeTruthy();
+    expect(queryByText("Why can't I deposit?")).toBeNull();
+  });
+
   it("closes with its X", () => {
-    const { getByTestId, onClose, onBackToHome } = renderSheet();
+    const { getByTestId, onClose } = renderSheet();
 
     fireEvent.press(getByTestId("earn-pool-frozen-sheet-close"));
 
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(onBackToHome).not.toHaveBeenCalled();
   });
 
-  it("takes the user home", () => {
-    const { getByTestId, getByText, onBackToHome } = renderSheet();
+  it("closes with Got it, its one button", () => {
+    const { getByTestId, getByText, queryByText, onClose } = renderSheet();
 
-    expect(getByText("Back to home")).toBeTruthy();
+    expect(getByText("Got it")).toBeTruthy();
+    expect(queryByText("Back to home")).toBeNull();
     fireEvent.press(getByTestId("earn-pool-frozen-sheet-action"));
 
-    expect(onBackToHome).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

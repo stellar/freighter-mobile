@@ -1,8 +1,10 @@
 import { InlineAddButton } from "components/InlineAddButton";
+import { isPoolFrozen } from "components/screens/EarnScreen/helpers/poolStatus";
 import { PoolPositionCard } from "components/screens/PositionsScreen/components/PoolPositionCard";
 import { PositionsEmptyState } from "components/screens/PositionsScreen/components/PositionsEmptyState";
 import { projectAnnualEarnings } from "components/screens/PositionsScreen/helpers/earnProjection";
 import { useAccountPositions } from "components/screens/PositionsScreen/hooks/useAccountPositions";
+import { useCatalogPools } from "components/screens/PositionsScreen/hooks/useCatalogPool";
 import { Notification } from "components/sds/Notification";
 import { BlendPoolPosition } from "config/blendTypes";
 import { DEFAULT_PADDING, mapNetworkToNetworkDetails } from "config/constants";
@@ -50,6 +52,7 @@ export const PositionsTab: React.FC<PositionsTabProps> = ({
     (state) => state.earnOptionsNetwork,
   );
   const { positions, hasLoaded, error } = useAccountPositions();
+  const catalogPools = useCatalogPools();
 
   const projection = useMemo(
     () =>
@@ -109,6 +112,9 @@ export const PositionsTab: React.FC<PositionsTabProps> = ({
           <PoolPositionCard
             key={position.poolId}
             position={position}
+            isFrozen={isPoolFrozen(
+              catalogPools?.find((pool) => pool.id === position.poolId),
+            )}
             onPress={onPoolPress}
           />
         ))}
