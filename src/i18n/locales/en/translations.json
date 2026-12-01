@@ -51,8 +51,7 @@
     "send": "Send",
     "swap": "Swap",
     "actions": {
-      "settings": "Settings",
-      "myQRCode": "My QR code"
+      "settings": "Settings"
     },
     "manageAccount": {
       "addWallet": "Add wallet",
@@ -523,6 +522,7 @@
       "disableBiometricsFailedMessage": "We couldn't verify your identity. Please try again.",
       "pendingRecoveryPhraseMissing": "The new recovery phrase is no longer available. Start again.",
       "recoveryPhraseAlreadyHeld": "This recovery phrase is already in your wallet",
+      "accountDiscoveryFailed": "Couldn't check this phrase's accounts. Check your connection and try again.",
       "failedToAddRecoveryPhrase": "Failed to add the recovery phrase. Please try again.",
       "failedToImportRecoveryPhrase": "Failed to import the recovery phrase. Please try again."
     },
@@ -913,7 +913,7 @@
     "checkMemoRequirements": "Check the destination account memo requirements and include it in the transaction."
   },
   "addAnotherWalletScreen": {
-    "title": "Add account",
+    "title": "Add accounts",
     "subtitle": "Choose how to add a wallet.",
     "actions": {
       "createNewWallet": "Create new wallet",
@@ -929,17 +929,17 @@
     "subtitle": "Create with a new or existing recovery phrase",
     "addAccount": "Add account",
     "addAccountTo": "Add account to {{label}}",
-    "newRecoveryPhrase": "New recovery phrase",
+    "newRecoveryPhrase": "Generate new recovery phrase",
     "newRecoveryPhraseDescription": "Create a wallet with a new recovery phrase",
     "setAccountName": "Set account name",
     "create": "Create",
     "next": "Next"
   },
   "backupRecoveryPhraseScreen": {
-    "title": "Back Up Your New Recovery Phrase",
+    "title": "Back up your Recovery Phrase",
     "description": "Your recovery phrase is the only way to restore your new wallet.",
     "descriptionEmphasis": "Keep it safe.",
-    "create": "Create"
+    "create": "Create a wallet"
   },
   "verifyPasswordScreen": {
     "title": "Verify Password",

@@ -133,6 +133,18 @@ describe("CreateWalletScreen", () => {
     expect(queryByText("Imported")).toBeNull();
   });
 
+  it("offers Generate new recovery phrase above the phrases", async () => {
+    const { findAllByTestId, getByText } = renderScreen();
+
+    const rows = await findAllByTestId(/^create-wallet-(generate|group)$/);
+    expect(rows.map((row) => row.props.testID)).toEqual([
+      "create-wallet-generate",
+      "create-wallet-group",
+      "create-wallet-group",
+    ]);
+    expect(getByText("Generate new recovery phrase")).toBeTruthy();
+  });
+
   it("offers only a new phrase in a wallet with none", async () => {
     (getSecretSources as jest.Mock).mockResolvedValue({
       "key-1": phraseSources["key-1"],
@@ -184,5 +196,31 @@ describe("CreateWalletScreen", () => {
       MANAGE_WALLETS_ROUTES.BACKUP_RECOVERY_PHRASE_SCREEN,
       { pendingPhraseId: "pending-phrase-3", accountName: "Account 4" },
     );
+  });
+
+  it("generates one phrase when Next is tapped twice", async () => {
+    mockGeneratePhrase
+      .mockReturnValueOnce("pending-phrase-3")
+      .mockReturnValueOnce("pending-phrase-4");
+    const { findByTestId, getByTestId } = renderScreen();
+
+    fireEvent.press(await findByTestId("create-wallet-generate"));
+    fireEvent.press(getByTestId("set-account-name-submit"));
+    fireEvent.press(getByTestId("set-account-name-submit"));
+
+    await waitFor(() => expect(mockGeneratePhrase).toHaveBeenCalledTimes(1));
+    expect(navigation.navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it("handles Next again once the sheet is reopened", async () => {
+    mockGeneratePhrase.mockReturnValue("pending-phrase-3");
+    const { findByTestId, getByTestId } = renderScreen();
+
+    fireEvent.press(await findByTestId("create-wallet-generate"));
+    fireEvent.press(getByTestId("set-account-name-submit"));
+    fireEvent.press(getByTestId("create-wallet-generate"));
+    fireEvent.press(getByTestId("set-account-name-submit"));
+
+    await waitFor(() => expect(mockGeneratePhrase).toHaveBeenCalledTimes(2));
   });
 });

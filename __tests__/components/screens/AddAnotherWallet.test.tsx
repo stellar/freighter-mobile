@@ -40,7 +40,7 @@ describe("AddAnotherWalletScreen", () => {
   it("offers only the ways mobile supports", () => {
     const { getByText, queryByText } = renderScreen();
 
-    expect(getByText("Add account")).toBeTruthy();
+    expect(getByText("Add accounts")).toBeTruthy();
     expect(getByText("Import Recovery Phrase")).toBeTruthy();
     expect(queryByText("Connect Hardware Wallet")).toBeNull();
   });

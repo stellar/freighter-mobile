@@ -13,12 +13,10 @@ import AccountItemRow from "components/screens/HomeScreen/AccountItemRow";
 import Icon from "components/sds/Icon";
 import { Text } from "components/sds/Typography";
 import { DEFAULT_PADDING, DEFAULT_PRESS_DELAY } from "config/constants";
-import { logger } from "config/logger";
 import {
   MANAGE_WALLETS_ROUTES,
   ManageWalletsStackParamList,
 } from "config/routes";
-import { SecretSource } from "config/types";
 import { useAccountsFiatTotalsStore } from "ducks/accountsFiatTotals";
 import {
   generatePendingRecoveryPhrase,
@@ -30,10 +28,10 @@ import { pxValue } from "helpers/dimensions";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
 import useGetActiveAccount from "hooks/useGetActiveAccount";
+import useSecretSources from "hooks/useSecretSources";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import { ScrollView, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { getSecretSources } from "services/auth/secretSources";
 
 type CreateWalletScreenProps = NativeStackScreenProps<
   ManageWalletsStackParamList,
@@ -72,26 +70,19 @@ const CreateWalletScreen: React.FC<CreateWalletScreenProps> = ({
     (state) => state.fetchAccountsFiatTotals,
   );
   const nameSheetRef = useRef<BottomSheetModal>(null);
+  // Set once Next is handled, cleared when the sheet opens again.
+  const namingHandledRef = useRef(false);
   const [target, setTarget] = useState<NamingTarget | null>(null);
-  // Null until the first read, so the phrases aren't drawn and then
-  // regrouped once the sources arrive.
-  const [sources, setSources] = useState<SecretSource[] | null>(null);
+  // If the read fails there are no phrases to list, but New recovery phrase
+  // still works.
+  const { sources, reload: reloadSources } =
+    useSecretSources("CreateWalletScreen");
 
   useFocusEffect(
     useCallback(() => {
       getAllAccounts();
-      getSecretSources()
-        .then((map) => setSources(Object.values(map)))
-        .catch((error) => {
-          logger.error(
-            "CreateWalletScreen",
-            "Failed to read secret sources",
-            error,
-          );
-          // No phrases to list; New recovery phrase still works.
-          setSources((current) => current ?? []);
-        });
-    }, [getAllAccounts]),
+      reloadSources();
+    }, [getAllAccounts, reloadSources]),
   );
 
   useFocusEffect(
@@ -133,16 +124,24 @@ const CreateWalletScreen: React.FC<CreateWalletScreenProps> = ({
   );
 
   const startNaming = (next: NamingTarget) => {
+    namingHandledRef.current = false;
     setTarget(next);
     nameSheetRef.current?.present();
   };
 
   const handleNamed = (accountName: string) => {
+    // The sheet's dismiss is animated, so Next can be tapped again before it
+    // closes. A second new-phrase run would replace the phrase the backup
+    // screen is showing.
+    if (namingHandledRef.current) {
+      return;
+    }
+    namingHandledRef.current = true;
     nameSheetRef.current?.dismiss();
 
     if (target?.kind === "newPhrase") {
       // Held in the auth store until the password step stores it; the
-      // backup screen reads it from there by its id, never from params.
+      // backup screen fixes this id at mount and reads the phrase by it.
       const pendingPhraseId = generatePendingRecoveryPhrase();
       navigation.navigate(MANAGE_WALLETS_ROUTES.BACKUP_RECOVERY_PHRASE_SCREEN, {
         pendingPhraseId,
@@ -173,13 +172,27 @@ const CreateWalletScreen: React.FC<CreateWalletScreenProps> = ({
           />
           {sources && (
             <View className="gap-4" testID="create-wallet">
+              <AddWalletOption
+                icon={
+                  <Icon.Plus
+                    size={ADD_WALLET_OPTION_ICON_SIZE}
+                    color={themeColors.foreground.secondary}
+                  />
+                }
+                title={t("createWalletScreen.newRecoveryPhrase")}
+                description={t(
+                  "createWalletScreen.newRecoveryPhraseDescription",
+                )}
+                onPress={() => startNaming({ kind: "newPhrase" })}
+                testID="create-wallet-generate"
+              />
               {phraseGroups.map((group) => (
                 <View
                   key={group.key}
                   className="bg-background-tertiary rounded-[16px] p-4 gap-4"
                   testID="create-wallet-group"
                 >
-                  <Text sm secondary>
+                  <Text sm medium secondary>
                     {group.label}
                   </Text>
                   {group.accounts.map((account) => (
@@ -214,26 +227,12 @@ const CreateWalletScreen: React.FC<CreateWalletScreenProps> = ({
                         color={themeColors.foreground.secondary}
                       />
                     </AddWalletOptionIcon>
-                    <Text md medium primary>
+                    <Text md semiBold primary>
                       {t("createWalletScreen.addAccount")}
                     </Text>
                   </TouchableOpacity>
                 </View>
               ))}
-              <AddWalletOption
-                icon={
-                  <Icon.Plus
-                    size={ADD_WALLET_OPTION_ICON_SIZE}
-                    color={themeColors.foreground.secondary}
-                  />
-                }
-                title={t("createWalletScreen.newRecoveryPhrase")}
-                description={t(
-                  "createWalletScreen.newRecoveryPhraseDescription",
-                )}
-                onPress={() => startNaming({ kind: "newPhrase" })}
-                testID="create-wallet-generate"
-              />
             </View>
           )}
         </View>

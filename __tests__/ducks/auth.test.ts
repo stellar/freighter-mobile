@@ -56,7 +56,7 @@ import { clearLinkStatus, getLinkConflicts } from "services/auth/linkStatus";
 import { getPhraseSourceId } from "services/auth/secretSources";
 import { getWalletSources } from "services/auth/walletSources";
 import { clearCachedWalletSources } from "services/auth/walletSourcesCache";
-import { getAccount } from "services/stellar";
+import { getAccount, isAccountFunded } from "services/stellar";
 import {
   clearNonSensitiveData,
   clearTemporaryData,
@@ -157,6 +157,7 @@ jest.mock("stellar-hd-wallet", () => ({
 
 jest.mock("services/stellar", () => ({
   getAccount: jest.fn(),
+  isAccountFunded: jest.fn(),
 }));
 
 jest.mock("services/storage/helpers", () => ({
@@ -217,8 +218,11 @@ jest.mock("services/auth/linkStatus", () => ({
   getLinkConflicts: jest.fn(() => Promise.resolve([])),
 }));
 
+// Returns the key, plus the number for numbered names, so default account
+// names stay distinguishable.
 jest.mock("i18next", () => ({
-  t: (key: string) => key,
+  t: (key: string, options?: { number?: number }) =>
+    options?.number === undefined ? key : `${key} ${options.number}`,
 }));
 
 jest.mock("ducks/walletKit", () => ({
@@ -3307,6 +3311,43 @@ describe("auth duck", () => {
       });
     });
 
+    it("importSecretKey skips a default name already in use", async () => {
+      mockAuthenticatedSession(mockTemporaryStore);
+      dataStorageMemory[STORAGE_KEYS.ACTIVE_ACCOUNT_ID] = mockAccountId;
+      // One account, renamed to the name the next import would default to.
+      dataStorageMemory[STORAGE_KEYS.ACCOUNT_LIST] = JSON.stringify([
+        {
+          id: mockAccountId,
+          name: "authStore.account 2",
+          publicKey: mockPublicKey,
+        },
+      ]);
+      sharedKeyManager.storeKey.mockResolvedValue({
+        id: "imported-account-id",
+      });
+      const { result } = renderHook(() => useAuthenticationStore());
+      act(() => {
+        useAuthenticationStore.setState({
+          importSecretKey: originalStoreMethods.importSecretKey,
+        });
+      });
+
+      await act(async () => {
+        await result.current.importSecretKey({
+          secretKey: importedSecretKey,
+          password: mockPassword,
+        });
+      });
+
+      const accounts = JSON.parse(
+        dataStorageMemory[STORAGE_KEYS.ACCOUNT_LIST],
+      ) as Account[];
+      expect(accounts.map(({ name }) => name)).toEqual([
+        "authStore.account 2",
+        "authStore.account 3",
+      ]);
+    });
+
     it("importSecretKey leaves the active account alone when the account list write fails", async () => {
       mockAuthenticatedSession(mockTemporaryStore);
       dataStorageMemory[STORAGE_KEYS.ACTIVE_ACCOUNT_ID] = mockAccountId;
@@ -5358,6 +5399,10 @@ describe("auth duck", () => {
 
         expect(result.current.error).toBeNull();
         expect(linkWalletSources).toHaveBeenCalledTimes(1);
+        expect(analytics.track).toHaveBeenCalledWith(
+          AnalyticsEvent.ACCOUNT_SCREEN_ADD_ACCOUNT,
+          expect.objectContaining({ source: "existing_phrase" }),
+        );
       });
 
       it("adds at the one held phrase's lowest unused index when no source is named", async () => {
@@ -5533,6 +5578,11 @@ describe("auth duck", () => {
           publicKeyAt(mockMnemonicPhrase, 1),
           publicKeyAt(mockMnemonicPhrase, 2),
         ]);
+        expect(storedAccounts().map(({ name }) => name)).toEqual([
+          "authStore.account 1",
+          "authStore.account 2",
+          "authStore.account 3",
+        ]);
         expect(storedIndices()).toEqual({ [mockPhraseSourceId]: [0, 1, 2] });
       });
 
@@ -5649,6 +5699,130 @@ describe("auth duck", () => {
           expect(result.current.isSoftLocked).toBe(true);
           expect(result.current.account).toBeNull();
           expect(result.current.isSwitchingAccount).toBe(false);
+        });
+
+        it("drops a switch's account once a manual lock lands during it", async () => {
+          const { result } = mockAddAccountSession({
+            accounts: [phraseAccount(0), phraseAccount(1)],
+            indices: { [mockPhraseSourceId]: [0, 1] },
+          });
+          (
+            useAuthenticationStore.getState().getAuthStatus as jest.Mock
+          ).mockResolvedValue(AUTH_STATUS.AUTHENTICATED);
+          act(() => {
+            useAuthenticationStore.setState({
+              selectAccount: originalStoreMethods.selectAccount,
+              // An earlier test's soft-lock must not be what drops the load.
+              isSoftLocked: false,
+            });
+          });
+
+          await act(async () => {
+            const switching = result.current.selectAccount(
+              publicKeyAt(mockMnemonicPhrase, 1),
+            );
+            // What logout() leaves behind: LOCKED without isSoftLocked.
+            useAuthenticationStore.setState({
+              authStatus: AUTH_STATUS.LOCKED,
+              account: null,
+            });
+            await switching;
+          });
+
+          expect(result.current.authStatus).toBe(AUTH_STATUS.LOCKED);
+          expect(result.current.account).toBeNull();
+          expect(result.current.isSwitchingAccount).toBe(false);
+        });
+
+        describe("a sign-in overtaken by a wipe or a lock", () => {
+          beforeEach(() => {
+            dataStorageMemory[STORAGE_KEYS.ACTIVE_ACCOUNT_ID] = mockAccountId;
+            dataStorageMemory[STORAGE_KEYS.ACCOUNT_LIST] = JSON.stringify([
+              {
+                id: mockAccountId,
+                name: mockAccountName,
+                publicKey: mockPublicKey,
+              },
+            ]);
+            act(() => {
+              useAuthenticationStore.setState({
+                authStatus: AUTH_STATUS.HASH_KEY_EXPIRED,
+                signIn: originalStoreMethods.signIn,
+                logout: originalStoreMethods.logout,
+                isSoftLocked: false,
+              });
+            });
+          });
+
+          it("stays signed out when a wipe was queued behind the sign-in", async () => {
+            wipeNonSensitiveData();
+            // Hold the sign-in inside the lock, on its keystore read.
+            let releaseKeystore: (() => void) | undefined;
+            sharedKeyManager.loadKey.mockImplementation(
+              () =>
+                new Promise((resolve) => {
+                  releaseKeystore = () =>
+                    resolve({
+                      id: mockAccountId,
+                      publicKey: mockPublicKey,
+                      privateKey: mockPrivateKey,
+                      extra: { mnemonicPhrase: mockMnemonicPhrase },
+                    });
+                }),
+            );
+            const { result } = renderHook(() => useAuthenticationStore());
+
+            await act(async () => {
+              const signingIn = result.current.signIn({
+                password: mockPassword,
+              });
+              await flush();
+              expect(releaseKeystore).toBeDefined();
+
+              result.current.logout(true);
+              await flush();
+              await flush();
+              expect(useAuthenticationStore.getState().authStatus).toBe(
+                AUTH_STATUS.NOT_AUTHENTICATED,
+              );
+
+              releaseKeystore?.();
+              await signingIn;
+              await flush();
+              await flush();
+            });
+
+            expect(clearNonSensitiveData).toHaveBeenCalled();
+            expect(result.current.authStatus).toBe(
+              AUTH_STATUS.NOT_AUTHENTICATED,
+            );
+            expect(result.current.isSoftLocked).toBe(false);
+            expect(result.current.account).toBeNull();
+            expect(result.current.isLoading).toBe(false);
+          });
+
+          it("drops the background account load once a manual lock lands during it", async () => {
+            const { result } = renderHook(() => useAuthenticationStore());
+
+            await act(async () => {
+              await result.current.signIn({ password: mockPassword });
+              expect(useAuthenticationStore.getState().authStatus).toBe(
+                AUTH_STATUS.AUTHENTICATED,
+              );
+              // What logout() leaves behind: LOCKED without isSoftLocked.
+              useAuthenticationStore.setState({
+                authStatus: AUTH_STATUS.LOCKED,
+                account: null,
+              });
+              await flush();
+              await flush();
+            });
+
+            expect(result.current.authStatus).toBe(AUTH_STATUS.LOCKED);
+            expect(result.current.isSoftLocked).toBe(false);
+            expect(result.current.account).toBeNull();
+            expect(result.current.isLoadingAccount).toBe(false);
+          });
         });
 
         it("caches a lazily loaded key onto the session as it stands, not as first read", async () => {
@@ -5770,8 +5944,7 @@ describe("auth duck", () => {
             );
           });
 
-          // The i18next mock returns the key.
-          expect(storedAccounts()[1].name).toBe("authStore.account");
+          expect(storedAccounts()[1].name).toBe("authStore.account 2");
         });
       });
 
@@ -5846,6 +6019,10 @@ describe("auth duck", () => {
           );
           expect(getPendingRecoveryPhrase(id)).toBeNull();
           expect(linkWalletSources).toHaveBeenCalledTimes(1);
+          expect(analytics.track).toHaveBeenCalledWith(
+            AnalyticsEvent.ACCOUNT_SCREEN_ADD_ACCOUNT,
+            expect.objectContaining({ source: "new_phrase" }),
+          );
         });
 
         it("refuses when no phrase is held", async () => {
@@ -5909,6 +6086,65 @@ describe("auth duck", () => {
           });
 
           expect(sharedKeyManager.storeKey).not.toHaveBeenCalled();
+        });
+
+        it("completes on retry after the account write failed", async () => {
+          const { result } = mockNewPhraseSession();
+          const id = generatePendingRecoveryPhrase();
+          sharedKeyManager.storeKey.mockRejectedValueOnce(
+            new Error("keystore write failed"),
+          );
+
+          await act(async () => {
+            await expect(
+              result.current.addRecoveryPhraseSource(mockPassword, id),
+            ).rejects.toThrow();
+          });
+
+          // The source is registered, but no account lists it yet.
+          const [registered] = storedSources().filter(
+            ({ id: sourceId }) => sourceId === newSourceId,
+          );
+          expect(registered).toBeDefined();
+          expect(getPendingRecoveryPhrase(id)).toBe(newPhrase);
+
+          await act(async () => {
+            await result.current.addRecoveryPhraseSource(mockPassword, id);
+          });
+
+          expect(
+            storedSources().filter(
+              ({ id: sourceId }) => sourceId === newSourceId,
+            ),
+          ).toEqual([registered]);
+          expect(storedAccounts()[1]).toEqual(
+            expect.objectContaining({
+              sourceId: newSourceId,
+              publicKey: publicKeyAt(newPhrase, 0),
+            }),
+          );
+          expect(getPendingRecoveryPhrase(id)).toBeNull();
+        });
+
+        it("stores no account when the source write fails", async () => {
+          const { result } = mockNewPhraseSession();
+          const id = generatePendingRecoveryPhrase();
+          (dataStorage.setItem as jest.Mock).mockImplementationOnce(
+            (key: string) =>
+              // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-comparison
+              key === STORAGE_KEYS.SECRET_SOURCES
+                ? Promise.reject(new Error("storage failed"))
+                : Promise.resolve(),
+          );
+
+          await act(async () => {
+            await expect(
+              result.current.addRecoveryPhraseSource(mockPassword, id),
+            ).rejects.toThrow("storage failed");
+          });
+
+          expect(sharedKeyManager.storeKey).not.toHaveBeenCalled();
+          expect(getPendingRecoveryPhrase(id)).toBe(newPhrase);
         });
 
         it("drops the held phrase when the wallet soft-locks", async () => {
@@ -5999,14 +6235,13 @@ describe("auth duck", () => {
         // Index 3 of the imported phrase is funded on mainnet; the rest are
         // not.
         const mockFunded = (funded: number[]) => {
-          (getAccount as jest.Mock).mockImplementation((publicKey: string) =>
-            Promise.resolve(
-              funded.some(
-                (index) => publicKey === publicKeyAt(importedPhrase, index),
-              )
-                ? { accountId: () => publicKey }
-                : null,
-            ),
+          (isAccountFunded as jest.Mock).mockImplementation(
+            (publicKey: string) =>
+              Promise.resolve(
+                funded.some(
+                  (index) => publicKey === publicKeyAt(importedPhrase, index),
+                ),
+              ),
           );
         };
 
@@ -6040,6 +6275,54 @@ describe("auth duck", () => {
           return hook;
         };
 
+        const importedAccount = (id: string, index: number): Account => ({
+          id,
+          sourceId: importedSourceId,
+          name: `Imported ${index}`,
+          publicKey: publicKeyAt(importedPhrase, index),
+        });
+
+        // The imported phrase's source record, as an earlier import left it.
+        const holdImportedSource = () => {
+          dataStorageMemory[STORAGE_KEYS.SECRET_SOURCES] = JSON.stringify({
+            ...JSON.parse(dataStorageMemory[STORAGE_KEYS.SECRET_SOURCES]),
+            [importedSourceId]: {
+              id: importedSourceId,
+              type: SecretSourceType.PHRASE,
+              label: "Seed Phrase 2",
+              createdAt: 2,
+            },
+          });
+        };
+
+        // Makes the key manager list what it stored, and fails the nth
+        // account-list write.
+        const failAccountListWrite = (nth: number) => {
+          const keyIds = [mockAccountId];
+          let stored = 0;
+          sharedKeyManager.storeKey.mockImplementation(() => {
+            stored += 1;
+            keyIds.push(`imported-${stored}`);
+            return Promise.resolve({ id: `imported-${stored}` });
+          });
+          sharedKeyManager.loadAllKeyIds.mockImplementation(() =>
+            Promise.resolve([...keyIds]),
+          );
+          let listWrites = 0;
+          (dataStorage.setItem as jest.Mock).mockImplementation(
+            (key: STORAGE_KEYS, value: string) => {
+              if (key === STORAGE_KEYS.ACCOUNT_LIST) {
+                listWrites += 1;
+                if (listWrites === nth) {
+                  return Promise.reject(new Error("write failed"));
+                }
+              }
+              dataStorageMemory[key] = value;
+              return Promise.resolve();
+            },
+          );
+        };
+
         afterEach(() => {
           clearPendingRecoveryPhrase();
         });
@@ -6054,8 +6337,8 @@ describe("auth duck", () => {
 
           expect(result.current.error).toBeNull();
           // Indices 1 to 49 are looked up on mainnet.
-          expect(getAccount).toHaveBeenCalledTimes(49);
-          expect(getAccount).toHaveBeenCalledWith(
+          expect(isAccountFunded).toHaveBeenCalledTimes(49);
+          expect(isAccountFunded).toHaveBeenCalledWith(
             publicKeyAt(importedPhrase, 49),
             NETWORKS.PUBLIC,
           );
@@ -6100,16 +6383,13 @@ describe("auth duck", () => {
           expect(linkWalletSources).toHaveBeenCalledTimes(1);
         });
 
-        it("refuses a phrase the wallet already holds before looking anything up", async () => {
-          const { result } = mockImportSession();
-          dataStorageMemory[STORAGE_KEYS.SECRET_SOURCES] = JSON.stringify({
-            [importedSourceId]: {
-              id: importedSourceId,
-              type: SecretSourceType.PHRASE,
-              label: "Seed Phrase 1",
-              createdAt: 1,
-            },
-          });
+        it("refuses a phrase the wallet already holds with all its accounts", async () => {
+          const { result } = mockImportSession([
+            phraseAccount(0),
+            importedAccount("imported-a", 0),
+            importedAccount("imported-b", 3),
+          ]);
+          holdImportedSource();
           const id = holdPendingRecoveryPhrase(importedPhrase);
 
           await act(async () => {
@@ -6121,8 +6401,73 @@ describe("auth duck", () => {
           expect(result.current.error).toBe(
             "authStore.error.recoveryPhraseAlreadyHeld",
           );
-          expect(getAccount).not.toHaveBeenCalled();
+          // Whether anything is missing is only known after the lookups.
+          expect(isAccountFunded).toHaveBeenCalledTimes(49);
           expect(sharedKeyManager.storeKey).not.toHaveBeenCalled();
+          expect(storedAccounts()).toHaveLength(3);
+        });
+
+        it("adds only the account funded since, when a held phrase is imported again", async () => {
+          const { result } = mockImportSession([
+            phraseAccount(0),
+            importedAccount("imported-a", 0),
+            importedAccount("imported-b", 3),
+          ]);
+          holdImportedSource();
+          mockFunded([3, 5]);
+          const id = holdPendingRecoveryPhrase(importedPhrase);
+
+          await act(async () => {
+            await result.current.importRecoveryPhrase(mockPassword, id);
+          });
+
+          expect(storedPublicKeys()).toEqual([publicKeyAt(importedPhrase, 5)]);
+          expect(storedAccounts()).toHaveLength(4);
+          expect(storedSources()).toHaveLength(2);
+        });
+
+        it("stores the accounts of a source an interrupted import left empty", async () => {
+          const { result } = mockImportSession();
+          holdImportedSource();
+          const id = holdPendingRecoveryPhrase(importedPhrase);
+
+          await act(async () => {
+            await result.current.importRecoveryPhrase(mockPassword, id);
+          });
+
+          expect(storedPublicKeys()).toEqual([
+            publicKeyAt(importedPhrase, 0),
+            publicKeyAt(importedPhrase, 3),
+          ]);
+          expect(storedSources()).toHaveLength(2);
+          expect(dataStorageMemory[STORAGE_KEYS.ACTIVE_ACCOUNT_ID]).toBe(
+            "imported-1",
+          );
+        });
+
+        it("refuses a resumed import when a missing address is held under another source", async () => {
+          const { result } = mockImportSession([
+            phraseAccount(0),
+            importedAccount("imported-a", 0),
+            {
+              id: "imported-key",
+              sourceId: "key:imported",
+              name: "Account 3",
+              publicKey: publicKeyAt(importedPhrase, 3),
+              importedFromSecretKey: true,
+            },
+          ]);
+          holdImportedSource();
+          const id = holdPendingRecoveryPhrase(importedPhrase);
+
+          await act(async () => {
+            await expect(
+              result.current.importRecoveryPhrase(mockPassword, id),
+            ).rejects.toThrow("authStore.error.accountAlreadyExists");
+          });
+
+          expect(sharedKeyManager.storeKey).not.toHaveBeenCalled();
+          expect(storedAccounts()).toHaveLength(3);
         });
 
         it("refuses, and adds nothing, when one of the phrase's addresses is already in the wallet", async () => {
@@ -6160,7 +6505,7 @@ describe("auth duck", () => {
             ).rejects.toThrow();
           });
 
-          expect(getAccount).not.toHaveBeenCalled();
+          expect(isAccountFunded).not.toHaveBeenCalled();
           expect(sharedKeyManager.storeKey).not.toHaveBeenCalled();
           expect(getPendingRecoveryPhrase(id)).toBe(importedPhrase);
         });
@@ -6207,7 +6552,51 @@ describe("auth duck", () => {
           expect(getPendingRecoveryPhrase(id)).toBe(importedPhrase);
         });
 
-        it("keeps the source, and puts the previous account back, when a later account fails to store", async () => {
+        it("removes the keystore of an account that was never listed", async () => {
+          const { result } = mockImportSession();
+          failAccountListWrite(1);
+          const id = holdPendingRecoveryPhrase(importedPhrase);
+
+          await act(async () => {
+            await expect(
+              result.current.importRecoveryPhrase(mockPassword, id),
+            ).rejects.toThrow();
+          });
+
+          expect(sharedKeyManager.removeKey.mock.calls).toEqual([
+            ["imported-1"],
+          ]);
+          expect(storedSources()).toHaveLength(1);
+        });
+
+        it("removes only the unlisted keystore when a later account's list write fails", async () => {
+          const { result } = mockImportSession();
+          failAccountListWrite(2);
+          const refreshAccounts = jest.fn().mockResolvedValue(undefined);
+          act(() => {
+            useAuthenticationStore.setState({
+              getAllAccounts: refreshAccounts,
+            });
+          });
+          const id = holdPendingRecoveryPhrase(importedPhrase);
+
+          await act(async () => {
+            await expect(
+              result.current.importRecoveryPhrase(mockPassword, id),
+            ).rejects.toThrow();
+          });
+
+          expect(sharedKeyManager.removeKey.mock.calls).toEqual([
+            ["imported-2"],
+          ]);
+          expect(
+            storedAccounts().map(({ id: accountId }) => accountId),
+          ).toEqual(["account-0", "imported-1"]);
+          // The account that did land shows up without a reload.
+          expect(refreshAccounts).toHaveBeenCalled();
+        });
+
+        it("keeps what was stored when a later account fails, and a retry stores the rest", async () => {
           const { result } = mockImportSession();
           const id = holdPendingRecoveryPhrase(importedPhrase);
           sharedKeyManager.storeKey
@@ -6220,7 +6609,6 @@ describe("auth duck", () => {
             ).rejects.toThrow();
           });
 
-          // A retry is refused as held rather than storing index 0 twice.
           expect(storedSources()).toEqual([
             expect.objectContaining({ id: mockPhraseSourceId }),
             expect.objectContaining({ id: importedSourceId }),
@@ -6231,6 +6619,30 @@ describe("auth duck", () => {
           expect(dataStorageMemory[STORAGE_KEYS.ACTIVE_ACCOUNT_ID]).toBe(
             "account-0",
           );
+
+          // The same hold, tried again: index 0 is there, index 3 is added.
+          sharedKeyManager.storeKey.mockResolvedValue({ id: "imported-retry" });
+          await act(async () => {
+            await result.current.importRecoveryPhrase(mockPassword, id);
+          });
+
+          expect(
+            storedAccounts().map(({ id: accountId, publicKey }) => [
+              accountId,
+              publicKey,
+            ]),
+          ).toEqual([
+            ["account-0", publicKeyAt(mockMnemonicPhrase, 0)],
+            ["imported-1", publicKeyAt(importedPhrase, 0)],
+            ["imported-retry", publicKeyAt(importedPhrase, 3)],
+          ]);
+          expect(storedSources()).toHaveLength(2);
+          expect(storedIndices()?.[importedSourceId]).toEqual([0, 3]);
+          // A resumed import lands on the first account it added.
+          expect(dataStorageMemory[STORAGE_KEYS.ACTIVE_ACCOUNT_ID]).toBe(
+            "imported-retry",
+          );
+          expect(getPendingRecoveryPhrase(id)).toBeNull();
         });
 
         it("stores one set of accounts when the same import runs twice at once", async () => {
@@ -6286,9 +6698,9 @@ describe("auth duck", () => {
         it("stores nothing when a lock drops the phrase while the lookups run", async () => {
           const { result } = mockImportSession();
           const id = holdPendingRecoveryPhrase(importedPhrase);
-          (getAccount as jest.Mock).mockImplementation(() => {
+          (isAccountFunded as jest.Mock).mockImplementation(() => {
             clearPendingRecoveryPhrase();
-            return Promise.resolve(null);
+            return Promise.resolve(false);
           });
 
           await act(async () => {
@@ -6299,6 +6711,82 @@ describe("auth duck", () => {
 
           expect(sharedKeyManager.storeKey).not.toHaveBeenCalled();
           expect(storedSources()).toHaveLength(1);
+        });
+
+        it("stores nothing when a lookup fails, and a retry imports the funded accounts", async () => {
+          const { result } = mockImportSession();
+          const id = holdPendingRecoveryPhrase(importedPhrase);
+          // Index 3 is funded, but Horizon answers its lookup with a 503.
+          (isAccountFunded as jest.Mock).mockImplementation(
+            (publicKey: string) =>
+              publicKey === publicKeyAt(importedPhrase, 3)
+                ? Promise.reject(
+                    Object.assign(new Error("Service Unavailable"), {
+                      response: { status: 503 },
+                    }),
+                  )
+                : Promise.resolve(false),
+          );
+
+          await act(async () => {
+            await expect(
+              result.current.importRecoveryPhrase(mockPassword, id),
+            ).rejects.toThrow("authStore.error.accountDiscoveryFailed");
+          });
+
+          expect(result.current.error).toBe(
+            "authStore.error.accountDiscoveryFailed",
+          );
+          expect(sharedKeyManager.storeKey).not.toHaveBeenCalled();
+          expect(storedSources()).toHaveLength(1);
+
+          mockFunded([3]);
+          await act(async () => {
+            await result.current.importRecoveryPhrase(mockPassword, id);
+          });
+
+          expect(storedPublicKeys()).toEqual([
+            publicKeyAt(importedPhrase, 0),
+            publicKeyAt(importedPhrase, 3),
+          ]);
+        });
+
+        it("fails the import when a lookup stalls past the cutoff", async () => {
+          jest.useFakeTimers();
+          try {
+            const { result } = mockImportSession();
+            const id = holdPendingRecoveryPhrase(importedPhrase);
+            (isAccountFunded as jest.Mock).mockImplementation(
+              (publicKey: string) =>
+                publicKey === publicKeyAt(importedPhrase, 3)
+                  ? new Promise(() => {})
+                  : Promise.resolve(false),
+            );
+
+            let outcome: unknown;
+            await act(async () => {
+              const importing = result.current
+                .importRecoveryPhrase(mockPassword, id)
+                .then(
+                  () => {
+                    outcome = "imported";
+                  },
+                  (error: Error) => {
+                    outcome = error.message;
+                  },
+                );
+              // Short of the cutoff, the import still waits on the lookup.
+              await jest.advanceTimersByTimeAsync(4_999);
+              expect(outcome).toBeUndefined();
+              await jest.advanceTimersByTimeAsync(1);
+              await importing;
+            });
+
+            expect(outcome).toBe("authStore.error.accountDiscoveryFailed");
+            expect(sharedKeyManager.storeKey).not.toHaveBeenCalled();
+          } finally {
+            jest.useRealTimers();
+          }
         });
       });
     });

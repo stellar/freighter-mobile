@@ -75,6 +75,8 @@ export enum AnalyticsEvent {
   VIEW_ADD_TOKEN = "add_asset",
   VIEW_REMOVE_TOKEN = "remove_asset",
   VIEW_MANAGE_WALLETS = "manage_wallets",
+  VIEW_ADD_WALLET = "add_wallet",
+  VIEW_CREATE_WALLET = "create_wallet",
   VIEW_IMPORT_SECRET_KEY = "import_secret_key",
   VIEW_BUY_XLM = "add_fund",
   VIEW_SEARCH_TOKEN = "search_asset",
@@ -381,6 +383,14 @@ const SCREEN_CATALOG: Record<string, { flow?: AnalyticsFlow; step?: Step }> = {
   [AnalyticsEvent.VIEW_IMPORT_WALLET]: {
     flow: AnalyticsFlow.ONBOARDING,
   },
+  // Adding a wallet from a live one; the extension files these under
+  // onboarding too.
+  [AnalyticsEvent.VIEW_ADD_WALLET]: {
+    flow: AnalyticsFlow.ONBOARDING,
+  },
+  [AnalyticsEvent.VIEW_CREATE_WALLET]: {
+    flow: AnalyticsFlow.ONBOARDING,
+  },
   // Security / re-auth / secret material
   [AnalyticsEvent.VIEW_LOCK_SCREEN]: {
     flow: AnalyticsFlow.SECURITY,
@@ -620,6 +630,9 @@ export const CUSTOM_ROUTE_MAPPINGS: Record<string, AnalyticsEvent> = {
   ImportWalletScreen: AnalyticsEvent.VIEW_IMPORT_WALLET,
   LockScreen: AnalyticsEvent.VIEW_LOCK_SCREEN,
 
+  // Add wallet override (extension uses a different name)
+  AddAnotherWalletScreen: AnalyticsEvent.VIEW_ADD_WALLET,
+
   // Main tab overrides (extension uses different names)
   Home: AnalyticsEvent.VIEW_HOME,
   History: AnalyticsEvent.VIEW_HISTORY,
@@ -635,7 +648,10 @@ export const CUSTOM_ROUTE_MAPPINGS: Record<string, AnalyticsEvent> = {
   // Settings overrides
   ChangeNetworkScreen: AnalyticsEvent.VIEW_CHANGE_NETWORK,
   ShareFeedbackScreen: AnalyticsEvent.VIEW_SHARE_FEEDBACK,
-  ShowRecoveryPhraseScreen: AnalyticsEvent.VIEW_SHOW_RECOVERY_PHRASE,
+  // The legacy reveal splits across two routes: the password prompt is the
+  // unlock step and the phrase itself is the show step, like Edit account.
+  ShowRecoveryPhraseScreen: AnalyticsEvent.VIEW_UNLOCK_RECOVERY_PHRASE,
+  YourRecoveryPhraseScreen: AnalyticsEvent.VIEW_SHOW_RECOVERY_PHRASE,
 
   // Buy XLM override
   BuyXLMScreen: AnalyticsEvent.VIEW_BUY_XLM,

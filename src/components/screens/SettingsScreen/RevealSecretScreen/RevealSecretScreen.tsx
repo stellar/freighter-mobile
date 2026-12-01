@@ -1,3 +1,4 @@
+import { usePreventRemove } from "@react-navigation/native";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { FOCUS_RING_WIDTH } from "components/FocusRing";
 import { PasswordField } from "components/PasswordField";
@@ -19,7 +20,7 @@ import {
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
 import { useSecureClipboard } from "hooks/useSecureClipboard";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useLayoutEffect, useState } from "react";
 import { Trans } from "react-i18next";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { analytics } from "services/analytics";
@@ -126,7 +127,7 @@ const RevealSecretScreen: React.FC<RevealSecretScreenProps> = ({
         ],
       };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     navigation.setOptions({
       headerTitle: step === "revealed" ? copy.revealedTitle : copy.title,
     });
@@ -138,6 +139,19 @@ const RevealSecretScreen: React.FC<RevealSecretScreenProps> = ({
   useEffect(() => {
     track(AnalyticsEvent.SCREEN_VIEWED, buildScreenViewedProps(screenName));
   }, [screenName]);
+
+  // Back on the password step returns to the warning, like the extension.
+  // Header back, Android back and the iOS swipe all arrive here; anything else
+  // that removes the screen goes through.
+  usePreventRemove(step === "password", ({ data }) => {
+    if (data.action.type === "GO_BACK" || data.action.type === "POP") {
+      setPassword("");
+      setError(undefined);
+      setStep("consent");
+      return;
+    }
+    navigation.dispatch(data.action);
+  });
 
   const reveal = async (passwordToUse: string) =>
     params.kind === "recoveryPhrase"
