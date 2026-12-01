@@ -5,9 +5,11 @@ import { AnalyticsEvent, isScreenViewEvent } from "config/analyticsConfig";
 import { logger } from "config/logger";
 import { syncSentryEnablement } from "config/sentryConfig";
 import { DEFAULT_COLOR_SCHEME } from "config/theme";
+import { ThemePreference } from "config/themePreference";
 import { useAnalyticsStore } from "ducks/analytics";
 import { useAuthenticationStore } from "ducks/auth";
 import { useNetworkStore } from "ducks/networkInfo";
+import { useThemePreferenceStore } from "ducks/themePreference";
 import { isE2ETest } from "helpers/isEnv";
 import { throttle, memoize } from "lodash";
 import { Appearance, Platform } from "react-native";
@@ -165,6 +167,51 @@ export const syncIdentifyTraits = (
   }
 };
 
+// Keyed by user ID too: a new identity (e.g. the seed-derived ID adopted on
+// unlock) is a new Amplitude profile and needs its own copy.
+let lastIdentifiedTheme: {
+  userId: string | null;
+  preference: ThemePreference;
+} | null = null;
+
+// Mobile's own name so it doesn't collide and overwrite the extension's
+const PREFERRED_THEME_USER_PROPERTY = "preferred_mobile_theme";
+
+/** `force` resends an unchanged value, since the same wallet on another device may have overwritten it. */
+export const syncPreferredThemeTrait = (
+  preference: ThemePreference,
+  { force = false }: { force?: boolean } = {},
+): void => {
+  const { userId } = useAnalyticsStore.getState();
+  if (
+    !force &&
+    lastIdentifiedTheme?.preference === preference &&
+    lastIdentifiedTheme.userId === userId
+  )
+    return;
+  if (!AMPLITUDE_API_KEY || !hasInitialised) return;
+  if (!useAnalyticsStore.persist.hasHydrated()) return;
+  if (!useAnalyticsStore.getState().isEnabled) return;
+
+  try {
+    const identify = new amplitude.Identify();
+    identify.set(PREFERRED_THEME_USER_PROPERTY, preference);
+    amplitude.identify(identify);
+    lastIdentifiedTheme = { userId, preference };
+  } catch (error) {
+    logger.error(
+      DEBUG_CONFIG.LOG_PREFIX,
+      `Failed to sync ${PREFERRED_THEME_USER_PROPERTY}`,
+      error,
+    );
+  }
+};
+
+const syncProfileTraits = (): void => {
+  syncIdentifyTraits(useAuthenticationStore.getState().allAccounts);
+  syncPreferredThemeTrait(useThemePreferenceStore.getState().themePreference);
+};
+
 export const initAnalytics = (): void => {
   if (hasInitialised) return;
 
@@ -232,11 +279,9 @@ export const initAnalytics = (): void => {
     // after persist flips hasHydrated() to true (unlike a plain store
     // subscription, which is notified during the rehydrate set, before it).
     if (useAnalyticsStore.persist.hasHydrated()) {
-      syncIdentifyTraits(useAuthenticationStore.getState().allAccounts);
+      syncProfileTraits();
     } else {
-      useAnalyticsStore.persist.onFinishHydration(() => {
-        syncIdentifyTraits(useAuthenticationStore.getState().allAccounts);
-      });
+      useAnalyticsStore.persist.onFinishHydration(syncProfileTraits);
     }
   } catch (error) {
     logger.error(
@@ -496,6 +541,8 @@ const UNTHROTTLED_EVENTS: ReadonlySet<AnalyticsEventName> = new Set([
   AnalyticsEvent.TOKEN_CHART_VIEWED,
   AnalyticsEvent.TOKEN_CHART_RANGE_CHANGED,
   AnalyticsEvent.TOKEN_CHART_BRUSHED,
+  // Each pick is a distinct change; quick consecutive picks must all report.
+  AnalyticsEvent.THEME_CHANGED,
 ]);
 
 const getThrottleKey = (
@@ -610,7 +657,7 @@ useAnalyticsStore.subscribe((state) => {
   // correctly skip (opted-out, nothing cached). Re-sync here so traits reach
   // Amplitude once consent becomes allowed. The dirty-check + consent-gate in
   // syncIdentifyTraits make this a safe no-op when unchanged or still opted-out.
-  syncIdentifyTraits(useAuthenticationStore.getState().allAccounts);
+  syncProfileTraits();
 });
 
 // Set up auth store subscription so wallet traits stay in sync as accounts
