@@ -5,4 +5,5 @@ export * from "components/screens/EarnScreen/helpers/earnToastIds";
 export * from "components/screens/EarnScreen/helpers/formatPoolStats";
 export * from "components/screens/EarnScreen/helpers/getNotEnoughVariant";
 export * from "components/screens/EarnScreen/helpers/poolDisplayName";
+export * from "components/screens/EarnScreen/helpers/poolStatus";
 export * from "components/screens/EarnScreen/helpers/projectEarnings";

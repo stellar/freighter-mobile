@@ -88,6 +88,37 @@ export const trackEarnPoolDetailsOpened = ({
   trackEarn(AnalyticsEvent.EARN_POOL_DETAILS_OPENED, { pool_id: poolId });
 };
 
+/**
+ * The screen whose frozen-pool warning opened the "Why can't I deposit?"
+ * sheet, named like the flow's screens. Same values as the extension's.
+ */
+export const POOL_FROZEN_INFO_SOURCE = {
+  EARN_SELECT_TOKEN: "earn_select_token",
+} as const;
+
+export type PoolFrozenInfoSource =
+  (typeof POOL_FROZEN_INFO_SOURCE)[keyof typeof POOL_FROZEN_INFO_SOURCE];
+
+/**
+ * A frozen pool's warning was tapped, opening the sheet that explains it.
+ * `poolStatus` is the backend's (ADMIN_FROZEN, FROZEN or SETUP).
+ */
+export const trackEarnPoolFrozenInfoOpened = ({
+  poolId,
+  poolStatus,
+  source,
+}: {
+  poolId: string;
+  poolStatus: string | null;
+  source: PoolFrozenInfoSource;
+}): void => {
+  trackEarn(AnalyticsEvent.EARN_POOL_FROZEN_INFO_OPENED, {
+    pool_id: poolId,
+    pool_status: poolStatus,
+    source,
+  });
+};
+
 /** Max was tapped on the amount screen; 25% and 50% aren't reported. */
 export const trackEarnMaxAmountSelected = ({
   assetCode,

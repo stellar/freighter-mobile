@@ -179,6 +179,9 @@ export enum AnalyticsEvent {
   EARN_BALANCE_INSUFFICIENT_SHOWN = "earn.balance_insufficient_shown",
   EARN_FUNDING_ACTION_SELECTED = "earn.funding_action_selected",
   EARN_POOL_DETAILS_OPENED = "earn.pool_details_opened",
+  // The "Why can't I deposit?" sheet, opened from a frozen pool's warning.
+  // Carries the pool's backend status and the screen the warning was on.
+  EARN_POOL_FROZEN_INFO_OPENED = "earn.pool_frozen_info_opened",
   EARN_MAX_AMOUNT_SELECTED = "earn.max_amount_selected",
   EARN_XLM_FEE_INSUFFICIENT_SHOWN = "earn.xlm_fee_insufficient_shown",
   EARN_SIMULATION_FAILED = "earn.simulation_failed",

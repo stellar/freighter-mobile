@@ -23,6 +23,11 @@ export interface EarnTokenRowProps {
    * to `option.total`.
    */
   amount?: string;
+  /**
+   * A row that can't be picked, as in a frozen pool: no tap, the icon at half
+   * strength and a grey rate. The card and its text stay as they are.
+   */
+  isDisabled?: boolean;
 }
 
 /**
@@ -32,30 +37,35 @@ export interface EarnTokenRowProps {
  * A null rate means the pool oracle has no fresh price. The pill then reads
  * "-- APY" in neutral grays rather than green, so an unknown rate is never
  * dressed up as a yield, and without the asterisk that ties a rate to the
- * picker's footnote.
+ * picker's footnote. On a row that can't be picked, the rate is grey too.
  */
-export const EarnApyPill: React.FC<{ apy: number | null; testID?: string }> = ({
-  apy,
-  testID,
-}) => {
+export const EarnApyPill: React.FC<{
+  apy: number | null;
+  isDisabled?: boolean;
+  testID?: string;
+}> = ({ apy, isDisabled = false, testID }) => {
   const { t } = useAppTranslation();
   const { themeColors } = useColors();
   const isKnown = apy !== null;
+  const isGreen = isKnown && !isDisabled;
+
+  const getBackgroundColor = () => {
+    if (isDisabled) {
+      return themeColors.state.secondary;
+    }
+    return isKnown ? themeColors.green[4] : themeColors.background.secondary;
+  };
 
   return (
     <View
       className="items-center justify-center rounded-full px-[12px] py-[4px]"
-      style={{
-        backgroundColor: isKnown
-          ? themeColors.green[4]
-          : themeColors.background.secondary,
-      }}
+      style={{ backgroundColor: getBackgroundColor() }}
       testID={testID}
     >
       <Text
         xs
         medium
-        color={isKnown ? themeColors.green[11] : themeColors.text.secondary}
+        color={isGreen ? themeColors.green[11] : themeColors.text.secondary}
       >
         {t(
           isKnown ? "earnTokenPicker.apyPill" : "earnTokenPicker.apyPillNoRate",
@@ -75,6 +85,7 @@ export const EarnTokenRow: React.FC<EarnTokenRowProps> = ({
   onPress,
   testID,
   amount = option.total,
+  isDisabled = false,
 }) => {
   // The held balance's token, or for a zero-balance row a token keyed the way
   // the icon cache keys it (see `getEarnOptionToken`).
@@ -95,10 +106,13 @@ export const EarnTokenRow: React.FC<EarnTokenRowProps> = ({
     <TouchableOpacity
       testID={testID}
       onPress={onPress}
+      disabled={isDisabled}
       activeOpacity={0.7}
       className="flex-row items-center gap-[16px] rounded-[16px] bg-background-tertiary px-[16px] py-[12px]"
     >
-      <TokenIcon token={token} />
+      <View style={isDisabled ? { opacity: 0.5 } : undefined}>
+        <TokenIcon token={token} />
+      </View>
       <View className="flex-1">
         <Text md primary medium numberOfLines={1}>
           {primaryText}
@@ -107,7 +121,7 @@ export const EarnTokenRow: React.FC<EarnTokenRowProps> = ({
           {balanceText}
         </Text>
       </View>
-      <EarnApyPill apy={option.apy} />
+      <EarnApyPill apy={option.apy} isDisabled={isDisabled} />
     </TouchableOpacity>
   );
 };

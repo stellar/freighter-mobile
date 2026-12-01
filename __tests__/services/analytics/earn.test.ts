@@ -8,6 +8,7 @@ import {
   trackEarnFundingActionSelected,
   trackEarnMaxAmountSelected,
   trackEarnPoolDetailsOpened,
+  trackEarnPoolFrozenInfoOpened,
   trackEarnSimulationFailed,
   trackEarnTokenSelected,
   trackEarnXlmFeeInsufficientShown,
@@ -90,6 +91,20 @@ describe("Earn funnel events", () => {
     expect(track).toHaveBeenCalledWith("earn.pool_details_opened", {
       protocol: "blend",
       pool_id: POOL_ID,
+    });
+  });
+
+  it("earn.pool_frozen_info_opened", () => {
+    trackEarnPoolFrozenInfoOpened({
+      poolId: POOL_ID,
+      poolStatus: "FROZEN",
+      source: "earn_select_token",
+    });
+    expect(track).toHaveBeenCalledWith("earn.pool_frozen_info_opened", {
+      protocol: "blend",
+      pool_id: POOL_ID,
+      pool_status: "FROZEN",
+      source: "earn_select_token",
     });
   });
 

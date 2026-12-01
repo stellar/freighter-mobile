@@ -1,4 +1,5 @@
 import { parseCanonicalAsset } from "components/screens/EarnScreen/helpers/earnSwapDestination";
+import { isPoolFrozen } from "components/screens/EarnScreen/helpers/poolStatus";
 import { getBlendPoolId } from "config/blend";
 import { BlendCatalogPool, BlendEarnAssetOption } from "config/blendTypes";
 import {
@@ -66,6 +67,45 @@ export interface EarnTokenOption {
    */
   balance?: PricedBalance;
 }
+
+/**
+ * The options the picker lists for the pool.
+ *
+ * earn-options leaves out a pool that takes no deposits, so a frozen pool's
+ * come from its enabled reserves in the pools catalog instead, at their own
+ * rates, for the picker to list without offering them, as in the extension.
+ */
+export const getEarnPoolOptions = ({
+  options,
+  pool,
+  poolId,
+}: {
+  options: BlendEarnAssetOption[];
+  pool: BlendCatalogPool | null;
+  poolId: string;
+}): BlendEarnAssetOption[] => {
+  if (!pool || !isPoolFrozen(pool)) {
+    return options;
+  }
+
+  return pool.reserves
+    .filter((reserve) => reserve.enabled)
+    .map((reserve) => ({
+      assetId: reserve.assetId,
+      symbol: reserve.symbol,
+      name: reserve.name,
+      decimals: reserve.decimals,
+      pools: [
+        {
+          id: poolId,
+          name: pool.name,
+          supplyApy: reserve.supplyApy,
+          emissionsSupplyApr: reserve.emissionsSupplyApr,
+          suppliedUsd: reserve.suppliedUsd,
+        },
+      ],
+    }));
+};
 
 /**
  * Partitions the catalog into held rows, the ones with something to deposit,
@@ -244,7 +284,7 @@ export const useEarnTokens = () => {
       return { held: [], supported: [] };
     }
     return buildEarnTokenRows({
-      options: catalog.options,
+      options: getEarnPoolOptions(catalog),
       poolId: catalog.poolId,
       balances: pricedBalances,
       networkDetails,

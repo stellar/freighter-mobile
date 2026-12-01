@@ -23,6 +23,8 @@ import {
 } from "components/screens/EarnScreen/components/EarnSwapProcessingBottomSheet";
 import { EarnTokenRow } from "components/screens/EarnScreen/components/EarnTokenRow";
 import { NotEnoughTokenBottomSheet } from "components/screens/EarnScreen/components/NotEnoughTokenBottomSheet";
+import { PoolFrozenBanner } from "components/screens/EarnScreen/components/PoolFrozenBanner";
+import { PoolFrozenBottomSheet } from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
 import { ReceiveFundsBottomSheet } from "components/screens/EarnScreen/components/ReceiveFundsBottomSheet";
 import {
   EARN_TOAST_IDS,
@@ -31,6 +33,7 @@ import {
   getNotEnoughVariant,
   hasSwappableBalance,
   isOnrampableAsset,
+  isPoolFrozen,
   parseCanonicalAsset,
 } from "components/screens/EarnScreen/helpers";
 import { getPoolDisplayName } from "components/screens/EarnScreen/helpers/poolDisplayName";
@@ -110,8 +113,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { analytics } from "services/analytics";
 import { track } from "services/analytics/core";
 import {
+  POOL_FROZEN_INFO_SOURCE,
   trackEarnBalanceInsufficientShown,
   trackEarnFundingActionSelected,
+  trackEarnPoolFrozenInfoOpened,
   trackEarnTokenSelected,
 } from "services/analytics/earn";
 import { swapSourceProps } from "services/analytics/swapSource";
@@ -170,6 +175,7 @@ export const EarnTokenPickerScreen: React.FC<EarnTokenPickerScreenProps> = ({
   );
   const notEnoughBottomSheetModalRef = useRef<BottomSheetModal>(null);
   const receiveFundsBottomSheetModalRef = useRef<BottomSheetModal>(null);
+  const poolFrozenBottomSheetModalRef = useRef<BottomSheetModal>(null);
   const swapBottomSheetModalRef = useRef<BottomSheetModal>(null);
   const swapFromBottomSheetModalRef = useRef<BottomSheetModal>(null);
   const [notEnoughOption, setNotEnoughOption] =
@@ -894,6 +900,28 @@ export const EarnTokenPickerScreen: React.FC<EarnTokenPickerScreenProps> = ({
 
   const handlePoolChipPress = useOpenBlendApp();
 
+  // A frozen pool takes no deposits: its warning opens a sheet that says
+  // why, whose one action leaves Earn as the picker's X does.
+  const handlePoolFrozenBannerPress = useCallback(() => {
+    poolFrozenBottomSheetModalRef.current?.present();
+    if (pool) {
+      trackEarnPoolFrozenInfoOpened({
+        poolId: pool.id,
+        poolStatus: pool.status,
+        source: POOL_FROZEN_INFO_SOURCE.EARN_SELECT_TOKEN,
+      });
+    }
+  }, [pool]);
+
+  const handleClosePoolFrozenSheet = useCallback(() => {
+    poolFrozenBottomSheetModalRef.current?.dismiss();
+  }, []);
+
+  const handlePoolFrozenBackToHome = useCallback(() => {
+    poolFrozenBottomSheetModalRef.current?.dismiss();
+    navigation.goBack();
+  }, [navigation]);
+
   // XLM's total includes the minimum balance the account can't spend, so
   // its row shows what the deposit screen will offer: the same calculation
   // as that screen's "available". XLM held only as that reserve is listed
@@ -1030,6 +1058,9 @@ export const EarnTokenPickerScreen: React.FC<EarnTokenPickerScreenProps> = ({
   }
 
   const heldSection = held.length > 0;
+  // A frozen pool's tokens are listed as always, under its warning, but none
+  // can be picked: there is no deposit to start.
+  const isFrozen = isPoolFrozen(pool);
   // The footnote explains the rates' asterisk, so it goes only with a rate.
   const isRateShown = [...held, ...supported].some(
     (option) => option.apy !== null,
@@ -1055,6 +1086,10 @@ export const EarnTokenPickerScreen: React.FC<EarnTokenPickerScreenProps> = ({
             paddingBottom: insets.bottom + pxValue(DEFAULT_PADDING),
           }}
         >
+          {isFrozen && (
+            <PoolFrozenBanner onPress={handlePoolFrozenBannerPress} />
+          )}
+
           <View className="gap-[4px]">
             <Text xl medium primary>
               {t("earnTokenPicker.heading")}
@@ -1105,6 +1140,7 @@ export const EarnTokenPickerScreen: React.FC<EarnTokenPickerScreenProps> = ({
                       amount={getRowAmount(option)}
                       testID={`earn-token-option-${option.code}`}
                       onPress={() => handleHeldTokenPress(option)}
+                      isDisabled={isFrozen}
                     />
                   ))}
                 </View>
@@ -1135,6 +1171,7 @@ export const EarnTokenPickerScreen: React.FC<EarnTokenPickerScreenProps> = ({
                       amount={getRowAmount(option)}
                       testID={`earn-token-option-${option.code}`}
                       onPress={() => handleUnheldTokenPress(option)}
+                      isDisabled={isFrozen}
                     />
                   ))}
                 </View>
@@ -1333,6 +1370,15 @@ export const EarnTokenPickerScreen: React.FC<EarnTokenPickerScreenProps> = ({
               swapQuoteUnavailableBottomSheetModalRef.current?.dismiss()
             }
             closeTestID="earn-swap-quote-unavailable-close"
+          />
+        }
+      />
+      <BottomSheet
+        modalRef={poolFrozenBottomSheetModalRef}
+        customContent={
+          <PoolFrozenBottomSheet
+            onClose={handleClosePoolFrozenSheet}
+            onBackToHome={handlePoolFrozenBackToHome}
           />
         }
       />

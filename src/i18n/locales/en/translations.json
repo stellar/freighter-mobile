@@ -853,6 +853,19 @@
     "apyPillNoRate": "{{rate}} APY",
     "apyDisclaimer": "*APY is variable and subject to change."
   },
+  "earnPoolFrozen": {
+    "banner": {
+      "title": "Deposits temporarily unavailable",
+      "link": "Why can't I deposit?"
+    },
+    "frozen": "This pool is currently frozen and isn't accepting new deposits.",
+    "sheet": {
+      "title": "Why can't I deposit?",
+      "withdraw": "You can still withdraw your existing deposits, subject to available liquidity.",
+      "unfrozen": "New deposits will be available once the pool is unfrozen.",
+      "backToHome": "Back to home"
+    }
+  },
   "earnPoolDetails": {
     "byBlend": "by Blend",
     "description": "Description",
