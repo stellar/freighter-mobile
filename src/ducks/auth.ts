@@ -100,7 +100,7 @@ import {
   getBackgroundedAt,
   persistAutoLockTimer,
 } from "services/autoLock";
-import { getAccount } from "services/stellar";
+import { getAccount, isAccountFunded } from "services/stellar";
 import {
   clearNonSensitiveData,
   clearTemporaryData,
@@ -1498,52 +1498,70 @@ const getKeyFromKeyManager = async (
 const FUNDED_LOOKUP_TIMEOUT_MS = 5_000;
 
 /**
- * Resolves to null once the lookup has taken `FUNDED_LOOKUP_TIMEOUT_MS`.
- * Horizon's loadAccount takes no abort signal, so the request itself runs on;
- * only the wait for it ends.
+ * Rejects once the lookup has taken `FUNDED_LOOKUP_TIMEOUT_MS`. Horizon's
+ * loadAccount takes no abort signal, so the request itself runs on; only the
+ * wait for it ends.
  */
-const withFundedLookupTimeout = <T>(lookup: Promise<T>): Promise<T | null> => {
+const withFundedLookupDeadline = <T>(lookup: Promise<T>): Promise<T> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), FUNDED_LOOKUP_TIMEOUT_MS);
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error("Account lookup timed out")),
+      FUNDED_LOOKUP_TIMEOUT_MS,
+    );
   });
   return Promise.race([lookup, timeout]).finally(() => clearTimeout(timer));
 };
+
+/** Resolves to null once the lookup has taken `FUNDED_LOOKUP_TIMEOUT_MS`. */
+const withFundedLookupTimeout = <T>(lookup: Promise<T>): Promise<T | null> =>
+  withFundedLookupDeadline(lookup).catch(() => null);
 
 /** How many indices a phrase import checks: 0, plus 1 to 49 if funded. */
 const PHRASE_IMPORT_DISCOVERY_DEPTH = 50;
 const MAX_LOOKUPS_IN_FLIGHT = 10;
 
 /**
- * The indices from `from` to `to` (inclusive) whose accounts are funded on
- * mainnet, ascending. At most MAX_LOOKUPS_IN_FLIGHT lookups run at once. A
- * lookup that fails or times out counts as unfunded.
+ * Checks indices `from` to `to` (inclusive) on mainnet. `funded` lists the
+ * funded ones, ascending. Only a 404 counts as unfunded: any other error or a
+ * lookup slower than `FUNDED_LOOKUP_TIMEOUT_MS` is a failed lookup, counted
+ * in `failedCount`. Callers decide what a failed lookup means. At most
+ * MAX_LOOKUPS_IN_FLIGHT lookups run at once.
  *
  * @param {StellarHDWallet} wallet - The phrase's wallet
  * @param {number} from - The first index to check
  * @param {number} to - The last index to check
- * @returns {Promise<number[]>} The funded indices
+ * @returns {Promise<{ funded: number[]; failedCount: number }>} The funded indices and how many lookups failed
  */
 const discoverFundedIndices = async (
   wallet: StellarHDWallet,
   from: number,
   to: number,
-): Promise<number[]> => {
+): Promise<{ funded: number[]; failedCount: number }> => {
   const indices = Array.from({ length: to - from + 1 }, (_, i) => from + i);
   const funded = new Set<number>();
+  let failedCount = 0;
   let next = 0;
 
   const worker = async () => {
     while (next < indices.length) {
       const index = indices[next];
       next += 1;
-      // getAccount resolves to null on any failure, never rejects.
-      // eslint-disable-next-line no-await-in-loop
-      const account = await withFundedLookupTimeout(
-        getAccount(wallet.getPublicKey(index), NETWORKS.PUBLIC),
-      );
-      if (account) {
-        funded.add(index);
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        const isFunded = await withFundedLookupDeadline(
+          isAccountFunded(wallet.getPublicKey(index), NETWORKS.PUBLIC),
+        );
+        if (isFunded) {
+          funded.add(index);
+        }
+      } catch (error) {
+        failedCount += 1;
+        logger.error(
+          "discoverFundedIndices",
+          `Account lookup failed at index ${index}`,
+          error,
+        );
       }
     }
   };
@@ -1555,7 +1573,7 @@ const discoverFundedIndices = async (
     ),
   );
 
-  return indices.filter((index) => funded.has(index));
+  return { funded: indices.filter((index) => funded.has(index)), failedCount };
 };
 
 /**
@@ -1621,7 +1639,10 @@ const verifyAndCreateExistingAccountsOnNetwork = async (
   // Only make network calls for accounts we don't have locally. Bounded:
   // this runs under the account-mutation lock, and a stalled lookup would
   // hold off a wipe. A lookup that times out reads as unfunded, as a failed
-  // one does.
+  // one does. That is deliberate: failing here would wipe the wallet the
+  // user just recovered. An account missed this way can be added later by
+  // importing the same phrase from Add wallet, which fails on a failed
+  // lookup (see `prepareRecoveryPhraseImport`).
   const promises = accountsToVerify.map((keyPair) =>
     withFundedLookupTimeout(getAccount(keyPair.publicKey, NETWORKS.PUBLIC)),
   );
@@ -3146,12 +3167,48 @@ interface RecoveryPhraseImportPlan {
 }
 
 /**
+ * What a phrase import still has to store: whether the phrase's source is
+ * registered, and which planned indices have no account under it yet. An
+ * import that stopped part-way leaves some of them missing, and so does an
+ * account funded since the phrase was imported.
+ *
+ * @param {RecoveryPhraseImportPlan} plan - The phrase's source, wallet and planned indices
+ * @returns {Promise<{ isSourceHeld: boolean; missing: number[]; allAccounts: Account[] }>} The source's state, the indices to store and the account list they were checked against
+ */
+const getMissingImportIndices = async ({
+  sourceId,
+  wallet,
+  indices,
+}: Pick<RecoveryPhraseImportPlan, "sourceId" | "wallet" | "indices">): Promise<{
+  isSourceHeld: boolean;
+  missing: number[];
+  allAccounts: Account[];
+}> => {
+  const [sources, allAccounts] = await Promise.all([
+    getSecretSources(),
+    getAllAccounts(),
+  ]);
+  const listed = new Set(
+    allAccounts
+      .filter((account) => account.sourceId === sourceId)
+      .map(({ publicKey }) => publicKey),
+  );
+
+  return {
+    isSourceHeld: Boolean(sources[sourceId]),
+    missing: indices.filter((index) => !listed.has(wallet.getPublicKey(index))),
+    allAccounts,
+  };
+};
+
+/**
  * The read-only half of a phrase import, run before the account-mutation
- * lock: checks the held phrase and the password, refuses a phrase already
- * held, and looks up which of the phrase's first 50 indices are funded. Up to
- * 50 mainnet lookups at 5s each would hold the lock for as long as they take,
- * so they run outside it, and `storeImportedRecoveryPhrase` checks again
- * under it.
+ * lock: checks the held phrase and the password, looks up which of the
+ * phrase's first 50 indices are funded, failing if any lookup does, and
+ * refuses a phrase the wallet already holds with all of those accounts. Up
+ * to 50 mainnet lookups at 5s each would hold the lock for as long as they
+ * take, so they run outside it, and `storeImportedRecoveryPhrase` checks
+ * again under it.
  *
  * @param {string} password - The user's password, verified against the active keystore
  * @param {AuthStatus} authStatus - Current auth status, gating the session read
@@ -3182,31 +3239,50 @@ const prepareRecoveryPhraseImport = async (
   }
 
   const sourceId = await getPhraseSourceId(mnemonicPhrase);
-  // Checked before discovery to skip the lookups for a held phrase.
-  if ((await getSecretSources())[sourceId]) {
-    throw new Error(t("authStore.error.recoveryPhraseAlreadyHeld"));
-  }
 
   const wallet = StellarHDWallet.fromMnemonic(mnemonicPhrase);
-  const fundedIndices = await discoverFundedIndices(
+  const { funded: fundedIndices, failedCount } = await discoverFundedIndices(
     wallet,
     1,
     PHRASE_IMPORT_DISCOVERY_DEPTH - 1,
   );
+  // Importing with gaps would look complete while accounts are missing.
+  // Fail before anything is written: unlike onboarding recovery, which
+  // reads a failed lookup as unfunded, failing here only costs a retry.
+  if (failedCount > 0) {
+    throw new Error(t("authStore.error.accountDiscoveryFailed"));
+  }
 
-  return { mnemonicPhrase, sourceId, wallet, indices: [0, ...fundedIndices] };
+  const plan = {
+    mnemonicPhrase,
+    sourceId,
+    wallet,
+    indices: [0, ...fundedIndices],
+  };
+
+  // A held phrase is only refused once the lookups show nothing is missing:
+  // an import that stopped part-way has to be able to finish on a retry.
+  const { isSourceHeld, missing } = await getMissingImportIndices(plan);
+  if (isSourceHeld && missing.length === 0) {
+    throw new Error(t("authStore.error.recoveryPhraseAlreadyHeld"));
+  }
+
+  return plan;
 };
 
 /**
  * The write half of a phrase import, run under the account-mutation lock:
- * stores the phrase as a new source with an account at each planned index,
- * the first of which becomes active. Nothing already in the wallet changes.
- * Every refusal comes before the first write.
+ * registers the phrase as a source and stores an account at each planned
+ * index the wallet doesn't list under it yet, the first of which becomes
+ * active. Nothing already in the wallet changes. Every refusal comes before
+ * the first write.
  *
  * The source is registered first, so a failure after some accounts are
- * stored leaves them under a labeled group and a retry is refused as held.
- * If no account was listed, the source and its indices are removed again so
- * a retry starts clean, and the previous account is made active again.
+ * stored leaves them under a labeled group, and a retry stores the rest. If
+ * no account was listed, the source and its indices are removed again. On
+ * any failure the keystores this run wrote for accounts that were never
+ * listed are removed, and the previous account is made active again. None
+ * of that runs if the app is killed mid-import; a retry still finishes it.
  *
  * @param {RecoveryPhraseImportPlan} plan - What `prepareRecoveryPhraseImport` found
  * @param {string} password - The user's password, already verified
@@ -3225,30 +3301,36 @@ const storeImportedRecoveryPhrase = async (
   }
 
   // Checked again: an import or add that finished while the lookups ran may
-  // have stored this phrase or one of its accounts since.
-  if ((await getSecretSources())[sourceId]) {
+  // have stored this phrase or some of its accounts since.
+  const { isSourceHeld, missing, allAccounts } = await getMissingImportIndices({
+    sourceId,
+    wallet,
+    indices,
+  });
+  if (isSourceHeld && missing.length === 0) {
     throw new Error(t("authStore.error.recoveryPhraseAlreadyHeld"));
   }
 
-  // Collisions are refused, never merged: if any address this phrase would
-  // add is already in the wallet (say, imported earlier as a secret key),
-  // nothing is added.
-  const allAccounts = await getAllAccounts();
+  // Collisions are refused, never merged: if any address this import would
+  // add is already in the wallet under another source (say, imported earlier
+  // as a secret key), nothing is added.
   const held = new Set(allAccounts.map(({ publicKey }) => publicKey));
-  if (indices.some((index) => held.has(wallet.getPublicKey(index)))) {
+  if (missing.some((index) => held.has(wallet.getPublicKey(index)))) {
     throw new Error(t("authStore.error.accountAlreadyExists"));
   }
 
-  const previousActiveId = await dataStorage.getItem(
-    STORAGE_KEYS.ACTIVE_ACCOUNT_ID,
-  );
+  const [previousActiveId, previousKeyIds] = await Promise.all([
+    dataStorage.getItem(STORAGE_KEYS.ACTIVE_ACCOUNT_ID),
+    keyManager.loadAllKeyIds(),
+  ]);
 
   try {
+    // Idempotent: a source an earlier import registered keeps its label.
     await addSecretSource({ id: sourceId, type: SecretSourceType.PHRASE });
 
     // Sequential: each one reads and appends the account list, and the key
     // manager's id index is a read-modify-write too.
-    await indices.reduce(async (previous, index) => {
+    await missing.reduce(async (previous, index) => {
       await previous;
       await storeAccount({
         mnemonicPhrase,
@@ -3261,22 +3343,36 @@ const storeImportedRecoveryPhrase = async (
           privateKey: wallet.getSecret(index),
         },
         shouldRefreshHashKey: false,
-        // The phrase's first account is the one to land on.
-        shouldSetActiveAccount: index === 0,
+        // The first account added is the one to land on: the phrase's first
+        // account, or on a retry the first one that was missing.
+        shouldSetActiveAccount: index === missing[0],
       });
     }, Promise.resolve());
   } catch (error) {
     try {
-      const listedAny = (await getAllAccounts()).some(
+      const accountsNow = await getAllAccounts();
+      const listedAny = accountsNow.some(
         (account) => account.sourceId === sourceId,
       );
       if (!listedAny) {
         await removeSecretSource(sourceId);
-        await indices.reduce(async (previous, index) => {
+        await missing.reduce(async (previous, index) => {
           await previous;
           await releaseDerivationIndex({ sourceId, index });
         }, Promise.resolve());
       }
+
+      // A keystore is written before its account is listed, so the account
+      // that failed may have left one nothing points to.
+      const keptKeyIds = new Set([
+        ...previousKeyIds,
+        ...accountsNow.map(({ id }) => id),
+      ]);
+      const unlistedKeyIds = (await keyManager.loadAllKeyIds()).filter(
+        (id) => !keptKeyIds.has(id),
+      );
+      await Promise.all(unlistedKeyIds.map((id) => keyManager.removeKey(id)));
+
       if (previousActiveId) {
         await dataStorage.setItem(
           STORAGE_KEYS.ACTIVE_ACCOUNT_ID,
@@ -3413,6 +3509,7 @@ export const getUserFacingError = (
     t("authStore.error.unknownRecoveryPhrase"),
     t("authStore.error.pendingRecoveryPhraseMissing"),
     t("authStore.error.recoveryPhraseAlreadyHeld"),
+    t("authStore.error.accountDiscoveryFailed"),
     t("authStore.error.authenticationExpired"),
     t("authStore.error.failedToReEncryptData"),
     t("authStore.error.failedToDecryptData"),
@@ -3605,8 +3702,11 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
 
             // Under the lock, so an add, import or switch in flight finishes
             // first and none of them writes its account back into the wiped
-            // wallet. The WalletConnect and WebView cleanup above stays
-            // outside: it waits on the network and holds no account state.
+            // wallet's storage. The lock covers storage only: a holder's
+            // store updates run after it releases, so each one checks the
+            // auth status before writing (see signIn and selectAccount). The
+            // WalletConnect and WebView cleanup above stays outside: it waits
+            // on the network and holds no account state.
             await withAccountMutationLock(async () => {
               // A holder that finished since the top of the wipe may have
               // cached its session key or sources again.
@@ -3776,6 +3876,17 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
         return signedIn;
       });
 
+      // A wipe that started while this waited has reset the store and owns
+      // it from here: it is queued on the lock behind this sign-in and clears
+      // storage next. Don't authenticate over the wallet it is removing, or
+      // load its key and sources back into memory.
+      if (
+        currentAuthStatus !== AUTH_STATUS.NOT_AUTHENTICATED &&
+        get().authStatus === AUTH_STATUS.NOT_AUTHENTICATED
+      ) {
+        return;
+      }
+
       // Password verified — unblock navigation immediately.
       // getActiveAccount is slow (derivePrivateKeyFromMnemonic) so we run it
       // in the background and let the home screen render with isLoadingAccount=true.
@@ -3823,6 +3934,15 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
 
       getActiveAccount(AUTH_STATUS.AUTHENTICATED)
         .then((activeAccount) => {
+          // The session ended during the slow key derivation above: a
+          // soft-lock, a manual lock or a wipe (each clears account to null).
+          // Drop this stale load rather than putting the private key into a
+          // store that is no longer authenticated, or locking over a wipe —
+          // the next unlock reloads it.
+          if (get().authStatus !== AUTH_STATUS.AUTHENTICATED) {
+            set({ isLoadingAccount: false });
+            return;
+          }
           if (!activeAccount) {
             // No active account after sign-in: lock and surface an error.
             // isSoftLocked must accompany LOCKED (RootNavigator unmounts the
@@ -3837,17 +3957,15 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
             get().navigateToLockScreen();
             return;
           }
-          // A soft-lock may have engaged during the slow key derivation above
-          // (softLock clears account to null). Drop this stale load rather than
-          // repopulating the private key into a locked store — the next unlock
-          // reloads it.
-          if (get().isSoftLocked) {
-            set({ isLoadingAccount: false });
-            return;
-          }
           set({ account: activeAccount, isLoadingAccount: false });
         })
         .catch((accountError) => {
+          // A lock or wipe during the load fails it (the session it was
+          // reading is gone). That state stands: don't soft-lock over it.
+          if (get().authStatus !== AUTH_STATUS.AUTHENTICATED) {
+            set({ isLoadingAccount: false });
+            return;
+          }
           logger.error(
             "useAuthenticationStore.signIn",
             "Failed to load account in background",
@@ -4628,6 +4746,13 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
         "Failed to import recovery phrase",
         error,
       );
+      // Accounts stored before the failure are in the wallet; show them.
+      // A failed refresh must not replace the import's own error.
+      try {
+        await get().getAllAccounts();
+      } catch {
+        // The list is read again on the next load.
+      }
       set({
         error: getUserFacingError(
           error,
@@ -4660,10 +4785,11 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
       clearAccountData({ keepAccountsFiatTotals: true });
       await withAccountMutationLock(() => selectAccount(publicKey));
       const activeAccount = await getActiveAccount(authStatus);
-      // A soft-lock may have engaged while the switch waited on the lock or
-      // loaded the key (softLock clears account to null). Don't put the
-      // private key back into a locked store; the next unlock reloads it.
-      if (get().isSoftLocked) {
+      // A soft-lock, a manual lock or a wipe may have landed while the switch
+      // waited on the lock or loaded the key (each clears account to null).
+      // Don't put the private key back into a store that is no longer
+      // authenticated; the next unlock reloads it.
+      if (get().authStatus !== AUTH_STATUS.AUTHENTICATED) {
         set({ isSwitchingAccount: false });
         return;
       }
