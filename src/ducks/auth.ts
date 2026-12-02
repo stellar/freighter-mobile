@@ -56,6 +56,7 @@ import {
   decryptDataWithDerivedKey,
   encryptDataWithDerivedKey,
 } from "helpers/encryptPassword";
+import { markEthenaLaunchPromoSeen } from "helpers/ethenaLaunchPromo";
 import { findAccountById, findAccountByPublicKey } from "helpers/findAccount";
 import { removeAllKeystoreEntries } from "helpers/keyManager/ReactNativeKeychainFacade";
 import { createKeyManager } from "helpers/keyManager/keyManager";
@@ -1837,14 +1838,9 @@ export function clearAccountData(
     isFetching: false,
   });
 
-  // Clear prices data
-  usePricesStore.setState({
-    pricesByNetwork: {},
-    sourceByNetwork: {},
-    isLoading: false,
-    error: null,
-    lastUpdated: null,
-  });
+  // Clear prices data, and drop the responses of in-flight price requests so
+  // they cannot write this account's prices back into the cleared store.
+  usePricesStore.getState().reset();
 
   // Clear collectibles data
   useCollectiblesStore.setState({
@@ -3664,9 +3660,10 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
             clearCachedWalletSources();
 
             // A reset leads into onboarding, which must not show the rebrand
-            // announcement. Written first so a failed or interrupted wipe
-            // cannot leave it pending.
+            // announcement or the Ethena launch promo. Written first so a
+            // failed or interrupted wipe cannot leave either pending.
             await markRebrandAnnouncementSeen();
+            await markEthenaLaunchPromoSeen();
 
             // Capture navigationRef before ...initialState clears it to null
             const { navigationRef: navRef } = get();
@@ -3701,6 +3698,10 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
             // Clear all recent protocols data
             useRecentProtocolsStore.getState().clearRecentProtocols();
 
+            // The next wallet on this device sees the Earn intro again, as
+            // in the extension, where resetting the wallet erases it.
+            usePreferencesStore.setState({ hasSeenEarnIntro: false });
+
             // Under the lock, so an add, import or switch in flight finishes
             // first and none of them writes its account back into the wiped
             // wallet's storage. The lock covers storage only: a holder's
@@ -3713,7 +3714,6 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
               // cached its session key or sources again.
               clearDerivedKeyCache();
               clearCachedWalletSources();
-
               await clearTemporaryData();
               await clearNonSensitiveData();
               await clearLinkStatus();

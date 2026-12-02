@@ -54,6 +54,7 @@ import { useMaintenanceMode } from "hooks/useMaintenanceMode";
 import {
   AuthNavigator,
   AddFundsStackNavigator,
+  EarnStackNavigator,
   ManageTokensStackNavigator,
   ManageWalletsStackNavigator,
   SendPaymentStackNavigator,
@@ -163,6 +164,7 @@ export const RootNavigator = () => {
         freshAuthStatus,
         checkBiometrics,
         isBiometricsEnabled ?? false,
+        false,
       );
     };
 
@@ -189,7 +191,7 @@ export const RootNavigator = () => {
     }
   }, [showFullScreenUpdateNotice]);
 
-  // A wallet wipe settles the flag in storage; drop the in-memory answer too.
+  // A wallet wipe settles the flags in storage; drop the in-memory answers too.
   useEffect(() => {
     if (authStatus === AUTH_STATUS.NOT_AUTHENTICATED) {
       setIsRebrandAnnouncementPending(false);
@@ -330,6 +332,11 @@ export const RootNavigator = () => {
                 <RootStack.Screen
                   name={ROOT_NAVIGATOR_ROUTES.SWAP_STACK}
                   component={SwapStackNavigator}
+                  options={getStackBottomNavigateOptions()}
+                />
+                <RootStack.Screen
+                  name={ROOT_NAVIGATOR_ROUTES.EARN_STACK}
+                  component={EarnStackNavigator}
                   options={getStackBottomNavigateOptions()}
                 />
                 <RootStack.Screen

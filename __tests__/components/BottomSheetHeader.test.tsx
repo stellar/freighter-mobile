@@ -120,12 +120,47 @@ describe("BottomSheetHeader", () => {
     expect(flatStyle.textAlign).toBe("center");
   });
 
+  it("shows a back arrow that calls onBack in the centered layout", () => {
+    const onBack = jest.fn();
+    const { getByTestId, getByLabelText } = renderWithProviders(
+      <BottomSheetHeader
+        title="Route"
+        layout="centered"
+        onBack={onBack}
+        backTestID="sheet-back"
+      />,
+    );
+
+    expect(getByLabelText("Back")).toBeTruthy();
+    fireEvent.press(getByTestId("sheet-back"));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
   it("accepts a custom leading element", () => {
     const { getByText } = renderWithProviders(
       <BottomSheetHeader leading={<Text>Settings</Text>} onClose={jest.fn()} />,
     );
 
     expect(getByText("Settings")).toBeTruthy();
+  });
+
+  it("adds a back arrow on the left of a centered title when onBack is set", () => {
+    const onBack = jest.fn();
+    const onClose = jest.fn();
+    const { getByTestId } = renderWithProviders(
+      <BottomSheetHeader
+        title="Receive funds"
+        layout="centered"
+        onBack={onBack}
+        backTestID="sheet-back"
+        onClose={onClose}
+        closeTestID="sheet-close"
+      />,
+    );
+
+    fireEvent.press(getByTestId("sheet-back"));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 
