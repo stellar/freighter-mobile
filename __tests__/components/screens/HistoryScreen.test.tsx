@@ -18,6 +18,7 @@ jest.mock("@react-navigation/native", () => ({
 // Mock the OS locale detection for consistent test behavior
 jest.mock("helpers/localeUtils", () => ({
   getDeviceLanguage: jest.fn().mockReturnValue("en"),
+  getRawDeviceLanguage: jest.fn().mockReturnValue("en"),
   isSupportedLanguage: jest.fn().mockReturnValue(true),
 }));
 
