@@ -1,8 +1,6 @@
 import { NETWORKS, STORAGE_KEYS } from "config/constants";
 import { logger } from "config/logger";
 import {
-  dismissEthenaLaunchBanner,
-  isEthenaLaunchBannerDismissed,
   markEthenaLaunchPromoEligibility,
   markEthenaLaunchPromoSeen,
   shouldShowEthenaLaunchPromo,
@@ -31,28 +29,24 @@ const mockGetItem = dataStorage.getItem as jest.Mock;
 const mockSetItem = dataStorage.setItem as jest.Mock;
 const mockRemove = dataStorage.remove as jest.Mock;
 
-// Literal keys and values: renaming either would re-arm the promo (or bring
-// back a dismissed banner) for every existing install.
+// Literal keys and values: renaming either would re-arm the promo for every
+// existing install.
 const KEY = "ethenaLaunchPromoStatus";
-const DISMISSED_KEY = "ethenaLaunchBannerDismissed";
 const PENDING = "pending";
 const SEEN = "seen";
 const ACCOUNT_LIST_KEY: string = STORAGE_KEYS.ACCOUNT_LIST;
 
-/** Storage with the given promo status, account list and banner flag. */
+/** Storage with the given promo status and account list. */
 const givenStorage = ({
   status = null,
   accountList = null,
-  dismissed = null,
 }: {
   status?: string | null;
   accountList?: string | null;
-  dismissed?: string | null;
 }) => {
   mockGetItem.mockImplementation((key: string) => {
     if (key === KEY) return Promise.resolve(status);
     if (key === ACCOUNT_LIST_KEY) return Promise.resolve(accountList);
-    if (key === DISMISSED_KEY) return Promise.resolve(dismissed);
     return Promise.resolve(null);
   });
 };
@@ -166,37 +160,6 @@ describe("ethenaLaunchPromo", () => {
     });
   });
 
-  describe("banner dismissal", () => {
-    it("is not dismissed until dismissEthenaLaunchBanner runs", async () => {
-      givenStorage({ dismissed: null });
-
-      await expect(isEthenaLaunchBannerDismissed()).resolves.toBe(false);
-    });
-
-    it("persists the dismissal", async () => {
-      await dismissEthenaLaunchBanner();
-
-      expect(mockSetItem).toHaveBeenCalledWith(DISMISSED_KEY, "true");
-
-      givenStorage({ dismissed: "true" });
-      await expect(isEthenaLaunchBannerDismissed()).resolves.toBe(true);
-    });
-
-    it("treats a failed read as dismissed, so a dismissed banner never returns", async () => {
-      mockGetItem.mockRejectedValue(new Error("disk"));
-
-      await expect(isEthenaLaunchBannerDismissed()).resolves.toBe(true);
-      expect(logger.error).toHaveBeenCalled();
-    });
-
-    it("logs and does not throw when the dismissal can't be saved", async () => {
-      mockSetItem.mockRejectedValue(new Error("disk"));
-
-      await expect(dismissEthenaLaunchBanner()).resolves.toBeUndefined();
-      expect(logger.error).toHaveBeenCalled();
-    });
-  });
-
   describe("lifecycle", () => {
     it("survives a wallet wipe, so sign-up and import cannot re-arm it", async () => {
       await clearNonSensitiveData();
@@ -205,14 +168,6 @@ describe("ethenaLaunchPromo", () => {
 
       expect(removedKeys).toContain(STORAGE_KEYS.ACCOUNT_LIST);
       expect(removedKeys).not.toContain(KEY);
-    });
-
-    it("clears the banner dismissal on a wallet wipe", async () => {
-      await clearNonSensitiveData();
-
-      const removedKeys = mockRemove.mock.calls.map(([key]) => key);
-
-      expect(removedKeys).toContain(DISMISSED_KEY);
     });
   });
 });

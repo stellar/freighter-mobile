@@ -148,6 +148,9 @@ describe("migrated areas", () => {
   const DELIBERATELY_PINNED = [
     "components/TrendingCarousel.tsx",
     "components/screens/EthenaLaunchScreen/ethenaLaunchConfig.ts",
+    // A remote banner keeps the look its payload names in both schemes, so
+    // its text colors come from one scheme's palette.
+    "components/promoBanner/bannerTheme.ts",
   ];
 
   // THEME and NOTIFICATION_VARIANTS no longer exist; their names stay in the
