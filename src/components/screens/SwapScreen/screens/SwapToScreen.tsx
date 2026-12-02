@@ -45,6 +45,7 @@ import { FormattedSearchTokenRecord } from "config/types";
 import { useAuthenticationStore } from "ducks/auth";
 import { useSwapStore } from "ducks/swap";
 import { isNativeAssetId } from "helpers/assetIdentity";
+import { metricAssetCode } from "helpers/tokenClassification";
 import useAppTranslation from "hooks/useAppTranslation";
 import { type HeldBalanceItem } from "hooks/useBalancesList";
 import { useBalancesList } from "hooks/useBalancesList";
@@ -184,7 +185,7 @@ export const SwapToScreen: React.FC<SwapToScreenProps> = ({
           ? SwapSelectionSource.SEARCH
           : SwapSelectionSource.BALANCES;
       analytics.track(AnalyticsEvent.SWAP_SOURCE_SELECTED, {
-        asset_code: balance.tokenCode ?? "",
+        asset_code: metricAssetCode(balance.tokenCode, descriptor.issuer) ?? "",
         asset_issuer: descriptor.issuer ?? "",
         list: sourceSource,
         ...swapSourceProps(entrySource),
@@ -202,7 +203,7 @@ export const SwapToScreen: React.FC<SwapToScreenProps> = ({
       });
     } else {
       analytics.track(AnalyticsEvent.SWAP_DESTINATION_SELECTED, {
-        asset_code: balance.tokenCode ?? "",
+        asset_code: metricAssetCode(balance.tokenCode, descriptor.issuer) ?? "",
         asset_issuer: descriptor.issuer ?? "",
         requires_trustline: descriptor.requiresTrustline,
         list: source,
@@ -228,7 +229,7 @@ export const SwapToScreen: React.FC<SwapToScreenProps> = ({
   ) => {
     const descriptor = descriptorFromSearchRecord(record);
     analytics.track(AnalyticsEvent.SWAP_DESTINATION_SELECTED, {
-      asset_code: record.tokenCode,
+      asset_code: metricAssetCode(record.tokenCode, descriptor.issuer),
       asset_issuer: descriptor.issuer ?? "",
       requires_trustline: descriptor.requiresTrustline,
       list: source,

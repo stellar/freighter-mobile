@@ -57,6 +57,7 @@ import { isNativeAssetId } from "helpers/assetIdentity";
 import { getTokenType, getIssuerFromIdentifier } from "helpers/balances";
 import { isContractId } from "helpers/soroban";
 import { getStellarExpertUrl } from "helpers/stellarExpert";
+import { metricAssetCode } from "helpers/tokenClassification";
 import useAppTranslation from "hooks/useAppTranslation";
 import { useBalancesList } from "hooks/useBalancesList";
 import useGetActiveAccount from "hooks/useGetActiveAccount";
@@ -577,11 +578,12 @@ const TokenDetailsScreen: React.FC<TokenDetailsScreenProps> = ({
   // Swap from: the source picker's own held-row pick, then back to the
   // amount screen.
   const selectSwapSource = () => {
+    const sourceIssuer = tokenId.includes(":")
+      ? tokenId.slice(tokenId.lastIndexOf(":") + 1)
+      : "";
     analytics.track(AnalyticsEvent.SWAP_SOURCE_SELECTED, {
-      asset_code: tokenSymbol,
-      asset_issuer: tokenId.includes(":")
-        ? tokenId.slice(tokenId.lastIndexOf(":") + 1)
-        : "",
+      asset_code: metricAssetCode(tokenSymbol, sourceIssuer),
+      asset_issuer: sourceIssuer,
       list:
         route.params.swapSelectionSource === SwapSelectionSource.SEARCH
           ? SwapSelectionSource.SEARCH

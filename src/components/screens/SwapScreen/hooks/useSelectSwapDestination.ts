@@ -8,6 +8,7 @@ import { AnalyticsEvent, SwapSelectionSource } from "config/analyticsConfig";
 import { FormattedSearchTokenRecord } from "config/types";
 import { useAuthenticationStore } from "ducks/auth";
 import { useSwapStore } from "ducks/swap";
+import { metricAssetCode } from "helpers/tokenClassification";
 import useAppTranslation from "hooks/useAppTranslation";
 import { useBalancesList } from "hooks/useBalancesList";
 import useGetActiveAccount from "hooks/useGetActiveAccount";
@@ -78,14 +79,17 @@ export const useSelectSwapDestination = ({
     const { entrySource } = useSwapStore.getState();
     if (record && selectionSource === SwapSelectionSource.TRENDING) {
       analytics.track(AnalyticsEvent.SWAP_TRENDING_SWAP_TO_PRESSED, {
-        tokenCode: record.tokenCode,
+        tokenCode: metricAssetCode(record.tokenCode, record.issuer),
         tokenIssuer: record.issuer ?? "",
         ...swapSourceProps(entrySource),
       });
     }
     const apply = (descriptor: DestinationTokenDescriptor) => {
       analytics.track(AnalyticsEvent.SWAP_DESTINATION_SELECTED, {
-        asset_code: record?.tokenCode ?? descriptor.tokenCode,
+        asset_code: metricAssetCode(
+          record?.tokenCode ?? descriptor.tokenCode,
+          descriptor.issuer,
+        ),
         asset_issuer: descriptor.issuer ?? "",
         requires_trustline: descriptor.requiresTrustline,
         list: selectionSource,

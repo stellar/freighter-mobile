@@ -2,6 +2,7 @@ import { mapNetworkToNetworkDetails, NETWORKS } from "config/constants";
 import { TokenIdentifier } from "config/types";
 import { isNativeAssetId, isNativeContract } from "helpers/assetIdentity";
 import { isContractId } from "helpers/soroban";
+import { truncateAddress } from "helpers/stellar";
 
 // Section refs (§N) below are to the token-price-graphs design doc:
 // wallet-eng-monorepo/design-docs/token-price-graphs/token-price-graphs-design.md
@@ -96,6 +97,19 @@ export const classifyToken = (
 };
 
 /**
+ * The asset_code analytics reports. A contract token listed without a code is
+ * shown by its shortened contract id; analytics names it by the full id, as
+ * the extension does, so every flow on both apps reports the same code.
+ */
+export const metricAssetCode = (
+  code: string | undefined,
+  issuer: string | undefined,
+): string | undefined =>
+  issuer && isContractId(issuer) && (!code || code === truncateAddress(issuer))
+    ? issuer
+    : code;
+
+/**
  * Asset-identity properties for a chart event, byte-for-byte identical to the
  * extension's `getChartAssetIdentity`. `asset_issuer` is the ASSET's issuer,
  * identical for every holder — not the viewer's key, which rides on every
@@ -120,7 +134,7 @@ export const getChartAssetIdentity = (
   if (tokenId.includes(":")) {
     const { code, issuer } = splitTokenId(tokenId);
     return {
-      ...(code ? { asset_code: code } : {}),
+      ...(code ? { asset_code: metricAssetCode(code, issuer) } : {}),
       ...(issuer ? { asset_issuer: issuer } : {}),
       token_type: tokenType,
     };
