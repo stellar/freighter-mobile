@@ -205,7 +205,7 @@ export const PositionActivityList: React.FC<PositionActivityListProps> = ({
         customContent={
           selected ? (
             <EarnDepositDetailsBottomSheet
-              // A fresh sheet per event: its network read is keyed on the hash.
+              // A fresh sheet per event, should it need a network read.
               key={selected.id}
               type={
                 selected.type === PositionActivityType.WITHDRAW
@@ -219,6 +219,8 @@ export const PositionActivityList: React.FC<PositionActivityListProps> = ({
               transactionHash={selected.txHash}
               transactionXdr={selected.envelopeXdr}
               occurredAt={selected.occurredAt}
+              // History's, so the sheet opens complete, without a request.
+              feeCharged={selected.feeCharged}
               onClose={handleClose}
               onAction={handleAction}
             />

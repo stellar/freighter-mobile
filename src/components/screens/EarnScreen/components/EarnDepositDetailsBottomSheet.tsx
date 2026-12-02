@@ -56,6 +56,11 @@ export interface EarnDepositDetailsBottomSheetProps {
   transactionXdr: string | null;
   /** When it happened, if the caller knows: shown until the network's date. */
   occurredAt?: string;
+  /**
+   * The fee charged, in stroops, if the caller knows it, as Activity does
+   * from History. With it and `occurredAt`, nothing is read from the network.
+   */
+  feeCharged?: string | null;
   onClose: () => void;
   /**
    * Called when Transaction details or the explorer link is tapped. Position
@@ -74,8 +79,9 @@ export interface EarnDepositDetailsBottomSheetProps {
  * The amount carries no sign: the title already says which way it moved, so
  * the sheet reads the same from either entry point, as in the extension.
  *
- * The date and fee come from the network once the hash is known; until then
- * they read "--", the date unless the caller knows it.
+ * The date and fee come from the caller when it knows them, as Activity does,
+ * and otherwise from the network once the hash is known; until then they
+ * read "--".
  */
 export const EarnDepositDetailsBottomSheet: React.FC<
   EarnDepositDetailsBottomSheetProps
@@ -88,6 +94,7 @@ export const EarnDepositDetailsBottomSheet: React.FC<
   transactionHash,
   transactionXdr,
   occurredAt,
+  feeCharged,
   onClose,
   onAction,
 }) => {
@@ -103,10 +110,11 @@ export const EarnDepositDetailsBottomSheet: React.FC<
     useState<TransactionDetail | null>(null);
 
   useEffect(() => {
-    if (!transactionHash) {
+    // Activity knows both from History; the deposit flow knows neither.
+    if (!transactionHash || (feeCharged && occurredAt)) {
       return;
     }
-    getTransactionDetails(transactionHash, network)
+    getTransactionDetails(transactionHash, network, { withSwapDetails: false })
       .then((details) => {
         if (details) {
           setOnChainDetails(details);
@@ -119,7 +127,7 @@ export const EarnDepositDetailsBottomSheet: React.FC<
           error,
         );
       });
-  }, [transactionHash, network]);
+  }, [transactionHash, network, feeCharged, occurredAt]);
 
   // The full decoded transaction, the same sheet the review offers.
   const transactionDetails = useSignTransactionDetails({
@@ -161,6 +169,7 @@ export const EarnDepositDetailsBottomSheet: React.FC<
   }, [transactionHash, network, openInAppBrowser, onAction]);
 
   const date = onChainDetails?.createdAt ?? occurredAt;
+  const fee = feeCharged ?? onChainDetails?.fee;
 
   const destinationRows: EarnDetailsRow[] = [
     {
@@ -197,11 +206,8 @@ export const EarnDepositDetailsBottomSheet: React.FC<
     {
       key: "fee",
       label: t("earnDepositDetails.fee"),
-      value: onChainDetails
-        ? formatTokenForDisplay(
-            stroopToXlm(onChainDetails.fee).toString(),
-            NATIVE_TOKEN_CODE,
-          )
+      value: fee
+        ? formatTokenForDisplay(stroopToXlm(fee).toString(), NATIVE_TOKEN_CODE)
         : NO_FIAT_VALUE,
       testID: `${testIDPrefix}-fee`,
     },

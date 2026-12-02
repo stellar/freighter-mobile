@@ -46,6 +46,11 @@ export interface PositionActivityItem {
   txHash: string;
   /** The transaction's envelope, for its details sheet. */
   envelopeXdr: string;
+  /**
+   * The fee the transaction was charged, in stroops, so its details sheet
+   * needn't ask the network. Null when History's record has no readable one.
+   */
+  feeCharged: string | null;
 }
 
 /** The History fields this reads, which Horizon's typing doesn't carry. */
@@ -55,7 +60,7 @@ export interface ActivityHistoryOperation {
   created_at: string;
   transaction_hash: string;
   transaction_successful?: boolean;
-  transaction_attr?: { envelope_xdr?: string };
+  transaction_attr?: { envelope_xdr?: string; fee_charged?: string | number };
   asset_balance_changes?: {
     asset_type: string;
     asset_code?: string;
@@ -100,6 +105,12 @@ const getInvocation = (envelopeXdr: string, networkPassphrase: string) => {
     // One undecodable envelope must not cost the rest of the list.
     return null;
   }
+};
+
+/** A fee in stroops, as History has it: a whole number, else null. */
+const readFeeCharged = (fee: string | number | undefined): string | null => {
+  const value = fee === undefined ? "" : String(fee);
+  return /^\d+$/.test(value) ? value : null;
 };
 
 /** The SAC address of the classic asset a balance change moved. */
@@ -210,6 +221,7 @@ export const getBlendActivityFromHistory = ({
         occurredAt: operation.created_at,
         txHash: operation.transaction_hash,
         envelopeXdr,
+        feeCharged: readFeeCharged(operation.transaction_attr?.fee_charged),
       });
     });
   });

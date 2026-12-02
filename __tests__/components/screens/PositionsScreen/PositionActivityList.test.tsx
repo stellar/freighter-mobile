@@ -17,6 +17,7 @@ import {
   trackPositionsActivityDetailsAction,
   trackPositionsActivityRowSelected,
 } from "services/analytics/positions";
+import { getTransactionDetails } from "services/stellar";
 
 const networkDetails = mapNetworkToNetworkDetails(NETWORKS.PUBLIC);
 const [row] = toPositionTokenRows({ position: poolPosition(), networkDetails });
@@ -32,7 +33,7 @@ jest.mock("components/BottomSheet", () =>
   jest.requireActual("__tests__/support/bottomSheetMock"),
 );
 
-// The receipt reads the date and fee off the network.
+// A record without History's fee reads it off the network.
 jest.mock("services/stellar", () => ({
   getTransactionDetails: jest.fn(() => Promise.resolve(null)),
 }));
@@ -56,6 +57,7 @@ const item = (
   occurredAt: "2026-08-28T12:00:00Z",
   txHash: "a".repeat(64),
   envelopeXdr: "",
+  feeCharged: null,
   ...overrides,
 });
 
@@ -143,5 +145,17 @@ describe("PositionActivityList", () => {
     expect(mockOpenInAppBrowser).toHaveBeenCalledWith(
       expect.stringContaining(`/tx/${"a".repeat(64)}`),
     );
+  });
+
+  it("opens a record with the fee History has, reading nothing from the network", () => {
+    mockItems = [item({ feeCharged: "1234567" })];
+
+    const { getByTestId } = renderList();
+    fireEvent.press(getByTestId("position-activity-row"));
+
+    expect(getByTestId("earn-deposit-details-fee")).toHaveTextContent(
+      "0.1234567 XLM",
+    );
+    expect(getTransactionDetails).not.toHaveBeenCalled();
   });
 });

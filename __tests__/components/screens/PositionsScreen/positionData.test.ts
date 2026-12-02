@@ -242,6 +242,7 @@ describe("getBlendActivityFromHistory", () => {
           },
         ],
       }),
+      fee_charged: "1234567",
     },
     ...overrides,
   });
@@ -267,8 +268,28 @@ describe("getBlendActivityFromHistory", () => {
         txHash: "hash-1",
         // For the details sheet's "Transaction details".
         envelopeXdr: expect.any(String),
+        // For the details sheet's fee, so it reads nothing from the network.
+        feeCharged: "1234567",
       },
     ]);
+  });
+
+  it("carries the fee only when History's record has a whole number of stroops", () => {
+    const envelopeXdr = operation().transaction_attr.envelope_xdr;
+    const feeOf = (fee: unknown) =>
+      activityFrom([
+        operation({
+          transaction_attr: { envelope_xdr: envelopeXdr, fee_charged: fee },
+        }),
+      ])[0].feeCharged;
+
+    // Horizon's typing allows a number too.
+    expect(feeOf(100)).toBe("100");
+    expect(feeOf(undefined)).toBeNull();
+    expect(feeOf("")).toBeNull();
+    expect(feeOf("abc")).toBeNull();
+    expect(feeOf("-100")).toBeNull();
+    expect(feeOf("1.5")).toBeNull();
   });
 
   it("reads a withdrawal's amount off what the pool paid out", () => {

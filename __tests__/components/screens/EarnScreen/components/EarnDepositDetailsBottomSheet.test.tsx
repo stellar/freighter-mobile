@@ -63,11 +63,12 @@ describe("EarnDepositDetailsBottomSheet", () => {
     );
   });
 
-  it("reads an unknown amount and a date not yet fetched as --", () => {
+  it("reads an unknown amount, and a date and fee not yet fetched, as --", () => {
     const { getByTestId } = renderSheet({ tokenAmount: null });
 
     expect(getByTestId("earn-deposit-details-amount")).toHaveTextContent("--");
     expect(getByTestId("earn-deposit-details-date")).toHaveTextContent("--");
+    expect(getByTestId("earn-deposit-details-fee")).toHaveTextContent("--");
   });
 
   it("dates the record from the caller until the network answers", async () => {
@@ -82,8 +83,48 @@ describe("EarnDepositDetailsBottomSheet", () => {
       expect(mockGetTransactionDetails).toHaveBeenCalledWith(
         HASH,
         NETWORKS.PUBLIC,
+        { withSwapDetails: false },
       ),
     );
+  });
+
+  it("shows the date and fee the network gives, from one request", async () => {
+    mockGetTransactionDetails.mockResolvedValue({
+      createdAt: "2026-08-29T09:00:00Z",
+      fee: "1234567",
+    });
+
+    const { getByTestId } = renderSheet();
+
+    await waitFor(() =>
+      expect(getByTestId("earn-deposit-details-fee")).toHaveTextContent(
+        "0.1234567 XLM",
+      ),
+    );
+    expect(getByTestId("earn-deposit-details-date")).toHaveTextContent(
+      /Aug 29, 2026/,
+    );
+    // The swap check's second request is no use here.
+    expect(mockGetTransactionDetails).toHaveBeenCalledWith(
+      HASH,
+      NETWORKS.PUBLIC,
+      { withSwapDetails: false },
+    );
+  });
+
+  it("shows the date and fee the caller has at once, reading nothing from the network", () => {
+    const { getByTestId } = renderSheet({
+      occurredAt: "2026-08-28T12:00:00Z",
+      feeCharged: "1234567",
+    });
+
+    expect(getByTestId("earn-deposit-details-fee")).toHaveTextContent(
+      "0.1234567 XLM",
+    );
+    expect(getByTestId("earn-deposit-details-date")).toHaveTextContent(
+      /Aug 28, 2026/,
+    );
+    expect(mockGetTransactionDetails).not.toHaveBeenCalled();
   });
 
   it("reports the explorer link to a caller that asks", () => {
