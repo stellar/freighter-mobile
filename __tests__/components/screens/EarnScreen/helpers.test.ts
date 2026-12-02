@@ -3,12 +3,12 @@ import {
   NotEnoughVariant,
   UNKNOWN_RESOURCE_FEE_FLOOR_XLM,
   formatCompactUsd,
-  formatProjection,
   formatRate,
   getEarnCtaState,
   getNotEnoughVariant,
   getDepositDecimals,
   getPercentageAmount,
+  getCatalogTokenCode,
   getXlmFeeShortfall,
   hasDepositableBalance,
   hasSwappableBalance,
@@ -19,6 +19,7 @@ import {
   getPoolDisplayName,
 } from "components/screens/EarnScreen/helpers";
 import { NETWORKS } from "config/constants";
+import { formatFiatOrUnknown } from "helpers/formatAmount";
 import * as ReactNativeLocalize from "react-native-localize";
 
 describe("getEarnCtaState", () => {
@@ -292,8 +293,8 @@ describe("projectEarnings", () => {
   });
 
   it("renders an unknown projection as --", () => {
-    expect(formatProjection(null)).toBe("--");
-    expect(formatProjection("120.00")).toBe("$120.00");
+    expect(formatFiatOrUnknown(null)).toBe("--");
+    expect(formatFiatOrUnknown("120.00")).toBe("$120.00");
   });
 });
 
@@ -339,13 +340,13 @@ describe("Earn figures on a Portuguese (pt-BR) device", () => {
     expect(formatRate(0.1694)).toBe("16,94%");
     expect(formatCompactUsd(50050000)).toBe("$50,05M");
     expect(formatCompactUsd(0)).toBe("$0,00");
-    expect(formatProjection("1234.5")).toBe("$1.234,50");
+    expect(formatFiatOrUnknown("1234.5")).toBe("$1.234,50");
   });
 
   it("still renders unknown values as --", () => {
     expect(formatRate(null)).toBe("--");
     expect(formatCompactUsd(null)).toBe("--");
-    expect(formatProjection(null)).toBe("--");
+    expect(formatFiatOrUnknown(null)).toBe("--");
   });
 });
 
@@ -368,6 +369,29 @@ describe("isOnrampableAsset", () => {
     // Add Funds hides Coinbase then, so Buy would lead nowhere.
     expect(isOnrampableAsset("XLM", mainnet, false)).toBe(false);
     expect(isOnrampableAsset("USDC", mainnet, false)).toBe(false);
+  });
+});
+
+describe("getCatalogTokenCode", () => {
+  const code = (
+    overrides: Partial<Parameters<typeof getCatalogTokenCode>[0]>,
+  ) =>
+    getCatalogTokenCode({
+      assetId: "CABCDEF",
+      symbol: null,
+      canonicalCode: undefined,
+      isNative: false,
+      ...overrides,
+    });
+
+  it("falls back through the symbol, the held code, the canonical's code, XLM, then the contract", () => {
+    expect(
+      code({ symbol: "USDC", heldCode: "USDX", canonicalCode: "USDY" }),
+    ).toBe("USDC");
+    expect(code({ heldCode: "USDX", canonicalCode: "USDY" })).toBe("USDX");
+    expect(code({ canonicalCode: "USDY" })).toBe("USDY");
+    expect(code({ isNative: true })).toBe("XLM");
+    expect(code({})).toBe("CABC…");
   });
 });
 

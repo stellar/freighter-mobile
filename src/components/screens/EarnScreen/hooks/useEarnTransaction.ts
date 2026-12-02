@@ -1,5 +1,5 @@
 import BigNumber from "bignumber.js";
-import { AWAITED_DEPOSIT_MS } from "components/screens/PositionsScreen/helpers/awaitedDeposit";
+import { buildAwaitedDeposit } from "components/screens/PositionsScreen/helpers/awaitedDeposit";
 import { NETWORKS, mapNetworkToNetworkDetails } from "config/constants";
 import { logger } from "config/logger";
 import { PricedBalance } from "config/types";
@@ -317,17 +317,17 @@ export const useEarnTransaction = ({
         // never allowed to turn a landed deposit into a failure.
         if (pool) {
           try {
-            usePositionsStore.getState().setAwaitedDeposit({
-              publicKey: account.publicKey,
-              network,
-              poolId: pool.id,
-              assetId: selectedAssetId,
-              minTokens: new BigNumber(currentPositionTokens || "0")
-                .shiftedBy(-selectedAssetDecimals)
-                .plus(new BigNumber(submission.amount).dividedBy(2))
-                .toFixed(),
-              expiresAt: Date.now() + AWAITED_DEPOSIT_MS,
-            });
+            usePositionsStore.getState().setAwaitedDeposit(
+              buildAwaitedDeposit({
+                publicKey: account.publicKey,
+                network,
+                poolId: pool.id,
+                assetId: selectedAssetId,
+                beforeTokens: currentPositionTokens,
+                decimals: selectedAssetDecimals,
+                amount: submission.amount,
+              }),
+            );
           } catch (awaitError) {
             logger.error(
               "useEarnTransaction",

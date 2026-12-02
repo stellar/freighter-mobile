@@ -24,6 +24,7 @@ import {
   NO_FIAT_VALUE,
   formatTokenForDisplay,
   stroopToXlm,
+  formatTokenOrUnknown,
 } from "helpers/formatAmount";
 import { getStellarExpertUrl } from "helpers/stellarExpert";
 import useAppTranslation from "hooks/useAppTranslation";
@@ -181,10 +182,7 @@ export const EarnDepositDetailsBottomSheet: React.FC<
       label: isWithdraw
         ? t("earnDepositDetails.withdrew")
         : t("earnDepositDetails.deposited"),
-      value:
-        tokenAmount === null
-          ? NO_FIAT_VALUE
-          : formatTokenForDisplay(tokenAmount, tokenCode),
+      value: formatTokenOrUnknown(tokenAmount, tokenCode),
       testID: `${testIDPrefix}-amount`,
     },
   ];

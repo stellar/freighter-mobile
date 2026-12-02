@@ -7,7 +7,11 @@ import TokenPriceDelta, {
 } from "components/screens/TokenDetailsScreen/components/PriceHistory/TokenPriceDelta";
 import Shimmer from "components/sds/Shimmer";
 import { Display, DISPLAY_SIZES, Text } from "components/sds/Typography";
-import { NATIVE_TOKEN_CODE, NETWORKS } from "config/constants";
+import {
+  NATIVE_TOKEN_CODE,
+  NATIVE_TOKEN_NAME,
+  NETWORKS,
+} from "config/constants";
 import { Balance } from "config/types";
 import { useBalancesStore } from "ducks/balances";
 import {
@@ -123,7 +127,7 @@ const TokenBalanceHeader: React.FC<TokenBalanceHeaderProps> = ({
       return {
         symbol: NATIVE_TOKEN_CODE,
         // The name ducks/balances gives native once the balance lands.
-        name: tokenBalance?.displayName || "Stellar Lumens",
+        name: tokenBalance?.displayName || NATIVE_TOKEN_NAME,
       };
     }
 

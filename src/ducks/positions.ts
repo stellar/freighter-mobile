@@ -4,7 +4,11 @@ import {
   BlendEarnAssetOption,
   BlendPoolPosition,
 } from "config/blendTypes";
-import { NETWORKS, mapNetworkToNetworkDetails } from "config/constants";
+import {
+  NETWORKS,
+  NetworkDetails,
+  mapNetworkToNetworkDetails,
+} from "config/constants";
 import { logger } from "config/logger";
 import {
   getBlendEarnOptions,
@@ -28,6 +32,31 @@ const catalogReadsInFlight: {
   pools: NETWORKS | null;
   earnOptions: NETWORKS | null;
 } = { pools: null, earnOptions: null };
+
+/**
+ * Reads one catalog for `network` and stores it with `read`, unless a read
+ * of it for that network is already in flight. A failure is logged and
+ * leaves what the store holds.
+ */
+const readCatalogOnce = async (
+  catalog: keyof typeof catalogReadsInFlight,
+  network: NETWORKS,
+  read: (networkDetails: NetworkDetails) => Promise<void>,
+) => {
+  if (catalogReadsInFlight[catalog] === network) {
+    return;
+  }
+  catalogReadsInFlight[catalog] = network;
+  try {
+    await read(mapNetworkToNetworkDetails(network));
+  } catch (error) {
+    logger.error("usePositionsStore", `Failed to fetch ${catalog}`, error);
+  } finally {
+    if (catalogReadsInFlight[catalog] === network) {
+      catalogReadsInFlight[catalog] = null;
+    }
+  }
+};
 
 /** The account and network a positions read belongs to. */
 export const positionsKeyFor = (publicKey: string, network: NETWORKS) =>
@@ -127,43 +156,17 @@ export const usePositionsStore = create<PositionsState>()((set, get) => ({
     }
   },
 
-  fetchPools: async (network) => {
-    if (catalogReadsInFlight.pools === network) {
-      return;
-    }
-    catalogReadsInFlight.pools = network;
-    try {
-      const pools = await getBlendPools({
-        networkDetails: mapNetworkToNetworkDetails(network),
-      });
+  fetchPools: (network) =>
+    readCatalogOnce("pools", network, async (networkDetails) => {
+      const pools = await getBlendPools({ networkDetails });
       set({ pools, poolsNetwork: network });
-    } catch (error) {
-      logger.error("usePositionsStore", "Failed to fetch pools", error);
-    } finally {
-      if (catalogReadsInFlight.pools === network) {
-        catalogReadsInFlight.pools = null;
-      }
-    }
-  },
+    }),
 
-  fetchEarnOptions: async (network) => {
-    if (catalogReadsInFlight.earnOptions === network) {
-      return;
-    }
-    catalogReadsInFlight.earnOptions = network;
-    try {
-      const earnOptions = await getBlendEarnOptions({
-        networkDetails: mapNetworkToNetworkDetails(network),
-      });
+  fetchEarnOptions: (network) =>
+    readCatalogOnce("earnOptions", network, async (networkDetails) => {
+      const earnOptions = await getBlendEarnOptions({ networkDetails });
       set({ earnOptions, earnOptionsNetwork: network });
-    } catch (error) {
-      logger.error("usePositionsStore", "Failed to fetch earn options", error);
-    } finally {
-      if (catalogReadsInFlight.earnOptions === network) {
-        catalogReadsInFlight.earnOptions = null;
-      }
-    }
-  },
+    }),
 
   setAwaitedDeposit: (awaitedDeposit) => set({ awaitedDeposit }),
 

@@ -16,8 +16,6 @@ import {
 } from "components/screens/PositionsScreen/components/PositionParts";
 import {
   formatPositionGain,
-  formatPositionTokens,
-  formatPositionUsd,
   getPositionPoolName,
 } from "components/screens/PositionsScreen/helpers/positionFigures";
 import {
@@ -37,6 +35,10 @@ import { DEFAULT_PADDING, mapNetworkToNetworkDetails } from "config/constants";
 import { ROOT_NAVIGATOR_ROUTES, RootStackParamList } from "config/routes";
 import { useAuthenticationStore } from "ducks/auth";
 import { pxValue } from "helpers/dimensions";
+import {
+  formatFiatOrUnknown,
+  formatTokenOrUnknown,
+} from "helpers/formatAmount";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
 import useGetActiveAccount from "hooks/useGetActiveAccount";
@@ -159,7 +161,7 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
             </Text>
           </View>
           <PositionFigures
-            total={formatPositionUsd(summary.totalUsd)}
+            total={formatFiatOrUnknown(summary.totalUsd)}
             gain={formatPositionGain(summary.interestUsd, summary.gainPercent)}
             gainValue={summary.interestUsd}
             testIDPrefix="pool-position"
@@ -186,8 +188,8 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
                   icon={<TokenIcon token={getPositionRowToken(row)} />}
                   name={getPositionRowName(row)}
                   subtitle={t("positions.apy", { rate: formatRate(row.apy) })}
-                  value={formatPositionUsd(row.suppliedUsd)}
-                  amount={formatPositionTokens(row.suppliedTokens, row.code)}
+                  value={formatFiatOrUnknown(row.suppliedUsd)}
+                  amount={formatTokenOrUnknown(row.suppliedTokens, row.code)}
                   cardRadius={12}
                   iconGap={12}
                   onPress={() => handleTokenPress(row)}

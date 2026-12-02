@@ -2,6 +2,7 @@ import BigNumber from "bignumber.js";
 import { getSupplyRowIdentity } from "components/screens/PositionsScreen/helpers/positionRows";
 import { BlendPoolPosition } from "config/blendTypes";
 import { NETWORKS, NetworkDetails } from "config/constants";
+import { toWholeUnits } from "helpers/formatAmount";
 
 /** How long Home waits for a deposit to show in Positions before giving up. */
 export const AWAITED_DEPOSIT_MS = 30_000;
@@ -47,7 +48,39 @@ export const hasDepositLanded = (
   if (decimals === null) {
     return false;
   }
-  return new BigNumber(row.totalTokens)
-    .shiftedBy(-decimals)
-    .gte(awaited.minTokens);
+  return toWholeUnits(row.totalTokens, decimals).gte(awaited.minTokens);
 };
+
+/**
+ * The deposit to wait for once one lands: the row's balance before it (raw,
+ * in the token's smallest unit; null before a first deposit) plus half the
+ * amount deposited (whole tokens), for `AWAITED_DEPOSIT_MS` from `now`.
+ */
+export const buildAwaitedDeposit = ({
+  publicKey,
+  network,
+  poolId,
+  assetId,
+  beforeTokens,
+  decimals,
+  amount,
+  now = Date.now(),
+}: {
+  publicKey: string;
+  network: NETWORKS;
+  poolId: string;
+  assetId: string;
+  beforeTokens: string | null;
+  decimals: number;
+  amount: string;
+  now?: number;
+}): AwaitedDeposit => ({
+  publicKey,
+  network,
+  poolId,
+  assetId,
+  minTokens: toWholeUnits(beforeTokens || "0", decimals)
+    .plus(new BigNumber(amount).dividedBy(2))
+    .toFixed(),
+  expiresAt: now + AWAITED_DEPOSIT_MS,
+});

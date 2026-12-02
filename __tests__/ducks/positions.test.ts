@@ -1,4 +1,8 @@
-import { hasDepositLanded } from "components/screens/PositionsScreen/helpers/awaitedDeposit";
+import {
+  AWAITED_DEPOSIT_MS,
+  buildAwaitedDeposit,
+  hasDepositLanded,
+} from "components/screens/PositionsScreen/helpers/awaitedDeposit";
 import { BlendPoolPosition } from "config/blendTypes";
 import { NETWORKS, mapNetworkToNetworkDetails } from "config/constants";
 import { usePositionsStore } from "ducks/positions";
@@ -174,5 +178,44 @@ describe("hasDepositLanded", () => {
       hasDepositLanded([pool("5000000000")], awaited, networkDetails),
     ).toBe(false);
     expect(hasDepositLanded([], awaited, networkDetails)).toBe(false);
+  });
+});
+
+describe("buildAwaitedDeposit", () => {
+  it("waits for the balance before the deposit plus half of it, in whole tokens", () => {
+    expect(
+      buildAwaitedDeposit({
+        publicKey: "GA",
+        network: NETWORKS.PUBLIC,
+        poolId: POOL_ID,
+        assetId: USDC_SAC,
+        beforeTokens: "5001223000",
+        decimals: 7,
+        amount: "100",
+        now: 1_000,
+      }),
+    ).toEqual({
+      publicKey: "GA",
+      network: NETWORKS.PUBLIC,
+      poolId: POOL_ID,
+      assetId: USDC_SAC,
+      minTokens: "550.1223",
+      expiresAt: 1_000 + AWAITED_DEPOSIT_MS,
+    });
+  });
+
+  it("counts no balance before a first deposit", () => {
+    expect(
+      buildAwaitedDeposit({
+        publicKey: "GA",
+        network: NETWORKS.PUBLIC,
+        poolId: POOL_ID,
+        assetId: USDC_SAC,
+        beforeTokens: null,
+        decimals: 7,
+        amount: "10",
+        now: 0,
+      }).minTokens,
+    ).toBe("5");
   });
 });

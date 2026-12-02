@@ -8,7 +8,11 @@ import {
 } from "components/TokenRowStyle";
 import { TokenContextMenu } from "components/screens/SwapScreen/components/TokenContextMenu";
 import { Text } from "components/sds/Typography";
-import { NETWORKS, POSITIVE_PRICE_CHANGE_THRESHOLD } from "config/constants";
+import {
+  NATIVE_TOKEN_NAME,
+  NETWORKS,
+  POSITIVE_PRICE_CHANGE_THRESHOLD,
+} from "config/constants";
 import {
   FormattedSearchTokenRecord,
   NativeToken,
@@ -118,7 +122,7 @@ const SwapTokenRowComponent: React.FC<SwapTokenRowProps> = ({
   // tokenCode.
   const nonHeldSubtitle = (() => {
     if (variant === "held") return undefined;
-    if (record?.isNative) return "Stellar Lumens";
+    if (record?.isNative) return NATIVE_TOKEN_NAME;
     if (isSorobanRecord && record?.issuer) {
       return truncateAddress(record.issuer);
     }

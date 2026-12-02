@@ -269,6 +269,37 @@ export const formatFiatAmount = (amount: string | BigNumber) => {
 export const NO_FIAT_VALUE = "--";
 
 /**
+ * A fiat figure, "$800.12", or "--" when it's unknown: no fresh price is
+ * never a zero.
+ */
+export const formatFiatOrUnknown = (
+  value: number | string | BigNumber | null,
+): string => {
+  if (value === null) {
+    return NO_FIAT_VALUE;
+  }
+  return formatFiatAmount(
+    typeof value === "number" ? new BigNumber(value) : value,
+  );
+};
+
+/**
+ * A token amount with its code, "1,218.6488 USDC", or "--" when the amount is
+ * unknown.
+ */
+export const formatTokenOrUnknown = (
+  amount: string | null,
+  code: string,
+): string =>
+  amount === null ? NO_FIAT_VALUE : formatTokenForDisplay(amount, code);
+
+/** An amount in a token's smallest unit, in whole tokens. */
+export const toWholeUnits = (
+  raw: string | number | bigint | BigNumber,
+  decimals: number,
+): BigNumber => new BigNumber(raw.toString()).shiftedBy(-decimals);
+
+/**
  * Formats a numeric value as a percentage with sign indicator
  *
  * This function formats numbers with 2 decimal places and adds a percentage symbol.

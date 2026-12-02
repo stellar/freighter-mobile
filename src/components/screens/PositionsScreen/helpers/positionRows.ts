@@ -1,14 +1,17 @@
 import { StrKey } from "@stellar/stellar-sdk";
-import BigNumber from "bignumber.js";
+import { getCatalogTokenCode } from "components/screens/EarnScreen/helpers/catalogTokenCode";
 import { parseCanonicalAsset } from "components/screens/EarnScreen/helpers/earnSwapDestination";
 import { BlendPoolPosition, BlendSupplyPosition } from "config/blendTypes";
 import {
   DEFAULT_DECIMALS,
   NATIVE_TOKEN_CODE,
+  NATIVE_TOKEN_NAME,
   NetworkDetails,
 } from "config/constants";
 import { Token } from "config/types";
-import { getNativeContractDetails, getTokenSacAddress } from "helpers/soroban";
+import { isNativeContract } from "helpers/assetIdentity";
+import { isSacContractForAsset } from "helpers/balances";
+import { toWholeUnits } from "helpers/formatAmount";
 
 /** One supplied token on a pool's position screen. */
 export interface PositionTokenRow {
@@ -29,33 +32,13 @@ export interface PositionTokenRow {
   apy: number | null;
 }
 
-/** Whether `assetId` is the SAC of the classic asset `canonical` names. */
-const isSacOf = (
-  classic: { code: string; issuer: string } | null,
-  assetId: string,
-  networkPassphrase: string,
-) => {
-  if (!classic) {
-    return false;
-  }
-  try {
-    return (
-      getTokenSacAddress(classic.code, classic.issuer, networkPassphrase) ===
-      assetId
-    );
-  } catch {
-    return false;
-  }
-};
-
 /**
  * A supply row's token: its code, issuer, decimals and whether it's native
  * XLM. Every Positions figure names its token through this, as the extension
  * does:
  * - native XLM arrives with a null symbol AND a null name, so it is known by
  *   its SAC, never by a code the backend might report;
- * - the code falls back through the symbol, the classic canonical's code and
- *   "XLM" for the native SAC, then the contract's first characters;
+ * - the code falls back as the token picker's does (`getCatalogTokenCode`);
  * - a token with no classic asset behind it (SEP-41) that names itself has
  *   its own contract as issuer, as the contract tokens an account holds do;
  * - the decimals are the payload's, else 7 for a SAC or native XLM, whose
@@ -67,14 +50,15 @@ export const getSupplyRowIdentity = (
   row: Pick<BlendSupplyPosition, "assetId" | "symbol" | "name" | "decimals">,
   networkDetails: NetworkDetails,
 ) => {
+  const { networkPassphrase } = networkDetails;
   const classic = parseCanonicalAsset(row.name);
-  const isNative =
-    row.assetId === getNativeContractDetails(networkDetails.network).contract;
-  const code =
-    row.symbol ||
-    classic?.code ||
-    (isNative ? NATIVE_TOKEN_CODE : "") ||
-    `${row.assetId.slice(0, 4)}…`;
+  const isNative = isNativeContract(row.assetId, networkPassphrase);
+  const code = getCatalogTokenCode({
+    assetId: row.assetId,
+    symbol: row.symbol,
+    canonicalCode: classic?.code,
+    isNative,
+  });
   const isContractToken =
     !classic &&
     !isNative &&
@@ -87,7 +71,8 @@ export const getSupplyRowIdentity = (
   if (
     decimals === null &&
     (isNative ||
-      isSacOf(classic, row.assetId, networkDetails.networkPassphrase))
+      (!!classic &&
+        isSacContractForAsset(row.name ?? "", row.assetId, networkPassphrase)))
   ) {
     decimals = DEFAULT_DECIMALS;
   }
@@ -105,7 +90,7 @@ export const toDisplayTokens = (
 ): string | null =>
   raw === null || decimals === null
     ? null
-    : new BigNumber(raw).shiftedBy(-decimals).toFixed();
+    : toWholeUnits(raw, decimals).toFixed();
 
 /**
  * The token a row's icon draws, keyed as the icon cache keys a held one:
@@ -126,7 +111,7 @@ export const getPositionRowToken = (
  */
 export const getPositionRowName = (
   row: Pick<PositionTokenRow, "code" | "isNative">,
-): string => (row.isNative ? "Stellar Lumens" : row.code);
+): string => (row.isNative ? NATIVE_TOKEN_NAME : row.code);
 
 /** The supplied tokens of one pool, one row each, carrying the pool they're in. */
 export const toPositionTokenRows = ({

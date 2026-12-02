@@ -10,7 +10,6 @@ import {
 import {
   formatGainBadge,
   formatPositionGain,
-  formatPositionTokens,
   getGainTone,
 } from "components/screens/PositionsScreen/helpers/positionFigures";
 import {
@@ -25,6 +24,7 @@ import {
 } from "components/screens/PositionsScreen/helpers/positionSummaries";
 import { BlendSupplyPosition } from "config/blendTypes";
 import { NETWORKS, mapNetworkToNetworkDetails } from "config/constants";
+import { formatTokenOrUnknown } from "helpers/formatAmount";
 
 const networkDetails = mapNetworkToNetworkDetails(NETWORKS.PUBLIC);
 
@@ -285,7 +285,7 @@ describe("position figures", () => {
   });
 
   it("writes a token amount with its code, or -- when unknown", () => {
-    expect(formatPositionTokens("500.1223", "USDC")).toBe("500.1223 USDC");
-    expect(formatPositionTokens(null, "FOO")).toBe("--");
+    expect(formatTokenOrUnknown("500.1223", "USDC")).toBe("500.1223 USDC");
+    expect(formatTokenOrUnknown(null, "FOO")).toBe("--");
   });
 });

@@ -3,7 +3,6 @@ import { formatRate } from "components/screens/EarnScreen/helpers";
 import { useGainColor } from "components/screens/PositionsScreen/components/PositionParts";
 import {
   formatGainBadge,
-  formatPositionUsd,
   getGainTone,
   getPositionPoolName,
 } from "components/screens/PositionsScreen/helpers/positionFigures";
@@ -12,7 +11,7 @@ import Icon from "components/sds/Icon";
 import { Text } from "components/sds/Typography";
 import { BlendPoolPosition } from "config/blendTypes";
 import { fsValue } from "helpers/dimensions";
-import { NO_FIAT_VALUE } from "helpers/formatAmount";
+import { NO_FIAT_VALUE, formatFiatOrUnknown } from "helpers/formatAmount";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
 import React from "react";
@@ -100,7 +99,7 @@ export const PoolPositionCard: React.FC<PoolPositionCardProps> = ({
               primary
               testID={`pool-card-value-${position.poolId}`}
             >
-              {formatPositionUsd(summary.totalUsd)}
+              {formatFiatOrUnknown(summary.totalUsd)}
             </Text>
             <View className="px-[4px] py-[2px]">
               <Text

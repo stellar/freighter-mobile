@@ -1,13 +1,17 @@
 import BigNumber from "bignumber.js";
 import { buildEarnTokenRows } from "components/screens/EarnScreen/hooks/useEarnTokens";
 import { BLEND_FIXED_POOL_IDS } from "config/blend";
-import { NETWORKS } from "config/constants";
+import {
+  NETWORKS,
+  PUBLIC_NETWORK_DETAILS,
+  TESTNET_NETWORK_DETAILS,
+} from "config/constants";
 
 const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
 const USDC_SAC = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
 
 describe("buildEarnTokenRows", () => {
-  const networkDetails = { network: NETWORKS.PUBLIC } as never;
+  const networkDetails = PUBLIC_NETWORK_DETAILS;
 
   const option = (overrides = {}) => ({
     assetId: USDC_SAC,
@@ -209,7 +213,7 @@ describe("buildEarnTokenRows", () => {
       ],
       poolId: POOL_ID,
       balances: {} as never,
-      networkDetails: { network: NETWORKS.TESTNET } as never,
+      networkDetails: TESTNET_NETWORK_DETAILS,
       findBalance: () => undefined,
     });
 
@@ -232,7 +236,7 @@ describe("buildEarnTokenRows", () => {
       ],
       poolId: POOL_ID,
       balances: {} as never,
-      networkDetails: { network: NETWORKS.TESTNET } as never,
+      networkDetails: TESTNET_NETWORK_DETAILS,
       findBalance: () => undefined,
     });
 
@@ -256,7 +260,7 @@ describe("buildEarnTokenRows", () => {
         ],
         poolId: POOL_ID,
         balances: {} as never,
-        networkDetails: { network: NETWORKS.TESTNET } as never,
+        networkDetails: TESTNET_NETWORK_DETAILS,
         subentryCount: 1,
         transactionFee: "0.00001",
         findBalance: () => balance,

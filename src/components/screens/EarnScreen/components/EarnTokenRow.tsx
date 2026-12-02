@@ -6,6 +6,7 @@ import {
 } from "components/screens/EarnScreen/helpers";
 import { EarnTokenOption } from "components/screens/EarnScreen/hooks/useEarnTokens";
 import { Text } from "components/sds/Typography";
+import { NATIVE_TOKEN_NAME } from "config/constants";
 import { formatTokenForDisplay } from "helpers/formatAmount";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
@@ -85,7 +86,7 @@ export const EarnTokenRow: React.FC<EarnTokenRowProps> = ({
   // from, so they name it the same way themselves.
   const primaryText =
     option.balance?.displayName ??
-    (option.isNative ? "Stellar Lumens" : option.code);
+    (option.isNative ? NATIVE_TOKEN_NAME : option.code);
 
   // A zero balance reads "0 EURC" rather than `formatTokenForDisplay`'s
   // "0.00 EURC".

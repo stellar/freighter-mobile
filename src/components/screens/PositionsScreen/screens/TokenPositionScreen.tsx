@@ -6,10 +6,7 @@ import {
   usePoolFrozenSheet,
 } from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
 import { PoolFrozenNotice } from "components/screens/EarnScreen/components/PoolFrozenNotice";
-import {
-  formatProjection,
-  formatRate,
-} from "components/screens/EarnScreen/helpers";
+import { formatRate } from "components/screens/EarnScreen/helpers";
 import { isPoolFrozen } from "components/screens/EarnScreen/helpers/poolStatus";
 import { PositionActivityList } from "components/screens/PositionsScreen/components/PositionActivityList";
 import { PositionOverview } from "components/screens/PositionsScreen/components/PositionOverview";
@@ -21,8 +18,6 @@ import {
 } from "components/screens/PositionsScreen/components/PositionParts";
 import {
   formatPositionGain,
-  formatPositionTokens,
-  formatPositionUsd,
   getGainTone,
   getPositionPoolName,
 } from "components/screens/PositionsScreen/helpers/positionFigures";
@@ -58,7 +53,11 @@ import { useAuthenticationStore } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
 import { useTransactionSettingsStore } from "ducks/transactionSettings";
 import { pxValue } from "helpers/dimensions";
-import { NO_FIAT_VALUE } from "helpers/formatAmount";
+import {
+  NO_FIAT_VALUE,
+  formatFiatOrUnknown,
+  formatTokenOrUnknown,
+} from "helpers/formatAmount";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
 import useGetActiveAccount from "hooks/useGetActiveAccount";
@@ -273,7 +272,7 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
         <View style={{ paddingHorizontal: sidePadding }}>
           <PositionFigures
             mark={<TokenIcon token={token} />}
-            total={formatPositionUsd(summary.currentBalanceUsd)}
+            total={formatFiatOrUnknown(summary.currentBalanceUsd)}
             gain={formatPositionGain(
               interestUsd,
               getGainPercent(summary.currentBalanceUsd, interestUsd),
@@ -308,8 +307,8 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
                 <PositionTokenLine
                   icon={<TokenIcon token={token} />}
                   name={tokenName}
-                  value={formatPositionUsd(summary.deposits?.usd ?? null)}
-                  amount={formatPositionTokens(
+                  value={formatFiatOrUnknown(summary.deposits?.usd ?? null)}
+                  amount={formatTokenOrUnknown(
                     summary.deposits ? summary.deposits.tokens : "0",
                     row.code,
                   )}
@@ -361,7 +360,7 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
                     }
                     valueColor={gainColor(getGainTone(interestUsd))}
                     isValueEmphasized
-                    amount={formatPositionTokens(
+                    amount={formatTokenOrUnknown(
                       summary.earnings ? summary.earnings.tokens : "0",
                       row.code,
                     )}
@@ -371,12 +370,12 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
                     {
                       key: "monthly",
                       label: t("positions.tokenScreen.estMonthlyEarnings"),
-                      value: formatProjection(summary.estMonthlyUsd),
+                      value: formatFiatOrUnknown(summary.estMonthlyUsd),
                     },
                     {
                       key: "yearly",
                       label: t("positions.tokenScreen.estYearlyEarnings"),
-                      value: formatProjection(summary.estYearlyUsd),
+                      value: formatFiatOrUnknown(summary.estYearlyUsd),
                     },
                   ].map((estimate) => (
                     <React.Fragment key={estimate.key}>

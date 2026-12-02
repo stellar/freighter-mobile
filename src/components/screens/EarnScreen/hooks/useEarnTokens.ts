@@ -1,3 +1,4 @@
+import { getCatalogTokenCode } from "components/screens/EarnScreen/helpers/catalogTokenCode";
 import { hasDepositableBalance } from "components/screens/EarnScreen/helpers/depositAmount";
 import { parseCanonicalAsset } from "components/screens/EarnScreen/helpers/earnSwapDestination";
 import { getBlendPoolId } from "config/blend";
@@ -5,7 +6,6 @@ import { BlendCatalogPool, BlendEarnAssetOption } from "config/blendTypes";
 import {
   DEFAULT_DECIMALS,
   mapNetworkToNetworkDetails,
-  NATIVE_TOKEN_CODE,
   NetworkDetails,
 } from "config/constants";
 import { logger } from "config/logger";
@@ -14,9 +14,9 @@ import { useAuthenticationStore } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
 import { useEarnStore } from "ducks/earn";
 import { useTransactionSettingsStore } from "ducks/transactionSettings";
+import { isNativeContract } from "helpers/assetIdentity";
 import { getBalanceByContractId } from "helpers/balances";
 import { getBalanceInWholeUnits } from "helpers/formatAmount";
-import { getNativeContractDetails } from "helpers/soroban";
 import useGetActiveAccount from "hooks/useGetActiveAccount";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getBlendEarnOptions, getBlendPools } from "services/blend";
@@ -99,10 +99,6 @@ export const buildEarnTokenRows = ({
   const held: EarnTokenOption[] = [];
   const supported: EarnTokenOption[] = [];
 
-  const nativeContractId = getNativeContractDetails(
-    networkDetails.network,
-  ).contract;
-
   options.forEach((option) => {
     const offer = option.pools.find((pool) => pool.id === poolId);
     if (!offer) {
@@ -112,23 +108,20 @@ export const buildEarnTokenRows = ({
     const balance = findBalance(option.assetId, balances, networkDetails);
     const total = balance?.total ? getBalanceInWholeUnits(balance) : null;
 
-    const isNative = option.assetId === nativeContractId;
+    const isNative = isNativeContract(
+      option.assetId,
+      networkDetails.networkPassphrase,
+    );
 
-    // `symbol` is null for native XLM on the live catalog, so it cannot be the
-    // only source of the display code — taking it alone renders the row with no
-    // token code at all. `name` is never shown as is: for classic assets the
-    // catalog returns the canonical there ("USDC:GA5ZSEJY…"), not a friendly
-    // name, so only its code half is a candidate, as in the extension. Native
-    // XLM's name is null too, and an unfunded account has no XLM balance to
-    // read the code from, so the native contract names it, as in the
-    // extension.
-    const balanceCode = balance && "token" in balance ? balance.token.code : "";
-    const code =
-      option.symbol ||
-      balanceCode ||
-      parseCanonicalAsset(option.name)?.code ||
-      (isNative ? NATIVE_TOKEN_CODE : "") ||
-      `${option.assetId.slice(0, 4)}…`;
+    // An unfunded account has no XLM balance to read the code from, so the
+    // native contract names it (see `getCatalogTokenCode`).
+    const code = getCatalogTokenCode({
+      assetId: option.assetId,
+      symbol: option.symbol,
+      heldCode: balance && "token" in balance ? balance.token.code : undefined,
+      canonicalCode: parseCanonicalAsset(option.name)?.code,
+      isNative,
+    });
 
     const row: EarnTokenOption = {
       assetId: option.assetId,
