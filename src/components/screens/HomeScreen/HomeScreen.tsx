@@ -64,8 +64,10 @@ import { isNativeAssetId } from "helpers/assetIdentity";
 import { getTokenType } from "helpers/balances";
 import { fsValue } from "helpers/dimensions";
 import { PromoBanner } from "helpers/promoBanner";
+import { PROMO_BANNER_CARD_CTA_ID } from "helpers/promoBannerActions";
 import { isContractId } from "helpers/soroban";
 import useAppTranslation from "hooks/useAppTranslation";
+import { useBannerActionRunner } from "hooks/useBannerActionRunner";
 import useColors from "hooks/useColors";
 import { useFilteredCollectibles } from "hooks/useFilteredCollectibles";
 import { useFloatingTabBarClearance } from "hooks/useFloatingTabBarClearance";
@@ -293,17 +295,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     // Fetches each shown banner's hero art ahead of the tap, so the page's
     // entrance has it to animate.
     usePrefetchBannerPageArt(promoBanners);
-    // A tap opens the banner's page. A banner with no page runs its action,
-    // which arrives with the change that adds banner actions.
+    const runBannerAction = useBannerActionRunner();
+    // A tap opens the banner's page. A banner with no page runs its action.
     const handlePromoBannerPress = useCallback(
       (banner: PromoBanner) => {
         if (banner.page) {
           navigation.navigate(ROOT_NAVIGATOR_ROUTES.PROMO_BANNER_SCREEN, {
             bannerId: banner.id,
           });
+        } else if (banner.action) {
+          runBannerAction(banner.action, {
+            bannerId: banner.id,
+            ctaId: PROMO_BANNER_CARD_CTA_ID,
+          });
         }
       },
-      [navigation],
+      [navigation, runBannerAction],
     );
 
     const navigateToBuyXLM = useCallback(() => {
