@@ -46,6 +46,15 @@ const mockGetExperimentClient = getExperimentClient as jest.MockedFunction<
   typeof getExperimentClient
 >;
 
+describe("dev defaults", () => {
+  it("ships Earn and Positions OFF in dev too, until Amplitude turns them on", () => {
+    // jest runs with `__DEV__` true, so the module-level store holds the dev
+    // defaults.
+    expect(useRemoteConfigStore.getState().earn_deposit).toBe(false);
+    expect(useRemoteConfigStore.getState().positions_enabled).toBe(false);
+  });
+});
+
 describe("production defaults", () => {
   it("ships the price-history kill switch ON, like the extension", () => {
     // One default on both platforms: the chart is on unless Amplitude turns

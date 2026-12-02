@@ -333,12 +333,9 @@ describe("useSwapTokenLookup — idle mode", () => {
     );
   });
 
-  it.each([
-    [NETWORKS.PUBLIC, true],
-    [NETWORKS.TESTNET, false],
-  ])(
-    "on %s, lists a verified Soroban token the account doesn't hold in trending: %s",
-    async (network, listed) => {
+  it.each([NETWORKS.PUBLIC, NETWORKS.TESTNET])(
+    "on %s, lists a verified Soroban token the account doesn't hold in trending",
+    async (network) => {
       mockStores.getVerifiedTokens.mockResolvedValue([
         { contract: SOROBAN_CONTRACT, name: "", code: "SOROBANTOKEN" },
       ]);
@@ -354,7 +351,7 @@ describe("useSwapTokenLookup — idle mode", () => {
         result.current.trendingTokens.some(
           (t) => t.tokenCode === "SOROBANTOKEN",
         ),
-      ).toBe(listed);
+      ).toBe(true);
     },
   );
 
@@ -583,6 +580,38 @@ describe("useSwapTokenLookup — idle mode", () => {
     expect(popularCodes).toContain("USDC");
     expect(popularCodes).not.toContain("AQUA");
     expect(popularCodes).not.toContain("FOO");
+  });
+
+  describe("Soroban tokens on testnet", () => {
+    beforeEach(() => {
+      // mockTrendingRecords already carries a Soroban record; verify it so it
+      // survives the trending intersection.
+      mockStores.getVerifiedTokens.mockResolvedValue([
+        {
+          issuer: USDC_ISSUER,
+          name: "USDC",
+          code: "USDC",
+          domain: "circle.com",
+        },
+        { contract: SOROBAN_CONTRACT, name: "", code: "SOROBANTOKEN" },
+      ]);
+    });
+
+    // Whether a Soroban token can be swapped is the quote's answer, so the
+    // lookup lists it on every network.
+    it("lists a non-held Soroban popular token on testnet", async () => {
+      const { result } = renderHook(() =>
+        useSwapTokenLookup({ network: NETWORKS.TESTNET, balanceItems: [] }),
+      );
+
+      await act(async () => {
+        await settleAsync();
+      });
+
+      expect(result.current.popularTokens.map((t) => t.tokenCode)).toEqual(
+        expect.arrayContaining(["USDC", "SOROBANTOKEN"]),
+      );
+    });
   });
 });
 
@@ -913,7 +942,7 @@ describe("useSwapTokenLookup — active search", () => {
     expect(result.current.stellarExpertDown).toBe(true);
   });
 
-  it("hides Soroban tokens the account doesn't hold from search off mainnet", async () => {
+  it("lists Soroban tokens the account doesn't hold in search on testnet", async () => {
     (stellarExpert.searchToken as jest.Mock).mockResolvedValue({
       _embedded: {
         records: [
@@ -939,7 +968,7 @@ describe("useSwapTokenLookup — active search", () => {
       ...result.current.verifiedSearchMatches,
       ...result.current.unverifiedSearchMatches,
     ].map((t) => t.tokenCode);
-    expect(listed).toEqual(["FOO"]);
+    expect(listed).toEqual(expect.arrayContaining(["SOROBANTOKEN", "FOO"]));
   });
 
   it("knows a held Soroban token by its contract ID when stellar.expert's code differs", async () => {

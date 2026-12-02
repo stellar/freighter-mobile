@@ -331,6 +331,10 @@ export enum AnalyticsEvent {
   ETHENA_LAUNCH_LEARN_MORE_TAPPED = "ethena_launch.learn_more_tapped",
   ETHENA_LAUNCH_BANNER_DISMISSED = "ethena_launch.banner_dismissed",
 
+  // Theme picker in Preferences; same name as the extension
+  // carries preferred_theme, previous_preferred_theme (system | light | dark)
+  THEME_CHANGED = "theme.changed",
+
   // Platform-only events (retained; renamed to the shared grammar)
   QR_SCAN_SUCCESS = "qr_scan.completed",
   // carries reason_code
@@ -373,6 +377,14 @@ export enum SwapSelectionSource {
   POPULAR = "popular",
   SEARCH = "search",
   TRENDING = "trending",
+}
+
+/** §7.5 `source` vocabulary for `token_chart.loaded`, shared with the extension. */
+export enum TokenChartSource {
+  BALANCES = "balances",
+  SWAP_AMOUNT = "swap_amount",
+  SWAP_PICKER = "swap_picker",
+  ADD_TOKEN = "add_token",
 }
 
 /**

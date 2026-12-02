@@ -8,6 +8,7 @@
     "unreadableAmount": "Não foi possível ler esse valor — insira-o novamente"
   },
   "common": {
+    "viewDetails": "Ver detalhes",
     "close": "Fechar",
     "unhide": "Mostrar",
     "back": "Voltar",
@@ -91,9 +92,15 @@
     "deleteAccountConfirmMessage": "Certifique-se de que você tem sua frase de recuperação em um local seguro. Você não conseguirá recuperar sua carteira sem ela."
   },
   "preferences": {
-    "usageDataSharing": {
-      "title": "Compartilhamento de dados de uso",
-      "description": "Ajude-nos a melhorar o Varial compartilhando dados de uso, do dispositivo e de atividade — incluindo suas chaves públicas, endereço IP e um ID persistente que vincula sua carteira entre a extensão e o aplicativo móvel — com nossos provedores de análise de dados e de relatórios de falhas. Você pode desativar essa opção a qualquer momento. Consulte nossa Política de Privacidade para mais detalhes."
+    "display": {
+      "title": "Exibição",
+      "system": "Auto (Sistema)",
+      "light": "Claro",
+      "dark": "Escuro",
+      "updated": "Preferência de tema atualizada"
+    },
+    "security": {
+      "title": "Segurança"
     },
     "permissionModal": {
       "enable": {
@@ -111,11 +118,16 @@
     },
     "hideDust": {
       "title": "Ocultar pagamentos pequenos",
-      "description": "Ocultar pagamentos recebidos menores que 0,1 XLM"
+      "belowThreshold": "Ocultar pagamentos abaixo de 0,1 XLM."
     },
-    "memoValidation": {
-      "title": "Verificação com stellar.expert",
-      "description": "Validar endereços que requerem um memo"
+    "verifyAddresses": {
+      "title": "Verificar endereços",
+      "description": "Verifique os requisitos de memo com stellar.expert."
+    },
+    "usageDataSharing": {
+      "title": "Compartilhamento de dados de uso",
+      "description": "Ajude-nos a melhorar o Varial compartilhando dados de uso, do dispositivo e de atividade — incluindo suas chaves públicas, endereço IP e um ID persistente que vincula sua carteira entre a extensão e o aplicativo móvel — com nossos provedores de análise de dados e de relatórios de falhas. Você pode desativar essa opção a qualquer momento. Consulte nossa Política de Privacidade para mais detalhes.",
+      "learnMore": "Saiba mais sobre o compartilhamento de dados"
     }
   },
   "shareFeedbackScreen": {
@@ -443,6 +455,7 @@
       "issuer": "Emissor",
       "type": "Tipo",
       "domain": "Domínio",
+      "stellarNetwork": "Rede Stellar",
       "tokenType": {
         "native": "Nativo",
         "classic": "Stellar Clássico",
@@ -576,7 +589,6 @@
     "alreadyInWallet": "Este colecionável já está na sua carteira",
     "showHidden": "Mostrar ocultos"
   },
-
   "collectibles": {
     "errors": {
       "collectionNotFound": "Coleção não encontrada para o endereço fornecido.",
@@ -744,12 +756,9 @@
       "body": "Não está nas listas de tokens confiáveis. Tenha cuidado ao adicionar ou transacionar."
     },
     "trendingDetail": {
+      "swapFrom": "Trocar de {{tokenCode}}",
       "swapTo": "Trocar para {{tokenCode}}",
-      "swapToAnyway": "Trocar para {{tokenCode}} mesmo assim",
-      "issuer": "Emissor",
-      "tokenAddress": "Endereço do token",
-      "domain": "Domínio",
-      "stellarNetwork": "Rede Stellar"
+      "swapToAnyway": "Trocar para {{tokenCode}} mesmo assim"
     },
     "trustlineInfo": {
       "title": "Isto adicionará uma trustline para {{tokenCode}}",
