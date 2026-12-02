@@ -192,3 +192,46 @@ export function useSendBannerContent({
     t,
   ]);
 }
+
+/**
+ * Decides whether an amount handed to the send flow from outside it (a
+ * remote banner's Send button) may fill the amount field.
+ *
+ * It only ever fills the form: the user still reviews and confirms the send
+ * as usual. The amount is used when it is a plain positive decimal, has no
+ * more decimal places than the token, and fits the spendable balance.
+ * Anything else returns null and the field stays at its default.
+ *
+ * @param initialAmount - The amount as text, in the token's own units
+ * @param decimals - The token's decimal places
+ * @param spendable - What the account can send, in the token's own units
+ * @returns The amount to fill in, or null to leave the field alone
+ */
+export const getPrefilledSendAmount = ({
+  initialAmount,
+  decimals,
+  spendable,
+}: {
+  initialAmount: string | undefined;
+  decimals: number;
+  spendable: BigNumber;
+}): string | null => {
+  if (
+    typeof initialAmount !== "string" ||
+    !/^\d+(\.\d+)?$/.test(initialAmount)
+  ) {
+    return null;
+  }
+
+  const amount = new BigNumber(initialAmount);
+  if (
+    !amount.isFinite() ||
+    !amount.isGreaterThan(0) ||
+    (amount.decimalPlaces() ?? 0) > decimals ||
+    amount.isGreaterThan(spendable)
+  ) {
+    return null;
+  }
+
+  return amount.toFixed();
+};

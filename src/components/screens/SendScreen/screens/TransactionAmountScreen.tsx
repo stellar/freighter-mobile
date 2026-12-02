@@ -23,6 +23,7 @@ import {
   useSendBannerContent,
   getTransactionSecurity,
   buildUnfundedContext,
+  getPrefilledSendAmount,
 } from "components/screens/SendScreen/helpers";
 import { TransactionProcessingScreen } from "components/screens/SendScreen/screens";
 import { useSignTransactionDetails } from "components/screens/SignTransactionDetails/hooks/useSignTransactionDetails";
@@ -150,6 +151,7 @@ const TransactionAmountScreen: React.FC<TransactionAmountScreenProps> = ({
     tokenId,
     recipientAddress: routeRecipientAddress,
     recipientName: routeRecipientName,
+    initialAmount: routeInitialAmount,
   } = route.params;
   const { t } = useAppTranslation();
   const { themeColors } = useColors();
@@ -579,6 +581,51 @@ const TransactionAmountScreen: React.FC<TransactionAmountScreenProps> = ({
     setTokenAmount,
     updateFiatDisplay,
   } = converter;
+
+  // Fills the amount the screen was opened with, once, when the balances
+  // are in. This is the same as the user typing it: nothing is built,
+  // signed or sent until they review and confirm. An amount the token or
+  // the balance cannot take is dropped and the field stays empty.
+  const hasAppliedInitialAmount = useRef(false);
+  useEffect(() => {
+    if (hasAppliedInitialAmount.current || !routeInitialAmount) {
+      return;
+    }
+    if (
+      isLoadingBalances ||
+      balanceItems.length === 0 ||
+      !account ||
+      !selectedBalance
+    ) {
+      return;
+    }
+    hasAppliedInitialAmount.current = true;
+
+    // For custom tokens, spendableBalance is in base units.
+    const decimals =
+      isCustomToken && "decimals" in selectedBalance
+        ? selectedBalance.decimals
+        : DEFAULT_DECIMALS;
+    const prefilledAmount = getPrefilledSendAmount({
+      initialAmount: routeInitialAmount,
+      decimals,
+      spendable: isCustomToken
+        ? spendableBalance.shiftedBy(-decimals)
+        : spendableBalance,
+    });
+    if (prefilledAmount !== null) {
+      setTokenAmount(prefilledAmount);
+    }
+  }, [
+    routeInitialAmount,
+    isLoadingBalances,
+    balanceItems.length,
+    account,
+    selectedBalance,
+    isCustomToken,
+    spendableBalance,
+    setTokenAmount,
+  ]);
 
   // Freeze the network fee once an amount is entered. The fee auto-refreshes
   // every 30s and is paid in XLM, so a bump would shrink an XLM source's

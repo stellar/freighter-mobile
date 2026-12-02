@@ -114,7 +114,7 @@ describe("promoBannerPreview", () => {
   });
 
   it("says when a newer schema_version would be hidden without an alert", () => {
-    expect(check({ ...validPayload, schema_version: 2 }).status).toBe(
+    expect(check({ ...validPayload, schema_version: 3 }).status).toBe(
       "unsupported_version",
     );
   });
@@ -165,5 +165,59 @@ describe("promoBannerPreview", () => {
     expect(result.status === "valid" && result.missingTranslations.pt).toEqual(
       [],
     );
+  });
+
+  describe("schema version 2", () => {
+    const RECIPIENT =
+      "GA6SXIZIKLJHCZI2KEOBEUUOFMM4JUPPM2UTWX6STAWT25JWIEUFIMFF";
+    const prefilledSend = {
+      type: "screen",
+      screen: "send",
+      params: { amount: "12.5", recipient: RECIPIENT },
+    };
+    const withPrefill = (schemaVersion: number) => ({
+      schema_version: schemaVersion,
+      card: { title: "Send a tip" },
+      action: prefilledSend,
+    });
+
+    it("accepts a prefilled Send in a version 2 payload", () => {
+      const result = check(withPrefill(2));
+
+      expect(result.status).toBe("valid");
+      if (result.status !== "valid") return;
+      expect(result.banner.action).toEqual(prefilledSend);
+    });
+
+    it("lists a field that needs a newer version like any other error", () => {
+      const result = check(withPrefill(1));
+
+      expect(result.status).toBe("invalid");
+      if (result.status !== "invalid") return;
+      expect(result.errors).toEqual(
+        expect.arrayContaining([
+          "action.params.amount: needs schema_version 2",
+          "action.params.recipient: needs schema_version 2",
+        ]),
+      );
+    });
+
+    it("still finds the untranslated strings of a version 2 payload", () => {
+      const result = check({
+        ...validPayload,
+        schema_version: 2,
+        translations: { pt: {} },
+      });
+
+      expect(result.status).toBe("valid");
+      if (result.status !== "valid") return;
+      expect(result.missingTranslations.pt).toEqual(
+        collectBannerTexts(
+          { ...validPayload, schema_version: 2 },
+          FIXTURE_IMAGE_HOSTS,
+        ),
+      );
+      expect(result.missingTranslations.pt).toContain(validPayload.card.title);
+    });
   });
 });

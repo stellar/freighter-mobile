@@ -764,6 +764,87 @@ describe("TransactionAmountScreen - Memo Update Flow", () => {
     );
   });
 
+  describe("an amount handed in by the route", () => {
+    const renderWithAmount = (initialAmount: unknown) => {
+      const setTokenAmount = jest.fn();
+      mockUseTokenFiatConverter.mockReturnValue({
+        ...mockUseTokenFiatConverter({ selectedBalance: undefined }),
+        tokenAmount: "0",
+        tokenAmountDisplay: "0",
+        setTokenAmount,
+      } as ReturnType<typeof useTokenFiatConverter>);
+      const route = {
+        ...mockRoute,
+        params: { ...mockRoute.params, initialAmount },
+      } as unknown as TransactionAmountScreenProps["route"];
+
+      // Rendered bare, as the tests below do: this file mocks the toast
+      // provider, which renderWithProviders wraps the screen in.
+      const view = render(
+        <TransactionAmountScreen navigation={mockNavigation} route={route} />,
+      );
+
+      return { setTokenAmount, route, ...view };
+    };
+
+    it("fills the amount field once and builds nothing", () => {
+      const { setTokenAmount, route, rerender } = renderWithAmount("12.5");
+
+      expect(setTokenAmount).toHaveBeenCalledTimes(1);
+      expect(setTokenAmount).toHaveBeenCalledWith("12.5");
+
+      rerender(
+        <TransactionAmountScreen navigation={mockNavigation} route={route} />,
+      );
+
+      expect(setTokenAmount).toHaveBeenCalledTimes(1);
+      // Filling the form is all it does: the user still has to review.
+      expect(
+        mockTransactionBuilderState.buildTransaction,
+      ).not.toHaveBeenCalled();
+      expect(
+        mockTransactionBuilderState.signTransaction,
+      ).not.toHaveBeenCalled();
+      expect(
+        mockTransactionBuilderState.submitTransaction,
+      ).not.toHaveBeenCalled();
+    });
+
+    it("leaves the field alone for an amount above the spendable balance", () => {
+      // Spendable is mocked at 1000.
+      const { setTokenAmount } = renderWithAmount("1000.01");
+
+      expect(setTokenAmount).not.toHaveBeenCalled();
+    });
+
+    it("leaves the field alone for an amount that is not a positive decimal", () => {
+      ["0", "-5", "1e9", "abc", "1.123456789", 12].forEach((value) => {
+        const { setTokenAmount, unmount } = renderWithAmount(value);
+
+        expect(setTokenAmount).not.toHaveBeenCalled();
+        unmount();
+      });
+    });
+
+    it("waits for the balances before deciding", () => {
+      mockUseBalancesList.mockReturnValue({
+        ...mockUseBalancesList({} as never),
+        balanceItems: [],
+        isLoading: true,
+      });
+
+      const { setTokenAmount } = renderWithAmount("12.5");
+
+      expect(setTokenAmount).not.toHaveBeenCalled();
+    });
+
+    it("fills nothing when the route names no amount", () => {
+      const { setTokenAmount } = renderWithAmount(undefined);
+
+      expect(setTokenAmount).not.toHaveBeenCalled();
+    });
+  });
+
   it("should render the main UI components", () => {
     const { getByText } = render(
       <TransactionAmountScreen navigation={mockNavigation} route={mockRoute} />,

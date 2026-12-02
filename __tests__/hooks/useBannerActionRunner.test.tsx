@@ -1,10 +1,11 @@
 import { useNavigation } from "@react-navigation/native";
-import { renderHook } from "@testing-library/react-native";
+import { renderHook, waitFor } from "@testing-library/react-native";
 import BigNumber from "bignumber.js";
 import { NETWORKS } from "config/constants";
 import { useAuthenticationStore } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
 import { useRemoteConfigStore } from "ducks/remoteConfig";
+import { useSendRecipientStore } from "ducks/sendRecipient";
 import { useTransactionSettingsStore } from "ducks/transactionSettings";
 import { BannerAction } from "helpers/promoBanner";
 import { useBannerActionRunner } from "hooks/useBannerActionRunner";
@@ -271,6 +272,226 @@ describe("useBannerActionRunner", () => {
     expect(navigation.navigate).toHaveBeenCalledWith("ManageAssetsStack", {
       screen: "AddAssetScreen",
       params: { initialSearchTerm: undefined },
+    });
+  });
+
+  describe("Send with a recipient or an amount", () => {
+    const RECIPIENT =
+      "GA6SXIZIKLJHCZI2KEOBEUUOFMM4JUPPM2UTWX6STAWT25JWIEUFIMFF";
+    const resetSendRecipient = jest.fn();
+
+    // Stands in for the send flow's own recipient check, which the QR
+    // scanner uses too: it accepts RECIPIENT and refuses anything else.
+    const searchAddress = jest.fn((address: string) => {
+      useSendRecipientStore.setState(
+        address === RECIPIENT
+          ? {
+              isValidDestination: true,
+              destinationAddress: address,
+              searchError: null,
+            }
+          : {
+              isValidDestination: false,
+              destinationAddress: "",
+              searchError: "invalid",
+            },
+      );
+      return Promise.resolve();
+    });
+
+    beforeEach(() => {
+      useSendRecipientStore.setState({
+        searchAddress,
+        resetSendRecipient,
+        isValidDestination: false,
+        destinationAddress: "",
+      });
+      useTransactionSettingsStore.setState({
+        recipientAddress: "",
+        transactionMemo: "old memo",
+        transactionMemoType: "text",
+      });
+    });
+
+    it("opens the amount screen with the recipient and the amount filled in", async () => {
+      run({
+        type: "screen",
+        screen: "send",
+        params: {
+          asset: `USDC:${ISSUER}`,
+          amount: "12.5",
+          recipient: RECIPIENT,
+        },
+      });
+
+      await waitFor(() => expect(navigation.navigate).toHaveBeenCalled());
+      expect(searchAddress).toHaveBeenCalledWith(RECIPIENT);
+      expect(navigation.navigate).toHaveBeenCalledWith("SendPaymentStack", {
+        screen: "TransactionAmountScreen",
+        params: {
+          tokenId: `USDC:${ISSUER}`,
+          recipientAddress: RECIPIENT,
+          initialAmount: "12.5",
+        },
+      });
+      const settings = useTransactionSettingsStore.getState();
+      expect(settings.recipientAddress).toBe(RECIPIENT);
+      // A memo from an earlier send does not ride along.
+      expect(settings.transactionMemo).toBe("");
+      expect(settings.transactionMemoType).toBe("");
+    });
+
+    it("sends XLM to a recipient when no token is named", async () => {
+      run({
+        type: "screen",
+        screen: "send",
+        params: { recipient: RECIPIENT },
+      });
+
+      await waitFor(() => expect(navigation.navigate).toHaveBeenCalled());
+      expect(navigation.navigate).toHaveBeenCalledWith("SendPaymentStack", {
+        screen: "TransactionAmountScreen",
+        params: {
+          tokenId: "XLM",
+          recipientAddress: RECIPIENT,
+          initialAmount: undefined,
+        },
+      });
+    });
+
+    it("fills only the amount when no recipient is given", async () => {
+      run({
+        type: "screen",
+        screen: "send",
+        params: { asset: `USDC:${ISSUER}`, amount: "3" },
+      });
+
+      await waitFor(() => expect(navigation.navigate).toHaveBeenCalled());
+      expect(searchAddress).not.toHaveBeenCalled();
+      expect(navigation.navigate).toHaveBeenCalledWith("SendPaymentStack", {
+        screen: "TransactionAmountScreen",
+        params: {
+          tokenId: `USDC:${ISSUER}`,
+          recipientAddress: undefined,
+          initialAmount: "3",
+        },
+      });
+      // Nothing about the recipient or memo is touched.
+      expect(useTransactionSettingsStore.getState().transactionMemo).toBe(
+        "old memo",
+      );
+    });
+
+    it("drops a recipient the send flow refuses and keeps the amount", async () => {
+      run({
+        type: "screen",
+        screen: "send",
+        params: {
+          asset: `USDC:${ISSUER}`,
+          amount: "3",
+          recipient: `G${"A".repeat(55)}`,
+        },
+      });
+
+      await waitFor(() => expect(navigation.navigate).toHaveBeenCalled());
+      expect(resetSendRecipient).toHaveBeenCalledTimes(1);
+      expect(navigation.navigate).toHaveBeenCalledWith("SendPaymentStack", {
+        screen: "TransactionAmountScreen",
+        params: {
+          tokenId: `USDC:${ISSUER}`,
+          recipientAddress: undefined,
+          initialAmount: "3",
+        },
+      });
+      expect(useTransactionSettingsStore.getState().recipientAddress).toBe("");
+    });
+
+    it("opens Send as usual when the recipient is refused and nothing else is left", async () => {
+      run({
+        type: "screen",
+        screen: "send",
+        params: { asset: `USDC:${ISSUER}`, recipient: `G${"A".repeat(55)}` },
+      });
+
+      await waitFor(() => expect(navigation.navigate).toHaveBeenCalled());
+      expect(navigation.navigate).toHaveBeenCalledWith("SendPaymentStack", {
+        screen: "SendSearchContactsScreen",
+        params: { dismissToPreviousScreen: true },
+      });
+    });
+
+    it("drops an amount with no held token to measure it in", async () => {
+      run({
+        type: "screen",
+        screen: "send",
+        params: { asset: `EURC:${ISSUER}`, amount: "3" },
+      });
+      await waitFor(() => expect(navigation.navigate).toHaveBeenCalledTimes(1));
+      run({ type: "screen", screen: "send", params: { amount: "3" } });
+      await waitFor(() => expect(navigation.navigate).toHaveBeenCalledTimes(2));
+
+      expect(navigation.navigate).toHaveBeenNthCalledWith(
+        1,
+        "SendPaymentStack",
+        { screen: "TransactionTokenScreen" },
+      );
+      expect(navigation.navigate).toHaveBeenNthCalledWith(
+        2,
+        "SendPaymentStack",
+        { screen: "TransactionTokenScreen" },
+      );
+    });
+
+    it("drops presses while the recipient is being checked", async () => {
+      let finishCheck: () => void = () => {};
+      searchAddress.mockImplementationOnce(
+        (address: string) =>
+          new Promise<void>((resolve) => {
+            finishCheck = () => {
+              useSendRecipientStore.setState({
+                isValidDestination: true,
+                destinationAddress: address,
+              });
+              resolve();
+            };
+          }),
+      );
+      const now = jest.spyOn(Date, "now").mockReturnValue(10_000);
+      const { result } = renderHook(() => useBannerActionRunner());
+      const send = {
+        type: "screen",
+        screen: "send",
+        params: { recipient: RECIPIENT },
+      } as const;
+
+      expect(result.current(send, ATTRIBUTION)).toBe(true);
+      // Well past the double-press guard, with the check still open.
+      now.mockReturnValue(20_000);
+      expect(result.current(send, ATTRIBUTION)).toBe(false);
+      expect(searchAddress).toHaveBeenCalledTimes(1);
+
+      finishCheck();
+      await waitFor(() => expect(navigation.navigate).toHaveBeenCalledTimes(1));
+
+      // Once Send has opened, a press runs again.
+      now.mockReturnValue(30_000);
+      await waitFor(() => expect(result.current(send, ATTRIBUTION)).toBe(true));
+      now.mockRestore();
+    });
+
+    it("treats a recipient check that throws as a refusal", async () => {
+      searchAddress.mockRejectedValueOnce(new Error("network"));
+
+      run({
+        type: "screen",
+        screen: "send",
+        params: { recipient: RECIPIENT },
+      });
+
+      await waitFor(() => expect(navigation.navigate).toHaveBeenCalled());
+      expect(navigation.navigate).toHaveBeenCalledWith("SendPaymentStack", {
+        screen: "TransactionTokenScreen",
+      });
     });
   });
 });

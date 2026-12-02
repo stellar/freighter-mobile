@@ -2,6 +2,7 @@ import { PROMO_BANNER_MAX_PAYLOAD_BYTES } from "config/promoBanner";
 import {
   BannerValidationError,
   PromoBanner,
+  SUPPORTED_SCHEMA_VERSIONS,
   validateBannerPayload,
 } from "helpers/promoBanner";
 import { checkNode, createContext } from "helpers/promoBanner/check";
@@ -70,7 +71,18 @@ export const collectBannerTexts = (
   payload: unknown,
   allowedImageHosts: readonly string[],
 ): string[] => {
-  const ctx = createContext({ allowedImageHosts });
+  // Read as the version the payload declares, as the validator does. Only a
+  // payload the validator accepted reaches here, so the version is usable.
+  const declared =
+    typeof payload === "object" && payload !== null
+      ? (payload as { schema_version?: unknown }).schema_version
+      : undefined;
+  const ctx = createContext(
+    { allowedImageHosts },
+    typeof declared === "number"
+      ? declared
+      : Math.max(...SUPPORTED_SCHEMA_VERSIONS),
+  );
   checkNode(ctx, payloadShape, payload, "");
 
   return [...ctx.texts];
