@@ -1358,6 +1358,27 @@
       "swapPathForceDisabled": "Force Swap Path Failure",
       "clearAll": "Clear All Failures"
     },
+    "bannerPreview": {
+      "title": "Remote Banner Preview",
+      "description": "Paste the payload of a promo_banner flag to check it and draw its card and page (DEV only)",
+      "idPlaceholder": "Banner id, e.g. ethena",
+      "payloadPlaceholder": "Payload JSON",
+      "check": "Check Payload",
+      "clear": "Clear",
+      "valid": "The payload is valid.",
+      "invalid": "The payload was rejected:",
+      "unsupportedVersion": "This build does not know the payload's schema_version, so it would hide the banner without an alert.",
+      "size": "Size: {{bytes}} of {{limit}} bytes",
+      "sizeOverLimit": "Size: {{bytes}} of {{limit}} bytes. Over the limit.",
+      "language": "Preview language",
+      "missingTranslations": "{{language}}: {{total}} strings have no translation",
+      "allTranslated": "{{language}}: every string is translated",
+      "card": "Card",
+      "openPage": "Open Page Preview",
+      "noPage": "This banner has no page. A tap runs its action: {{destination}}",
+      "actionAlertTitle": "Banner action",
+      "actionAlertMessage": "{{ctaId}} would open {{destination}}"
+    },
     "muxedContractSimulationStub": {
       "title": "W Address Simulation Stub",
       "description": "Skip backend simulation for sends to a muxed contract (W) address, so the review sheet opens with the unsimulated transaction. It can't be submitted (DEV only)",

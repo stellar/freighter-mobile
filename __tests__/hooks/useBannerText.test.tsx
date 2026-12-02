@@ -1,7 +1,8 @@
 import { renderHook } from "@testing-library/react-native";
 import { getRawDeviceLanguage } from "helpers/localeUtils";
 import { syncBannerTranslations } from "helpers/promoBannerText";
-import { useBannerText } from "hooks/useBannerText";
+import { BannerLanguageContext, useBannerText } from "hooks/useBannerText";
+import React from "react";
 
 jest.mock("helpers/localeUtils", () => ({
   getRawDeviceLanguage: jest.fn(() => "pt"),
@@ -45,6 +46,20 @@ describe("useBannerText", () => {
 
     expect(result.current("Meet Ethena on Stellar")).toBe(
       "Découvrez Ethena sur Stellar",
+    );
+  });
+
+  it("follows a language override from the preview", () => {
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <BannerLanguageContext.Provider value="en">
+        {children}
+      </BannerLanguageContext.Provider>
+    );
+
+    const { result } = renderHook(() => useBannerText("ethena"), { wrapper });
+
+    expect(result.current("Meet Ethena on Stellar")).toBe(
+      "Meet Ethena on Stellar",
     );
   });
 });
