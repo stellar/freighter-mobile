@@ -36,6 +36,7 @@ const styleOf = (testID: string) =>
 describe("ShowcasePageView", () => {
   const onClose = jest.fn();
   const onAction = jest.fn();
+  const onScrollInfo = jest.fn();
 
   const renderPage = (
     page: ShowcasePage = basePage,
@@ -48,6 +49,7 @@ describe("ShowcasePageView", () => {
         onClose={onClose}
         onAction={onAction}
         getActionAvailability={getActionAvailability}
+        onScrollInfo={onScrollInfo}
       />,
     );
 
@@ -268,6 +270,18 @@ describe("ShowcasePageView", () => {
     expect(scrollToSpy).toHaveBeenCalledWith({
       y: 700 - 100 - pxValue(5),
       animated: true,
+    });
+  });
+
+  it("reports scrolling for the page's metrics", () => {
+    renderPage();
+
+    scrollTo(300);
+
+    expect(onScrollInfo).toHaveBeenCalledWith({
+      offsetY: 300,
+      contentHeight: 2000,
+      viewportHeight: 800,
     });
   });
 

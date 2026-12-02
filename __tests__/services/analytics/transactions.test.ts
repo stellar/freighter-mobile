@@ -84,6 +84,39 @@ describe("trackTransactionError reason_code (D1 cross-platform parity)", () => {
     );
   });
 
+  it("tags swap.completed with the remote banner and button that opened it", () => {
+    trackSwapSuccess({
+      sourceToken: "XLM",
+      destToken: "USDe",
+      isSwap: true,
+      source: "promo_banner",
+      bannerId: "ethena",
+      ctaId: "swap_usde",
+    });
+
+    expect(track).toHaveBeenCalledWith(
+      AnalyticsEvent.SWAP_SUCCESS,
+      expect.objectContaining({
+        source: "promo_banner",
+        banner_id: "ethena",
+        cta_id: "swap_usde",
+      }),
+    );
+  });
+
+  it("leaves the banner properties off a swap no banner opened", () => {
+    trackSwapSuccess({
+      sourceToken: "XLM",
+      destToken: "USDC",
+      isSwap: true,
+      source: "earn",
+    });
+
+    const [, props] = (track as jest.Mock).mock.calls[0];
+    expect(props).not.toHaveProperty("banner_id");
+    expect(props).not.toHaveProperty("cta_id");
+  });
+
   it("leaves source off swap.failed for Home's Swap tab", () => {
     trackTransactionError({
       error: "op failed",

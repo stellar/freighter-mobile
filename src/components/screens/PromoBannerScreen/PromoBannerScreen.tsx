@@ -1,6 +1,9 @@
 import { useIsFocused } from "@react-navigation/native";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { ShowcasePageView } from "components/promoBanner/ShowcasePageView";
+import {
+  ShowcasePageView,
+  ShowcaseScrollInfo,
+} from "components/promoBanner/ShowcasePageView";
 import {
   PROMO_BANNER_PAGE_CLOSE_FADE_MS,
   PROMO_BANNER_PAGE_FADE_MS,
@@ -11,6 +14,30 @@ import { useBannerActionAvailability } from "hooks/useBannerActionAvailability";
 import { useBannerActionRunner } from "hooks/useBannerActionRunner";
 import { usePromoBanners } from "hooks/usePromoBanners";
 import React, { useCallback, useEffect, useRef } from "react";
+import {
+  trackPromoBannerCtaTapped,
+  trackPromoBannerOpened,
+  trackPromoBannerPageClosed,
+} from "services/analytics/promoBanner";
+
+/**
+ * How far down the page the bottom of the window has reached, 0 to 100. A
+ * page that fits the window is fully seen without scrolling.
+ */
+export const getScrollPct = ({
+  offsetY,
+  contentHeight,
+  viewportHeight,
+}: ShowcaseScrollInfo): number => {
+  if (contentHeight <= 0) {
+    return 0;
+  }
+
+  return Math.min(
+    100,
+    Math.max(0, ((offsetY + viewportHeight) / contentHeight) * 100),
+  );
+};
 
 type PromoBannerScreenProps = NativeStackScreenProps<
   RootStackParamList,
@@ -61,11 +88,45 @@ export const PromoBannerScreen: React.FC<PromoBannerScreenProps> = ({
     [navigation],
   );
 
+  // The page's engagement events. One visit is the time the page is the
+  // screen in front. `opened` is sent when it appears and `page_closed`
+  // when the user leaves it, by any route: the ✕, the back gesture, the
+  // page closing itself, or a wallet screen opening over it. Coming back
+  // from that screen is another visit.
+  const hasPage = !!banner?.page;
+  const scrollPct = useRef(0);
+  const maxScrollPct = useRef(0);
+  useEffect(() => {
+    if (!hasPage || !isFocused) {
+      return undefined;
+    }
+    const openedAt = Date.now();
+    // A visit starts where the page is scrolled to, which on a return is
+    // where it was left.
+    maxScrollPct.current = scrollPct.current;
+    trackPromoBannerOpened(bannerId);
+
+    return () => {
+      trackPromoBannerPageClosed({
+        bannerId,
+        maxScrollPct: maxScrollPct.current,
+        durationMs: Date.now() - openedAt,
+      });
+    };
+  }, [bannerId, hasPage, isFocused]);
+
+  const handleScrollInfo = useCallback((info: ShowcaseScrollInfo) => {
+    scrollPct.current = getScrollPct(info);
+    maxScrollPct.current = Math.max(maxScrollPct.current, scrollPct.current);
+  }, []);
+
   const handleClose = useCallback(() => navigation.goBack(), [navigation]);
   const runBannerAction = useBannerActionRunner();
   const handleAction = useCallback(
-    (action: BannerAction, ctaId: string) =>
-      runBannerAction(action, { bannerId, ctaId }),
+    (action: BannerAction, ctaId: string) => {
+      trackPromoBannerCtaTapped({ bannerId, ctaId, action });
+      runBannerAction(action, { bannerId, ctaId });
+    },
     [runBannerAction, bannerId],
   );
 
@@ -87,6 +148,7 @@ export const PromoBannerScreen: React.FC<PromoBannerScreenProps> = ({
           onClose={handleClose}
           onAction={handleAction}
           getActionAvailability={getActionAvailability}
+          onScrollInfo={handleScrollInfo}
           entranceDelayMs={PROMO_BANNER_PAGE_FADE_MS}
         />
       );
