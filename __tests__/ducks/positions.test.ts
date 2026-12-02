@@ -159,6 +159,18 @@ describe("hasDepositLanded", () => {
     ).toBe(false);
     expect(hasDepositLanded([], awaited, networkDetails)).toBe(false);
   });
+
+  // The balance before the deposit failed to load (or hadn't yet): there is
+  // nothing to measure against, so Home reads until the wait expires.
+  it("never holds a deposit with no bar, however much the row holds", () => {
+    expect(
+      hasDepositLanded(
+        [pool("9999999999999")],
+        { ...awaited, minTokens: null },
+        networkDetails,
+      ),
+    ).toBe(false);
+  });
 });
 
 describe("buildAwaitedDeposit", () => {
@@ -184,7 +196,22 @@ describe("buildAwaitedDeposit", () => {
     });
   });
 
-  it("counts no balance before a first deposit", () => {
+  it("counts a first deposit from zero", () => {
+    expect(
+      buildAwaitedDeposit({
+        publicKey: "GA",
+        network: NETWORKS.PUBLIC,
+        poolId: POOL_ID,
+        assetId: USDC_SAC,
+        beforeTokens: "0",
+        decimals: 7,
+        amount: "10",
+        now: 0,
+      }).minTokens,
+    ).toBe("5");
+  });
+
+  it("sets no bar when the balance before the deposit is unknown", () => {
     expect(
       buildAwaitedDeposit({
         publicKey: "GA",
@@ -196,6 +223,6 @@ describe("buildAwaitedDeposit", () => {
         amount: "10",
         now: 0,
       }).minTokens,
-    ).toBe("5");
+    ).toBeNull();
   });
 });

@@ -19,9 +19,11 @@ export interface AwaitedDeposit {
   /**
    * In display units: the row's balance before the deposit plus half the
    * amount deposited. Half, so a little interest or a rounded figure can't
-   * keep the wait from ending.
+   * keep the wait from ending. Null when the balance before it is unknown
+   * (its read failed, or hadn't landed): with no bar, Home reads until the
+   * wait expires, as the extension does.
    */
-  minTokens: string;
+  minTokens: string | null;
   /** Epoch ms after which Home stops waiting. */
   expiresAt: number;
 }
@@ -29,14 +31,18 @@ export interface AwaitedDeposit {
 /**
  * Whether these positions already include the awaited deposit: the deposited
  * token holds at least the amount the deposit should have brought it to. A
- * token whose scale is unknown can't be measured, so the wait carries on
- * until it expires; every read along the way still updates Positions.
+ * deposit with no bar (the balance before it is unknown) or a token whose
+ * scale is unknown can't be measured, so the wait carries on until it
+ * expires; every read along the way still updates Positions.
  */
 export const hasDepositLanded = (
   positions: BlendPoolPosition[],
   awaited: AwaitedDeposit,
   networkDetails: NetworkDetails,
 ): boolean => {
+  if (awaited.minTokens === null) {
+    return false;
+  }
   const row = positions
     .find((position) => position.poolId === awaited.poolId)
     ?.supply?.find((supply) => supply.assetId === awaited.assetId);
@@ -53,8 +59,9 @@ export const hasDepositLanded = (
 
 /**
  * The deposit to wait for once one lands: the row's balance before it (raw,
- * in the token's smallest unit; null before a first deposit) plus half the
- * amount deposited (whole tokens), for `AWAITED_DEPOSIT_MS` from `now`.
+ * in the token's smallest unit; "0" before a first deposit, null when it's
+ * unknown) plus half the amount deposited (whole tokens), for
+ * `AWAITED_DEPOSIT_MS` from `now`. An unknown balance sets no bar.
  */
 export const buildAwaitedDeposit = ({
   publicKey,
@@ -79,8 +86,11 @@ export const buildAwaitedDeposit = ({
   network,
   poolId,
   assetId,
-  minTokens: toWholeUnits(beforeTokens || "0", decimals)
-    .plus(new BigNumber(amount).dividedBy(2))
-    .toFixed(),
+  minTokens:
+    beforeTokens === null
+      ? null
+      : toWholeUnits(beforeTokens, decimals)
+          .plus(new BigNumber(amount).dividedBy(2))
+          .toFixed(),
   expiresAt: now + AWAITED_DEPOSIT_MS,
 });

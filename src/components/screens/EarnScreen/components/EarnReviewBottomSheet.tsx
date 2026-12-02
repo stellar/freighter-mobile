@@ -176,9 +176,10 @@ export const EarnReviewBottomSheet: React.FC<EarnReviewBottomSheetProps> = ({
 
   // `currentPositionTokens` is `total_tokens`, not `supplied_tokens` — see
   // `getBlendSuppliedTokens`'s docs. Deposits use SupplyCollateral, so the
-  // plain-supply bucket never reflects a top-up.
+  // plain-supply bucket never reflects a top-up. A balance not read (yet)
+  // shows as 0, as on the extension.
   const beforeTokens = useMemo(
-    () => toWholeUnits(currentPositionTokens, selectedAssetDecimals),
+    () => toWholeUnits(currentPositionTokens ?? "0", selectedAssetDecimals),
     [currentPositionTokens, selectedAssetDecimals],
   );
   const afterTokens = useMemo(

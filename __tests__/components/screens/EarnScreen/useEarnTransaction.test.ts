@@ -223,6 +223,26 @@ describe("useEarnTransaction", () => {
     nowSpy.mockRestore();
   });
 
+  it("has Home's Positions wait the whole window when the balance before the deposit is unknown", async () => {
+    mockGetEarnState.mockReturnValue({
+      ...mockGetEarnState(),
+      // Its read failed, or hadn't landed by the submit.
+      currentPositionTokens: null,
+    });
+    mockSignTransaction.mockReturnValue("signed-xdr");
+    mockSubmitTransaction.mockResolvedValue(submitOutcome({ hash: "tx-hash" }));
+
+    const { result } = renderHook(() => useEarnTransaction(baseParams));
+
+    await act(async () => {
+      await result.current.submit(deposit);
+    });
+
+    expect(usePositionsStore.getState().awaitedDeposit).toEqual(
+      expect.objectContaining({ poolId: "pool-1", minTokens: null }),
+    );
+  });
+
   it("waits for no deposit when the submit fails", async () => {
     mockSignTransaction.mockReturnValue("signed-xdr");
     mockSubmitTransaction.mockResolvedValue(

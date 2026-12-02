@@ -30,10 +30,11 @@ interface EarnState {
   selectedAssetDecimals: number;
   /**
    * The account's existing balance in the pool for the chosen asset, in raw
-   * token units — the "before" side of Review. Defaults to "0", which is also
-   * what a fetch failure falls back to.
+   * token units — the "before" side of Review. Null until it's read, and
+   * after a failed read: unknown, not a zero. Review shows it as 0; the
+   * deposit wait (`AwaitedDeposit`) doesn't measure from it.
    */
-  currentPositionTokens: string;
+  currentPositionTokens: string | null;
   /**
    * Whether a swap finished inside this Earn session, for the deposit's
    * `via_swap` analytics. Like the extension's, it stays set for the rest of
@@ -83,7 +84,7 @@ const initialState = {
   selectedAssetApy: null,
   selectedAssetCode: "",
   selectedAssetDecimals: DEFAULT_DECIMALS,
-  currentPositionTokens: "0",
+  currentPositionTokens: null,
   didSwapInFlow: false,
   source: "home" as EarnSource,
   isPrefilledEntry: false,
@@ -94,7 +95,7 @@ export const useEarnStore = create<EarnState>((set) => ({
 
   setPool: (pool) => set({ pool }),
 
-  // Resets `currentPositionTokens` back to its "0" default on every asset
+  // Resets `currentPositionTokens` back to unknown (null) on every asset
   // switch, mid-flow or not. `useEarnPosition`'s fetch is non-fatal by
   // design (see its docs) and leaves the duck holding whatever it already
   // had on failure — without this reset, picking asset A (fetch succeeds),
