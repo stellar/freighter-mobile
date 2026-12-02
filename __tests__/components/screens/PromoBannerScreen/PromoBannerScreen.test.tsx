@@ -1,0 +1,142 @@
+import { useIsFocused } from "@react-navigation/native";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import { PromoBannerScreen } from "components/screens/PromoBannerScreen";
+import { NETWORKS } from "config/constants";
+import { ROOT_NAVIGATOR_ROUTES, RootStackParamList } from "config/routes";
+import { useAuthenticationStore } from "ducks/auth";
+import { useRemoteConfigStore } from "ducks/remoteConfig";
+import { PromoBanner } from "helpers/promoBanner";
+import { validPayload } from "helpers/promoBanner/fixtures";
+import { renderWithProviders } from "helpers/testUtils";
+import React from "react";
+
+jest.mock("@react-native-async-storage/async-storage");
+
+const mockUseIsFocused = useIsFocused as jest.Mock;
+
+type ScreenProps = NativeStackScreenProps<
+  RootStackParamList,
+  typeof ROOT_NAVIGATOR_ROUTES.PROMO_BANNER_SCREEN
+>;
+
+const makeBanner = (overrides: Partial<PromoBanner> = {}): PromoBanner =>
+  ({
+    ...validPayload,
+    id: "ethena",
+    priority: 0,
+    networks: ["PUBLIC"],
+    dismissible: true,
+    translations: {},
+    ...overrides,
+  }) as PromoBanner;
+
+const makeNavigation = () => ({
+  goBack: jest.fn(),
+  canGoBack: jest.fn(() => true),
+  navigate: jest.fn(),
+  popTo: jest.fn(),
+  addListener: jest.fn(() => jest.fn()),
+});
+
+const renderScreen = (bannerId: string, navigation = makeNavigation()) => {
+  const props = {
+    navigation,
+    route: {
+      key: "promo-banner",
+      name: ROOT_NAVIGATOR_ROUTES.PROMO_BANNER_SCREEN,
+      params: { bannerId },
+    },
+  } as unknown as ScreenProps;
+
+  renderWithProviders(<PromoBannerScreen {...props} />);
+
+  return navigation;
+};
+
+describe("PromoBannerScreen", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useAuthenticationStore.setState({ network: NETWORKS.PUBLIC });
+    useRemoteConfigStore.setState({ promoBanners: [makeBanner()] });
+    mockUseIsFocused.mockReturnValue(true);
+  });
+
+  it("draws the page of the banner the route names", () => {
+    renderScreen("ethena");
+
+    expect(screen.getByTestId("promo-banner-page")).toBeTruthy();
+    expect(screen.getAllByText("Meet Ethena on Stellar").length).toBe(1);
+  });
+
+  it("closes from the ✕", () => {
+    const navigation = renderScreen("ethena");
+
+    fireEvent.press(screen.getByTestId("promo-banner-page-close"));
+
+    expect(navigation.goBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws nothing and goes back for an unknown banner", () => {
+    const navigation = renderScreen("missing");
+
+    expect(screen.queryByTestId("promo-banner-page")).toBeNull();
+    expect(navigation.goBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes back for a banner that has no page", () => {
+    useRemoteConfigStore.setState({
+      promoBanners: [
+        makeBanner({
+          page: undefined,
+          action: { type: "screen", screen: "receive" },
+        }),
+      ],
+    });
+
+    const navigation = renderScreen("ethena");
+
+    expect(screen.queryByTestId("promo-banner-page")).toBeNull();
+    expect(navigation.goBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes when the banner goes away while the page is open", () => {
+    const navigation = renderScreen("ethena");
+    expect(navigation.goBack).not.toHaveBeenCalled();
+
+    act(() => {
+      useRemoteConfigStore.setState({ promoBanners: [] });
+    });
+
+    expect(navigation.goBack).toHaveBeenCalledTimes(1);
+    // Still drawn while the route fades out.
+    expect(screen.getByTestId("promo-banner-page")).toBeTruthy();
+  });
+
+  it("waits to close while another screen is in front", () => {
+    // goBack would close that screen and not this page.
+    mockUseIsFocused.mockReturnValue(false);
+    const navigation = renderScreen("ethena");
+
+    act(() => {
+      useRemoteConfigStore.setState({ promoBanners: [] });
+    });
+    expect(navigation.goBack).not.toHaveBeenCalled();
+
+    mockUseIsFocused.mockReturnValue(true);
+    act(() => {
+      // Any store change draws the screen again, as coming back to it does.
+      useAuthenticationStore.setState({ network: NETWORKS.TESTNET });
+    });
+    expect(navigation.goBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not open a banner from another network", () => {
+    useAuthenticationStore.setState({ network: NETWORKS.TESTNET });
+
+    const navigation = renderScreen("ethena");
+
+    expect(screen.queryByTestId("promo-banner-page")).toBeNull();
+    expect(navigation.goBack).toHaveBeenCalledTimes(1);
+  });
+});
