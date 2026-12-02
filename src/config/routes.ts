@@ -70,6 +70,8 @@ export const ROOT_NAVIGATOR_ROUTES = {
   POOL_POSITION_SCREEN: "PoolPositionScreen",
   TOKEN_POSITION_SCREEN: "TokenPositionScreen",
   PROMO_BANNER_SCREEN: "PromoBannerScreen",
+  // Development builds only.
+  PROMO_BANNER_PREVIEW_SCREEN: "PromoBannerPreviewScreen",
 } as const;
 
 export const AUTH_STACK_ROUTES = {
@@ -211,6 +213,8 @@ export type RootStackParamList = {
     /** For the title, before the positions resolve the row. */
     tokenCode: string;
   };
+  // The page of the banner pasted into the debug sheet's preview.
+  [ROOT_NAVIGATOR_ROUTES.PROMO_BANNER_PREVIEW_SCREEN]: undefined;
 };
 
 export type AuthStackParamList = {
