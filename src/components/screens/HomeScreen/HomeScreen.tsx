@@ -1,6 +1,7 @@
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import { HeaderHeightContext } from "@react-navigation/elements";
+import { useIsFocused } from "@react-navigation/native";
 import { HomeActionButton } from "components/HomeActionButton";
 import { TokensCollectiblesTabs } from "components/TokensCollectiblesTabs";
 import {
@@ -99,6 +100,7 @@ import {
   trackPositionsEmptyCtaSelected,
   trackPositionsPoolSelected,
 } from "services/analytics/positions";
+import { trackPromoBannerCtaTapped } from "services/analytics/promoBanner";
 
 // Figma's Display/LG/600, which the fiat hero is set in: Inter SemiBold 48/56
 // (Typography's DISPLAY_SIZES.lg) with -4% letter spacing. React Native takes
@@ -289,8 +291,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     // list opens with final values instead of loading placeholders.
     useWarmUpAccountsFiatTotals();
 
-    const { banners: promoBanners, dismiss: dismissPromoBanner } =
-      useHomePromoBanners();
+    const {
+      banners: promoBanners,
+      dismiss: dismissPromoBanner,
+      reportViewed: reportPromoBannerViewed,
+      viewCheckKey: promoBannerViewCheckKey,
+      recheckViewed: recheckPromoBannerViewed,
+    } = useHomePromoBanners();
+    const isHomeFocused = useIsFocused();
+    // The lock screen covers Home without taking focus from it.
+    const isSoftLocked = useAuthenticationStore((state) => state.isSoftLocked);
     const hasPromoBanners = promoBanners.length > 0;
     // Fetches each shown banner's hero art ahead of the tap, so the page's
     // entrance has it to animate.
@@ -304,10 +314,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
             bannerId: banner.id,
           });
         } else if (banner.action) {
-          runBannerAction(banner.action, {
+          // Only a tap that did something counts: the runner drops a second
+          // press and an action whose screen the account cannot use.
+          const didRun = runBannerAction(banner.action, {
             bannerId: banner.id,
             ctaId: PROMO_BANNER_CARD_CTA_ID,
           });
+          if (didRun) {
+            trackPromoBannerCtaTapped({
+              bannerId: banner.id,
+              ctaId: PROMO_BANNER_CARD_CTA_ID,
+              action: banner.action,
+            });
+          }
         }
       },
       [navigation, runBannerAction],
@@ -537,6 +556,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
           testID="home-screen-scrollview"
           showsVerticalScrollIndicator={false}
           {...scrollViewProps}
+          // A banner card can scroll into view after it was last checked.
+          onMomentumScrollEnd={recheckPromoBannerViewed}
+          onScrollEndDrag={recheckPromoBannerViewed}
           refreshControl={
             <RefreshControl
               refreshing={isRefreshing}
@@ -641,6 +663,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
                 banners={promoBanners}
                 onPress={handlePromoBannerPress}
                 onDismiss={dismissPromoBanner}
+                onCardViewed={reportPromoBannerViewed}
+                isActive={isHomeFocused && !isSoftLocked}
+                viewCheckKey={promoBannerViewCheckKey}
               />
             </Reanimated.View>
           )}
