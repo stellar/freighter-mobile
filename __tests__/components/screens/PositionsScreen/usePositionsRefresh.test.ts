@@ -6,6 +6,7 @@ import {
   supplyRow,
 } from "__tests__/support/positionFixtures";
 import {
+  POOLS_REFRESH_MS,
   POSITIONS_REFRESH_MS,
   useAwaitedDepositFollow,
   usePoolsCatalog,
@@ -14,6 +15,11 @@ import {
 import { BlendPoolPosition } from "config/blendTypes";
 import { NETWORKS } from "config/constants";
 import { positionsKeyFor, usePositionsStore } from "ducks/positions";
+import {
+  AppState,
+  AppStateStatus,
+  NativeEventSubscription,
+} from "react-native";
 import {
   getBlendEarnOptions,
   getBlendPools,
@@ -191,6 +197,98 @@ describe("usePoolsCatalog", () => {
     await flush();
 
     expect(mockGetBlendPools).not.toHaveBeenCalled();
+  });
+
+  // A pool can freeze or unfreeze while the app stays open: the catalog is
+  // read again on the next visit, as the extension reads it whenever its
+  // popup opens.
+  describe("on a later visit", () => {
+    const START = 1_000_000;
+    let nowSpy: jest.SpyInstance<number, []>;
+    let addListenerSpy: jest.SpyInstance;
+    let appStateListeners: ((state: AppStateStatus) => void)[];
+
+    /** A screen gaining focus: here, mounting the hook. */
+    const focus = () =>
+      renderHook(() =>
+        usePoolsCatalog({ network: NETWORKS.PUBLIC, isNeeded: true }),
+      );
+
+    const appBecomes = async (state: AppStateStatus) => {
+      await act(async () => {
+        appStateListeners.forEach((listener) => listener(state));
+        await Promise.resolve();
+      });
+    };
+
+    beforeEach(() => {
+      nowSpy = jest.spyOn(Date, "now").mockReturnValue(START);
+      appStateListeners = [];
+      addListenerSpy = jest
+        .spyOn(AppState, "addEventListener")
+        .mockImplementation((_type, listener) => {
+          appStateListeners.push(listener);
+          return { remove: jest.fn() } as unknown as NativeEventSubscription;
+        });
+    });
+
+    afterEach(() => {
+      nowSpy.mockRestore();
+      addListenerSpy.mockRestore();
+    });
+
+    it("reads again on focus once the last read is 30 seconds old", async () => {
+      focus().unmount();
+      await flush();
+
+      nowSpy.mockReturnValue(START + POOLS_REFRESH_MS - 1);
+      focus().unmount();
+      await flush();
+      expect(mockGetBlendPools).toHaveBeenCalledTimes(1);
+
+      nowSpy.mockReturnValue(START + POOLS_REFRESH_MS);
+      focus();
+      await flush();
+      expect(mockGetBlendPools).toHaveBeenCalledTimes(2);
+    });
+
+    it("reads again when the app comes back to the foreground, once stale", async () => {
+      focus();
+      await flush();
+
+      await appBecomes("active");
+      expect(mockGetBlendPools).toHaveBeenCalledTimes(1);
+
+      nowSpy.mockReturnValue(START + POOLS_REFRESH_MS);
+      await appBecomes("background");
+      expect(mockGetBlendPools).toHaveBeenCalledTimes(1);
+      await appBecomes("active");
+      expect(mockGetBlendPools).toHaveBeenCalledTimes(2);
+    });
+
+    it("tries a failed read again on the next focus", async () => {
+      mockGetBlendPools.mockRejectedValueOnce(new Error("backend down"));
+      focus().unmount();
+      await flush();
+      expect(usePositionsStore.getState().poolsNetwork).toBeNull();
+
+      focus();
+      await flush();
+
+      expect(mockGetBlendPools).toHaveBeenCalledTimes(2);
+      expect(usePositionsStore.getState().poolsNetwork).toBe(NETWORKS.PUBLIC);
+    });
+
+    it("counts a read from before the clock went back as stale", async () => {
+      focus().unmount();
+      await flush();
+
+      nowSpy.mockReturnValue(START - 60_000);
+      focus();
+      await flush();
+
+      expect(mockGetBlendPools).toHaveBeenCalledTimes(2);
+    });
   });
 });
 

@@ -10,6 +10,7 @@ import {
 } from "config/constants";
 import { positionsKeyFor, usePositionsStore } from "ducks/positions";
 import { useCallback, useEffect } from "react";
+import { AppState } from "react-native";
 
 /** Positions refresh on the balances' cadence, as in the extension. */
 export const POSITIONS_REFRESH_MS = BALANCES_FETCH_POLLING_INTERVAL;
@@ -21,10 +22,20 @@ interface PositionsRefreshParams {
   isAvailable: boolean;
 }
 
+/** How long a read of the pool catalog stays fresh (see `usePoolsCatalog`). */
+export const POOLS_REFRESH_MS = POSITIONS_REFRESH_MS;
+
 /**
- * Reads the pool catalog once per network while `isNeeded`: Positions use
- * it for a token's Deposit and a pool's status, and Home checks Earn's pool
- * is not frozen before opening Earn. Home's pull to refresh reads it again.
+ * Reads the pool catalog while `isNeeded`: Positions use it for a token's
+ * Deposit and a pool's status, and Home checks Earn's pool is not frozen
+ * before opening Earn.
+ *
+ * It reads when the calling screen gains focus, or the app comes back to
+ * the foreground, unless this network's catalog was read less than
+ * `POOLS_REFRESH_MS` ago. A pool that freezes or unfreezes while the app
+ * stays open shows on the next visit, and a failed read is tried again
+ * then, as the extension reads the catalog whenever its popup opens. Home's
+ * pull to refresh reads it at once.
  */
 export const usePoolsCatalog = ({
   network,
@@ -34,15 +45,34 @@ export const usePoolsCatalog = ({
   isNeeded: boolean;
 }) => {
   const fetchPools = usePositionsStore((state) => state.fetchPools);
-  const poolsNetwork = usePositionsStore((state) => state.poolsNetwork);
 
-  useEffect(() => {
-    if (isNeeded && poolsNetwork !== network) {
-      fetchPools(network).catch(() => {
-        // The store reports its own failures.
+  useFocusEffect(
+    useCallback(() => {
+      if (!isNeeded) {
+        return undefined;
+      }
+
+      const readIfStale = () => {
+        const { poolsNetwork, poolsReadAt } = usePositionsStore.getState();
+        const age = Date.now() - poolsReadAt;
+        // A read from before a clock change counts as stale.
+        if (poolsNetwork === network && age >= 0 && age < POOLS_REFRESH_MS) {
+          return;
+        }
+        fetchPools(network).catch(() => {
+          // The store reports its own failures.
+        });
+      };
+
+      readIfStale();
+      const subscription = AppState.addEventListener("change", (state) => {
+        if (state === "active") {
+          readIfStale();
+        }
       });
-    }
-  }, [isNeeded, poolsNetwork, network, fetchPools]);
+      return () => subscription.remove();
+    }, [isNeeded, network, fetchPools]),
+  );
 };
 
 /**
@@ -51,9 +81,9 @@ export const usePoolsCatalog = ({
  * once when the last read is older than the interval (or another account's),
  * otherwise when the interval runs out, then every interval while focused.
  *
- * Also reads the pool catalog once per network (`usePoolsCatalog`), which a
- * token's Deposit and the frozen-pool warnings need, and the earn catalog
- * once positions land empty, which only the empty tab's "Earn up to" uses.
+ * Also keeps the pool catalog fresh (`usePoolsCatalog`), which a token's
+ * Deposit and the frozen-pool warnings need, and reads the earn catalog once
+ * positions land empty, which only the empty tab's "Earn up to" uses.
  */
 export const usePositionsRefresh = ({
   publicKey,

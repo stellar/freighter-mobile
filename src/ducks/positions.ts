@@ -83,6 +83,8 @@ interface PositionsState {
   /** The pool catalog, for a token's Deposit; null until read. */
   pools: BlendCatalogPool[] | null;
   poolsNetwork: NETWORKS | null;
+  /** When the pool catalog was last read, in epoch ms; 0 before any. */
+  poolsReadAt: number;
   /** The earn catalog, for the empty tab's "Earn up to"; null until read. */
   earnOptions: BlendEarnAssetOption[] | null;
   earnOptionsNetwork: NETWORKS | null;
@@ -108,6 +110,7 @@ const initialState = {
   error: null,
   pools: null,
   poolsNetwork: null,
+  poolsReadAt: 0,
   earnOptions: null,
   earnOptionsNetwork: null,
   awaitedDeposit: null,
@@ -159,7 +162,7 @@ export const usePositionsStore = create<PositionsState>()((set, get) => ({
   fetchPools: (network) =>
     readCatalogOnce("pools", network, async (networkDetails) => {
       const pools = await getBlendPools({ networkDetails });
-      set({ pools, poolsNetwork: network });
+      set({ pools, poolsNetwork: network, poolsReadAt: Date.now() });
     }),
 
   fetchEarnOptions: (network) =>
