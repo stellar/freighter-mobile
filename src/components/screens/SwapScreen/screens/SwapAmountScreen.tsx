@@ -131,6 +131,9 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
     tokenId: swapFromTokenId,
     tokenSymbol: swapFromTokenSymbol,
     source: swapEntrySource,
+    destinationTokenId: preferredDestinationId,
+    bannerId: entryBannerId,
+    ctaId: entryCtaId,
   } = route.params;
   // Where the swap was opened from, as every swap event carries it. Home's
   // Swap tile names no source.
@@ -493,6 +496,7 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
     network,
     publicKey: account?.publicKey,
     swapFromTokenId,
+    preferredDestinationId,
     destinationTokenDescriptor,
     setDestinationToken,
   });
@@ -501,8 +505,13 @@ const SwapAmountScreen: React.FC<SwapAmountScreenProps> = ({
   // swap event can carry `source`. Kept in the swap store because the
   // success tracking fires screens later.
   useEffect(() => {
-    setEntrySource(entrySource);
-  }, [entrySource, setEntrySource]);
+    setEntrySource(
+      entrySource,
+      entryBannerId !== undefined && entryCtaId !== undefined
+        ? { bannerId: entryBannerId, ctaId: entryCtaId }
+        : null,
+    );
+  }, [entrySource, entryBannerId, entryCtaId, setEntrySource]);
 
   // The network fee auto-refreshes every 30s and is paid in XLM, so a fee
   // bump would shrink an XLM source's spendable and flash "Insufficient

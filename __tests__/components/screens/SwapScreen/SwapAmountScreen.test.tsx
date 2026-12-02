@@ -1222,7 +1222,7 @@ describe("SwapAmountScreen", () => {
         <SwapAmountScreen navigation={makeNavigation()} route={makeRoute()} />,
       );
 
-      expect(mockSetEntrySource).toHaveBeenLastCalledWith("home");
+      expect(mockSetEntrySource).toHaveBeenLastCalledWith("home", null);
     });
 
     it("is the token's details when it opened the swap", () => {
@@ -1235,7 +1235,32 @@ describe("SwapAmountScreen", () => {
         <SwapAmountScreen navigation={makeNavigation()} route={route} />,
       );
 
-      expect(mockSetEntrySource).toHaveBeenLastCalledWith("token_details");
+      expect(mockSetEntrySource).toHaveBeenLastCalledWith(
+        "token_details",
+        null,
+      );
+    });
+
+    it("is the remote banner and its button when one opened the swap", () => {
+      const route = {
+        ...makeRoute(),
+        params: {
+          tokenId: "SRC",
+          tokenSymbol: "XLM",
+          source: "promo_banner",
+          bannerId: "ethena",
+          ctaId: "swap_usde",
+        },
+      } as unknown as Props["route"];
+
+      renderWithProviders(
+        <SwapAmountScreen navigation={makeNavigation()} route={route} />,
+      );
+
+      expect(mockSetEntrySource).toHaveBeenLastCalledWith("promo_banner", {
+        bannerId: "ethena",
+        ctaId: "swap_usde",
+      });
     });
   });
 
