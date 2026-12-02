@@ -1348,6 +1348,8 @@ describe("TokenDetailsScreen", () => {
       },
     } as unknown as TokenDetailsScreenProps["route"];
 
+    useSwapStore.getState().setEntrySource("home");
+
     try {
       const screen = renderWithProviders(
         <TokenDetailsScreen navigation={mockNavigation} route={route} />,
@@ -1356,7 +1358,11 @@ describe("TokenDetailsScreen", () => {
 
       expect(track).toHaveBeenCalledWith(
         AnalyticsEvent.SWAP_SOURCE_SELECTED,
-        expect.objectContaining({ asset_issuer: contractId }),
+        expect.objectContaining({
+          asset_issuer: contractId,
+          list: "balances",
+          source: "home",
+        }),
       );
     } finally {
       track.mockRestore();

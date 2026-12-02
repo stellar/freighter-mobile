@@ -15,6 +15,7 @@ import { useToast } from "providers/ToastProvider";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { InteractionManager } from "react-native";
 import { analytics } from "services/analytics";
+import { swapSourceProps } from "services/analytics/swapSource";
 
 interface UseSelectSwapDestinationParams {
   /** Undefined when Swap To is not offered, or for a held token picked by id; with neither, `select` is a no-op. Keeps the hook unconditional in the screen. */
@@ -74,10 +75,12 @@ export const useSelectSwapDestination = ({
       }
       return;
     }
+    const { entrySource } = useSwapStore.getState();
     if (record && selectionSource === SwapSelectionSource.TRENDING) {
       analytics.track(AnalyticsEvent.SWAP_TRENDING_SWAP_TO_PRESSED, {
         tokenCode: record.tokenCode,
         tokenIssuer: record.issuer ?? "",
+        ...swapSourceProps(entrySource),
       });
     }
     const apply = (descriptor: DestinationTokenDescriptor) => {
@@ -85,7 +88,8 @@ export const useSelectSwapDestination = ({
         asset_code: record?.tokenCode ?? descriptor.tokenCode,
         asset_issuer: descriptor.issuer ?? "",
         requires_trustline: descriptor.requiresTrustline,
-        source: selectionSource,
+        list: selectionSource,
+        ...swapSourceProps(entrySource),
       });
       onSelected();
       // As SwapToScreen's dismissThenApply: a store write mid-transition

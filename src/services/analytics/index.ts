@@ -14,6 +14,7 @@ import {
   trackDiscoverAllTabsClosed,
   trackDiscoverWelcomeModalViewed,
 } from "services/analytics/discover";
+import { trackThemeChanged } from "services/analytics/theme";
 import {
   trackTokenChartLoaded,
   trackTokenChartViewed,
@@ -55,6 +56,8 @@ import {
   trackGrantAccessBlocked,
   trackHistoryOpenItem,
   trackSendCollectibleSuccess,
+  trackEarnDepositSuccess,
+  trackEarnDepositFail,
 } from "services/analytics/transactions";
 import { identifyUser } from "services/analytics/user";
 
@@ -119,6 +122,10 @@ export interface AnalyticsInstance {
   readonly trackTokenChartRangeChanged: typeof trackTokenChartRangeChanged;
   readonly trackTokenChartBrushed: typeof trackTokenChartBrushed;
 
+  // Earn (Blend deposit) analytics
+  readonly trackEarnDepositSuccess: typeof trackEarnDepositSuccess;
+  readonly trackEarnDepositFail: typeof trackEarnDepositFail;
+
   // Discover analytics
   readonly trackDiscoverProtocolOpened: typeof trackDiscoverProtocolOpened;
   readonly trackDiscoverProtocolDetailsViewed: typeof trackDiscoverProtocolDetailsViewed;
@@ -127,6 +134,9 @@ export interface AnalyticsInstance {
   readonly trackDiscoverTabClosed: typeof trackDiscoverTabClosed;
   readonly trackDiscoverAllTabsClosed: typeof trackDiscoverAllTabsClosed;
   readonly trackDiscoverWelcomeModalViewed: typeof trackDiscoverWelcomeModalViewed;
+
+  // Theme analytics
+  readonly trackThemeChanged: typeof trackThemeChanged;
 }
 
 /**
@@ -191,6 +201,8 @@ export const analytics: AnalyticsInstance = {
   trackTokenChartViewed,
   trackTokenChartRangeChanged,
   trackTokenChartBrushed,
+  trackEarnDepositSuccess,
+  trackEarnDepositFail,
   trackDiscoverProtocolOpened,
   trackDiscoverProtocolDetailsViewed,
   trackDiscoverProtocolOpenedFromDetails,
@@ -198,6 +210,7 @@ export const analytics: AnalyticsInstance = {
   trackDiscoverTabClosed,
   trackDiscoverAllTabsClosed,
   trackDiscoverWelcomeModalViewed,
+  trackThemeChanged,
 } as const;
 
 export { TransactionType } from "services/analytics/types";

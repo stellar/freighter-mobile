@@ -71,6 +71,7 @@ import { useToast } from "providers/ToastProvider";
 import React, { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { InteractionManager, View, Platform, ScrollView } from "react-native";
 import { analytics } from "services/analytics";
+import { swapSourceProps } from "services/analytics/swapSource";
 import { SecurityContext, SecurityLevel } from "services/blockaid/constants";
 import {
   assessTokenSecurity,
@@ -581,10 +582,11 @@ const TokenDetailsScreen: React.FC<TokenDetailsScreenProps> = ({
       asset_issuer: tokenId.includes(":")
         ? tokenId.slice(tokenId.lastIndexOf(":") + 1)
         : "",
-      source:
+      list:
         route.params.swapSelectionSource === SwapSelectionSource.SEARCH
           ? SwapSelectionSource.SEARCH
           : SwapSelectionSource.BALANCES,
+      ...swapSourceProps(useSwapStore.getState().entrySource),
     });
     returnToSwapAmount();
     // As SwapToScreen's dismissThenApply: a store write mid-transition

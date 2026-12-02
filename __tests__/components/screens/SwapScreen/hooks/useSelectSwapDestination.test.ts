@@ -35,6 +35,7 @@ jest.mock("ducks/auth", () => ({
 
 interface MockSwapState {
   sourceTokenId: string;
+  entrySource: string | null;
   destinationToken: { id: string } | null;
   setSourceToken: (id: string, symbol: string) => void;
   setDestinationToken: (descriptor: { id: string } | null) => void;
@@ -43,6 +44,7 @@ let mockSwapState: MockSwapState;
 const resetSwapState = (destinationToken: { id: string } | null = null) => {
   mockSwapState = {
     sourceTokenId: "XLM",
+    entrySource: "home",
     destinationToken,
     setSourceToken: (id) => {
       mockSwapState = { ...mockSwapState, sourceTokenId: id };
@@ -147,11 +149,14 @@ describe("useSelectSwapDestination", () => {
     );
     expect(analytics.track).toHaveBeenCalledWith(
       AnalyticsEvent.SWAP_TRENDING_SWAP_TO_PRESSED,
-      expect.objectContaining({ tokenCode: "TKN" }),
+      expect.objectContaining({ tokenCode: "TKN", source: "home" }),
     );
     expect(analytics.track).toHaveBeenCalledWith(
       AnalyticsEvent.SWAP_DESTINATION_SELECTED,
-      expect.objectContaining({ source: SwapSelectionSource.TRENDING }),
+      expect.objectContaining({
+        list: SwapSelectionSource.TRENDING,
+        source: "home",
+      }),
     );
   });
 
@@ -286,7 +291,8 @@ describe("useSelectSwapDestination", () => {
       AnalyticsEvent.SWAP_DESTINATION_SELECTED,
       expect.objectContaining({
         asset_code: "USDC",
-        source: SwapSelectionSource.BALANCES,
+        list: SwapSelectionSource.BALANCES,
+        source: "home",
       }),
     );
     expect(onSelected).toHaveBeenCalledTimes(1);

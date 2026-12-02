@@ -13,11 +13,14 @@ import { DebugTrigger } from "components/debug/DebugTrigger";
 import { BaseLayout } from "components/layout/BaseLayout";
 import { getNavigationHeaderHeight } from "components/layout/CustomNavigationHeader";
 import ConnectedApps from "components/screens/HomeScreen/ConnectedApps";
-import { EthenaLaunchBanner } from "components/screens/HomeScreen/EthenaLaunchBanner";
 import ManageAccounts from "components/screens/HomeScreen/ManageAccounts";
 import Icon from "components/sds/Icon";
 import { Display, DISPLAY_SIZES } from "components/sds/Typography";
-import { NATIVE_TOKEN_CODE } from "config/constants";
+import { isEarnSupportedNetwork } from "config/blend";
+import {
+  NATIVE_TOKEN_CODE,
+  mapNetworkToNetworkDetails,
+} from "config/constants";
 import {
   MainTabStackParamList,
   MAIN_TAB_ROUTES,
@@ -27,6 +30,7 @@ import {
   ADD_FUNDS_ROUTES,
   SEND_PAYMENT_ROUTES,
   SWAP_ROUTES,
+  EARN_ROUTES,
 } from "config/routes";
 import { TokenTypeWithCustomToken } from "config/types";
 import { useAccountsFiatTotalsStore } from "ducks/accountsFiatTotals";
@@ -42,7 +46,6 @@ import { fsValue } from "helpers/dimensions";
 import { isContractId } from "helpers/soroban";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
-import { useEthenaLaunchBanner } from "hooks/useEthenaLaunchBanner";
 import { useFilteredCollectibles } from "hooks/useFilteredCollectibles";
 import { useFloatingTabBarClearance } from "hooks/useFloatingTabBarClearance";
 import useGetActiveAccount from "hooks/useGetActiveAccount";
@@ -162,6 +165,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     const showAddCollectibleButton =
       !isCollectiblesLoading && !isCollectiblesGridEmpty && !collectiblesError;
 
+    // Earn needs an allowlisted Blend pool on this network and the
+    // `earn_deposit` flag. The flag is read only once the flags have
+    // loaded, so the button never shows before Amplitude could turn it off;
+    // a failed fetch also counts as loaded, so it can't stay hidden forever.
+    const isEarnFlagOn = useRemoteConfigStore(
+      (state) => state.isInitialized && state.earn_deposit,
+    );
+    const earnEnabled =
+      isEarnFlagOn &&
+      isEarnSupportedNetwork(mapNetworkToNetworkDetails(network));
+
     const handleManageAccountsPress = useCallback(() => {
       manageAccountsBottomSheetRef.current?.present();
     }, []);
@@ -192,14 +206,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     // Prefetch the wallets-list USD totals in the background so the account
     // list opens with final values instead of loading placeholders.
     useWarmUpAccountsFiatTotals();
-
-    const { isVisible: isEthenaBannerVisible, dismiss: dismissEthenaBanner } =
-      useEthenaLaunchBanner(network);
-    const openEthenaLaunchPromo = useCallback(() => {
-      navigation.navigate(ROOT_NAVIGATOR_ROUTES.ETHENA_LAUNCH_SCREEN, {
-        source: "banner",
-      });
-    }, [navigation]);
 
     const navigateToBuyXLM = useCallback(() => {
       // Navigation analytics already tracked by useNavigationAnalytics
@@ -268,6 +274,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
       navigation.navigate(ROOT_NAVIGATOR_ROUTES.SWAP_STACK, {
         screen: SWAP_ROUTES.SWAP_AMOUNT_SCREEN,
         params: { tokenId: NATIVE_TOKEN_CODE, tokenSymbol: NATIVE_TOKEN_CODE },
+      });
+    }, [navigation]);
+
+    const handleEarnPress = useCallback(() => {
+      navigation.navigate(ROOT_NAVIGATOR_ROUTES.EARN_STACK, {
+        screen: EARN_ROUTES.EARN_TOKEN_PICKER_SCREEN,
       });
     }, [navigation]);
 
@@ -413,13 +425,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
           </View>
 
           {/* 24pt from the total above and from the tabs below (Figma
-              662:9780); the tab row pads its own sides. With the Ethena
-              banner up, 16pt to the banner and 8pt from it to the tabs. */}
-          <View
-            className={`flex-row gap-[12px] w-full px-[16px] mt-[24px] ${
-              isEthenaBannerVisible ? "mb-[16px]" : "mb-[24px]"
-            }`}
-          >
+              662:9780); the tab row pads its own sides. */}
+          <View className="flex-row gap-[12px] w-full px-[16px] mt-[24px] mb-[24px]">
             <HomeActionButton
               Icon={Icon.Plus}
               title={t("home.buy")}
@@ -442,16 +449,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
                 testID="icon-button-swap"
               />
             )}
-          </View>
-
-          {isEthenaBannerVisible && (
-            <View className="px-[16px] mb-[8px]">
-              <EthenaLaunchBanner
-                onPress={openEthenaLaunchPromo}
-                onDismiss={dismissEthenaBanner}
+            {earnEnabled && (
+              <HomeActionButton
+                Icon={Icon.Earn}
+                title={t("home.earn")}
+                disabled={hasZeroBalance}
+                onPress={handleEarnPress}
+                testID="icon-button-earn"
               />
-            </View>
-          )}
+            )}
+          </View>
 
           <TokensCollectiblesTabs
             // Should disable inner scrolling here since the whole Home screen is scrollable

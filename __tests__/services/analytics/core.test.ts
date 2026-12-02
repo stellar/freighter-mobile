@@ -83,6 +83,11 @@ jest.mock("ducks/networkInfo", () => ({
     getState: jest.fn(() => ({ connectionType: "wifi", effectiveType: "4g" })),
   },
 }));
+jest.mock("ducks/themePreference", () => ({
+  useThemePreferenceStore: {
+    getState: jest.fn(() => ({ themePreference: "system" })),
+  },
+}));
 
 // Load the REAL core module (see header for why requireActual + relative path).
 const {
@@ -885,12 +890,19 @@ describe("syncIdentifyTraits (funded_account_count)", () => {
 
   /** The value of `funded_account_count` in each Identify sent so far. */
   const sentCounts = (Identify: jest.Mock) =>
-    Identify.mock.results.map(({ value }) => {
-      const call = (value.set as jest.Mock).mock.calls.find(
-        ([key]) => key === "funded_account_count",
-      );
-      return call ? call[1] : undefined;
-    });
+    Identify.mock.results
+      // Wallet-trait Identifies only; preferred_mobile_theme sends its own.
+      .filter(({ value }) =>
+        (value.set as jest.Mock).mock.calls.some(
+          ([key]) => key === "wallet_count",
+        ),
+      )
+      .map(({ value }) => {
+        const call = (value.set as jest.Mock).mock.calls.find(
+          ([key]) => key === "funded_account_count",
+        );
+        return call ? call[1] : undefined;
+      });
 
   const flush = () =>
     new Promise((resolve) => {
@@ -983,6 +995,112 @@ describe("canSendAnalytics", () => {
   });
 });
 
+describe("syncPreferredThemeTrait", () => {
+  const load = () => {
+    let mod: typeof import("services/analytics/core");
+    let store: {
+      getState: jest.Mock;
+      persist: { hasHydrated: jest.Mock; onFinishHydration: jest.Mock };
+    };
+    let amplitudeMock: { identify: jest.Mock; Identify: jest.Mock };
+    jest.isolateModules(() => {
+      mod = jest.requireActual<typeof import("services/analytics/core")>(
+        "../../../src/services/analytics/core",
+      );
+      // eslint-disable-next-line global-require, @typescript-eslint/no-var-requires
+      store = require("ducks/analytics").useAnalyticsStore;
+      // eslint-disable-next-line global-require, @typescript-eslint/no-var-requires
+      amplitudeMock = require("@amplitude/analytics-react-native");
+    });
+    const set = jest.fn();
+    amplitudeMock!.Identify.mockImplementation(() => ({ set }));
+    return { mod: mod!, store: store!, identify: amplitudeMock!.identify, set };
+  };
+
+  afterEach(() => {
+    const { useAnalyticsStore } = jest.requireMock<{
+      useAnalyticsStore: {
+        getState: jest.Mock;
+        persist: { hasHydrated: jest.Mock };
+      };
+    }>("ducks/analytics");
+    useAnalyticsStore.getState.mockReturnValue({ isEnabled: true });
+    useAnalyticsStore.persist.hasHydrated.mockReturnValue(true);
+  });
+
+  it("sends preferred_mobile_theme once per change", () => {
+    const { mod, store, identify, set } = load();
+    store.getState.mockReturnValue({ isEnabled: true });
+    mod.initAnalytics();
+    identify.mockClear();
+
+    mod.syncPreferredThemeTrait("dark");
+    mod.syncPreferredThemeTrait("dark");
+
+    expect(identify).toHaveBeenCalledTimes(1);
+    expect(set).toHaveBeenCalledWith("preferred_mobile_theme", "dark");
+  });
+
+  it("re-sends a value it already sent when forced", () => {
+    const { mod, store, identify, set } = load();
+    store.getState.mockReturnValue({ isEnabled: true });
+    mod.initAnalytics();
+    identify.mockClear();
+
+    // initAnalytics already sent "system"; only a forced repeat goes out.
+    mod.syncPreferredThemeTrait("system");
+    expect(identify).not.toHaveBeenCalled();
+    mod.syncPreferredThemeTrait("system", { force: true });
+    expect(identify).toHaveBeenCalledTimes(1);
+    expect(set).toHaveBeenCalledWith("preferred_mobile_theme", "system");
+  });
+
+  it("re-sends an unchanged preference when the user ID changes", () => {
+    const { mod, store, identify } = load();
+    store.getState.mockReturnValue({ isEnabled: true, userId: "bootstrap" });
+    mod.initAnalytics();
+    mod.syncPreferredThemeTrait("dark");
+    identify.mockClear();
+
+    store.getState.mockReturnValue({ isEnabled: true, userId: "seed-derived" });
+    mod.syncPreferredThemeTrait("dark");
+    mod.syncPreferredThemeTrait("dark");
+
+    expect(identify).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends nothing while opted out, even when forced, then sends once opted in", () => {
+    const { mod, store, identify } = load();
+    store.getState.mockReturnValue({ isEnabled: false });
+    mod.initAnalytics();
+    identify.mockClear();
+
+    mod.syncPreferredThemeTrait("dark", { force: true });
+    expect(identify).not.toHaveBeenCalled();
+
+    store.getState.mockReturnValue({ isEnabled: true });
+    mod.syncPreferredThemeTrait("dark");
+    expect(identify).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends the stored preference once consent finishes hydrating", () => {
+    const { mod, store, set } = load();
+    store.persist.onFinishHydration.mockClear();
+    store.persist.hasHydrated.mockReturnValue(false);
+    store.getState.mockReturnValue({ isEnabled: true });
+    mod.initAnalytics();
+    expect(set).not.toHaveBeenCalledWith("preferred_mobile_theme", "system");
+
+    store.persist.hasHydrated.mockReturnValue(true);
+    const onFinish = store.persist.onFinishHydration.mock.calls.at(
+      -1,
+    )![0] as () => void;
+    onFinish();
+
+    expect(set).toHaveBeenCalledWith("preferred_mobile_theme", "system");
+  });
+});
+
 describe("domain event catalog (#2883)", () => {
   // eslint-disable-next-line global-require, @typescript-eslint/no-var-requires
   const amplitudeMock = require("@amplitude/analytics-react-native");
@@ -1032,21 +1150,21 @@ describe("domain event catalog (#2883)", () => {
   });
 
   it("consolidates the swap pickers into swap.picker_opened discriminated by side", () => {
-    track(AnalyticsEvent.SWAP_PICKER_OPENED, { side: "from", source: "cta" });
+    track(AnalyticsEvent.SWAP_PICKER_OPENED, { side: "from", trigger: "cta" });
     track(AnalyticsEvent.SWAP_PICKER_OPENED, {
       side: "to",
-      source: "dropdown",
+      trigger: "dropdown",
     });
 
     expect(amplitudeMock.track).toHaveBeenNthCalledWith(
       1,
       "swap.picker_opened",
-      expect.objectContaining({ side: "from", source: "cta" }),
+      expect.objectContaining({ side: "from", trigger: "cta" }),
     );
     expect(amplitudeMock.track).toHaveBeenNthCalledWith(
       2,
       "swap.picker_opened",
-      expect.objectContaining({ side: "to", source: "dropdown" }),
+      expect.objectContaining({ side: "to", trigger: "dropdown" }),
     );
   });
 
