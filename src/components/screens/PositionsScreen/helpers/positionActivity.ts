@@ -11,7 +11,10 @@ import BigNumber from "bignumber.js";
 import { DEFAULT_DECIMALS, NetworkDetails } from "config/constants";
 import { isNativeAssetId } from "helpers/assetIdentity";
 import { BlendRequestType } from "helpers/blend";
-import { SOROBAN_OPERATION_TYPES } from "helpers/soroban";
+import {
+  SOROBAN_OPERATION_TYPES,
+  getContractInvocation,
+} from "helpers/soroban";
 
 /** What a row in a position's Activity list says happened. */
 export enum PositionActivityType {
@@ -89,20 +92,10 @@ const getInvocation = (envelopeXdr: string, networkPassphrase: string) => {
     const parsed = TransactionBuilder.fromXdr(envelopeXdr, networkPassphrase);
     const transaction: Transaction =
       parsed instanceof FeeBumpTransaction ? parsed.innerTransaction : parsed;
-    // A Soroban transaction carries exactly one operation. The SDK hands its
-    // host function back as a plain object, as signing display reads it.
-    const operation = transaction.operations[0] as Operation.InvokeHostFunction;
-    const func = operation?.func;
-    if (!func || func.type !== "hostFunctionTypeInvokeContract") {
-      return null;
-    }
-
-    const { contractAddress, functionName, args } = func.invokeContract;
-    return {
-      contractId: Address.fromScAddress(contractAddress).toString(),
-      fnName: functionName.toString(),
-      args,
-    };
+    // A Soroban transaction carries exactly one operation.
+    return getContractInvocation(
+      transaction.operations[0] as Operation.InvokeHostFunction,
+    );
   } catch {
     // One undecodable envelope must not cost the rest of the list.
     return null;

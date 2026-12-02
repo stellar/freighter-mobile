@@ -712,9 +712,24 @@ export const getArgsForTokenInvocation = (
   return { from, to, amount, tokenId };
 };
 
-export const getTokenInvocationArgs = (
+/** A contract call: the contract, the function's name and its raw arguments. */
+export interface ContractInvocation {
+  contractId: string;
+  fnName: string;
+  args: xdr.ScVal[];
+}
+
+/**
+ * The contract call an invoke-host-function operation makes. Null for any
+ * other host function (a contract or wasm upload), and for a function name
+ * that isn't text.
+ *
+ * Read-only decoding, for History and Positions' Activity. The signing
+ * screens decode their own (`getInvocationArgs`).
+ */
+export const getContractInvocation = (
   hostFn: Operation.InvokeHostFunction,
-): TokenInvocationArgs | null => {
+): ContractInvocation | null => {
   const func = hostFn?.func;
   if (!func || func.type !== "hostFunctionTypeInvokeContract") {
     return null;
@@ -722,19 +737,33 @@ export const getTokenInvocationArgs = (
 
   const invokedContract: xdr.InvokeContractArgs = func.invokeContract;
 
-  const contractId = Address.fromScAddress(
-    invokedContract.contractAddress,
-  ).toString();
   // A function name is a byte string, not guaranteed text. Decode it strictly
-  // rather than leniently: a binary name can never be one of the token
-  // interfaces, so treat it as "not a token invocation" instead of matching on
-  // a lossily decoded string.
+  // rather than leniently: a binary name can never be one of the functions a
+  // caller looks for, so treat it as no invocation to read instead of
+  // matching on a lossily decoded string.
   const fnName = xdrStringToRaw(invokedContract.functionName);
-  const { args } = invokedContract;
-
   if (fnName === undefined) {
     return null;
   }
+
+  return {
+    contractId: Address.fromScAddress(
+      invokedContract.contractAddress,
+    ).toString(),
+    fnName,
+    args: invokedContract.args,
+  };
+};
+
+export const getTokenInvocationArgs = (
+  hostFn: Operation.InvokeHostFunction,
+): TokenInvocationArgs | null => {
+  const invocation = getContractInvocation(hostFn);
+  if (!invocation) {
+    return null;
+  }
+
+  const { contractId, fnName, args } = invocation;
 
   if (
     fnName !== SorobanTokenInterface.transfer &&
