@@ -3,6 +3,7 @@ import { mapNetworkToNetworkDetails, NETWORKS } from "config/constants";
 import {
   classifyToken,
   getChartAssetIdentity,
+  metricAssetCode,
 } from "helpers/tokenClassification";
 
 const ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
@@ -88,5 +89,27 @@ describe("getChartAssetIdentity", () => {
       asset_issuer: CONTRACT_ID,
       token_type: "soroban",
     });
+  });
+});
+
+describe("metricAssetCode", () => {
+  const CODELESS = "CBI7UCH5KGSVQRO5H4SUCZUTZABCITZLRHQQZTWL2TK4RZ72TAR6IHRV";
+
+  it("names a code-less contract token by its full contract id", () => {
+    expect(metricAssetCode("CBI7...IHRV", CODELESS)).toBe(CODELESS);
+    expect(metricAssetCode("", CODELESS)).toBe(CODELESS);
+    expect(metricAssetCode(undefined, CODELESS)).toBe(CODELESS);
+  });
+
+  it("keeps a real code", () => {
+    expect(metricAssetCode("TKN", CODELESS)).toBe("TKN");
+    expect(metricAssetCode("USDC", ISSUER)).toBe("USDC");
+    expect(metricAssetCode("XLM", undefined)).toBe("XLM");
+  });
+
+  it("reports a code-less contract token's chart identity by its full id", () => {
+    expect(
+      getChartAssetIdentity(`CBI7...IHRV:${CODELESS}`, NETWORKS.PUBLIC),
+    ).toMatchObject({ asset_code: CODELESS, asset_issuer: CODELESS });
   });
 });
