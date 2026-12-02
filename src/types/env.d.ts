@@ -40,6 +40,10 @@ declare module "react-native-config" {
     // so it is absent from .env in every other build.
     IS_PREVIEW_BUILD: string;
 
+    // Optional: the hosts remote banners may load images from. See
+    // config/promoBanner.ts.
+    PROMO_BANNER_IMAGE_HOSTS?: string;
+
     IS_E2E_TEST: string;
     E2E_TEST_RECOVERY_PHRASE: string;
     E2E_TEST_FUNDED_RECOVERY_PHRASE: string;
