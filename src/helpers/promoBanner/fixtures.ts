@@ -29,7 +29,9 @@ export const validPayload: PromoBannerPayload = {
     type: "showcase",
     theme: { type: "color", background_color: "#000000", text: "light" },
     hero: {
-      image_url: "https://banners.example.org/ethena/hero.png",
+      backdrop_url: "https://banners.example.org/ethena/wave.png",
+      image_url: "https://banners.example.org/ethena/coins.png",
+      entrance: "rise",
       title: "Meet Ethena on Stellar",
       subtitle: "Discover USDe and sUSDe, now available on Stellar.",
       scroll_cue: "Scroll to discover tokens",
@@ -417,6 +419,35 @@ export const fixtureCases: BannerFixtureCase[] = [
     "a hero with no title",
     [[["page", "hero", "title"], undefined]],
     ["page.hero.title"],
+  ),
+  change(
+    "a hero with no art and no entrance",
+    [
+      [["page", "hero", "backdrop_url"], undefined],
+      [["page", "hero", "image_url"], undefined],
+      [["page", "hero", "entrance"], "none"],
+    ],
+    "valid",
+  ),
+  change(
+    "a hero that fades in",
+    [[["page", "hero", "entrance"], "fade"]],
+    "valid",
+  ),
+  change(
+    "an unknown hero entrance",
+    [[["page", "hero", "entrance"], "bounce"]],
+    ["page.hero.entrance"],
+  ),
+  change(
+    "an http hero backdrop",
+    [[["page", "hero", "backdrop_url"], "http://banners.example.org/wave.png"]],
+    ["page.hero.backdrop_url"],
+  ),
+  validatorOnly(
+    "a hero backdrop on a host that is not allowed",
+    [[["page", "hero", "backdrop_url"], "https://evil.example.com/wave.png"]],
+    ["page.hero.backdrop_url"],
   ),
   change(
     "a hero with an effect field",
