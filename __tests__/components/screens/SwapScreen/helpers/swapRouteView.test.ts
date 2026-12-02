@@ -14,6 +14,8 @@ import {
 } from "config/types";
 import type { HeldBalanceItem } from "hooks/useBalancesList";
 
+const ICONS = "https://icons.example/protocol-icons";
+
 const USDC = "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const EURC = "EURC:GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2";
 const CONTRACT = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
@@ -79,6 +81,11 @@ describe("buildSwapRouteView", () => {
     expect(build(null)).toBeNull();
     expect(build(route([]))).toBeNull();
     expect(build(route([{ share: "1", hops: [] }]))).toBeNull();
+    // Backend-v2 serialises a nil slice as null, not [].
+    expect(
+      build({ ...route([]), paths: [{ share: "1", hops: null }] } as never),
+    ).toBeNull();
+    expect(build({ ...route([]), paths: null } as never)).toBeNull();
   });
 
   it("formats each split path's share and counts its hops as pools", () => {
@@ -179,13 +186,102 @@ describe("buildSwapRouteView", () => {
     ]);
   });
 
-  it("leaves an unlisted venue without an icon URL, for the generic icon", () => {
+  it("gives an unlisted venue no icon when the hop carries none", () => {
     const view = build(
       route([{ share: "1", hops: [hop("Unknown DEX", "XLM", USDC)] }]),
     );
 
+    expect(view?.providers).toEqual([{ name: "Unknown DEX" }]);
+    expect(view?.providers[0].iconUrl).toBeUndefined();
+  });
+
+  it("prefers a listed venue's catalog icon over the hop's", () => {
+    const view = buildSwapRouteView({
+      route: route([
+        {
+          share: "1",
+          hops: [
+            {
+              ...hop("stellarbroker", "XLM", USDC, "p1"),
+              icon: `${ICONS}/stellarbroker.png`,
+            },
+          ],
+        },
+      ]),
+      protocols: [protocol("StellarBroker", `${ICONS}/stellar-broker.png`)],
+      balanceItems: [],
+    });
+
     expect(view?.providers).toEqual([
-      { name: "Unknown DEX", iconUrl: undefined },
+      {
+        name: "StellarBroker",
+        iconUrl: `${ICONS}/stellar-broker.png`,
+      },
+    ]);
+  });
+
+  it("uses the hop's icon for an unlisted venue instead of deriving one", () => {
+    const view = build(
+      route([
+        {
+          share: "1",
+          hops: [
+            {
+              ...hop("Curve", "XLM", USDC),
+              icon: "https://icons.example/hop/curve.png",
+            },
+          ],
+        },
+      ]),
+    );
+
+    const curve = {
+      name: "Curve",
+      iconUrl: "https://icons.example/hop/curve.png",
+    };
+    expect(view?.paths[0].hopVenues).toEqual([curve]);
+    expect(view?.providers).toEqual([curve]);
+  });
+
+  it("falls through a listed venue's empty catalog icon to the hop's icon", () => {
+    const view = buildSwapRouteView({
+      route: route([
+        {
+          share: "1",
+          hops: [
+            {
+              ...hop("curve", "XLM", USDC, "p1"),
+              icon: "https://icons.example/hop/curve.png",
+            },
+          ],
+        },
+      ]),
+      protocols: [protocol("Curve", "")],
+      balanceItems: [],
+    });
+
+    expect(view?.providers).toEqual([
+      { name: "Curve", iconUrl: "https://icons.example/hop/curve.png" },
+    ]);
+  });
+
+  it("keeps the Stellar logo for stellar-dex even if a hop carries an icon", () => {
+    const view = build(
+      route([
+        {
+          share: "1",
+          hops: [
+            {
+              ...hop("stellar-dex", "XLM", USDC),
+              icon: "https://icons.example/hop/stellar-dex.png",
+            },
+          ],
+        },
+      ]),
+    );
+
+    expect(view?.providers).toEqual([
+      { name: "Stellar DEX", iconSource: logos.stellar },
     ]);
   });
 

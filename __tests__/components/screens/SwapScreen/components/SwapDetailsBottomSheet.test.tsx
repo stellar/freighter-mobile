@@ -4,6 +4,7 @@ import { buildSwapRouteView } from "components/screens/SwapScreen/helpers/swapRo
 import { DiscoverProtocol, SwapRoute } from "config/types";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
+import { Image } from "react-native";
 
 const USDC = "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const EURC = "EURC:GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2";
@@ -28,7 +29,13 @@ const splitRoute: SwapRoute = {
       share: "0.68",
       hops: [
         { venue: "Aquarius", from: "XLM", to: EURC, pool: "p1" },
-        { venue: "Soroswap", from: EURC, to: USDC, pool: "p2" },
+        {
+          venue: "Soroswap",
+          from: EURC,
+          to: USDC,
+          pool: "p2",
+          icon: "https://icons.example/hop/soroswap.png",
+        },
       ],
     },
     {
@@ -147,7 +154,7 @@ describe("SwapDetailsBottomSheet", () => {
     expect(steps.queryByText("Amount")).toBeNull();
   });
 
-  it("gives an unlisted venue the generic icon", () => {
+  it("gives an unlisted venue the icon on its hop", () => {
     const { getByTestId, getAllByTestId } = renderSheet(splitRoute);
     fireEvent.press(getByTestId("swap-details-route-row"));
 
@@ -156,9 +163,9 @@ describe("SwapDetailsBottomSheet", () => {
     expect(within(providers[0]).getByText("Aquarius")).toBeTruthy();
     expect(within(providers[0]).getByTestId("swap-venue-icon")).toBeTruthy();
     expect(within(providers[1]).getByText("Soroswap")).toBeTruthy();
-    expect(
-      within(providers[1]).getByTestId("swap-venue-icon-generic"),
-    ).toBeTruthy();
+    expect(within(providers[1]).UNSAFE_getByType(Image).props.source).toEqual({
+      uri: "https://icons.example/hop/soroswap.png",
+    });
   });
 
   it("previews at most three providers in the Route row, then +N", () => {
