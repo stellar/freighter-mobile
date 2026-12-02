@@ -30,7 +30,12 @@ Use **workflow_dispatch** to run E2E tests on demand:
 1. Open **Actions** → **Android E2E Tests** or **iOS E2E Tests**.
 2. Click **Run workflow**.
 3. Optionally set **ref** (commit hash) or leave empty for default branch.
-4. Run.
+4. iOS only: optionally set **xcode** to `27` to build with Xcode 27 and test on
+   iOS 27.2 simulators (`xcode-27-xlarge` runner). Pull request and push runs
+   always use Xcode 26.
+5. Run.
+
+From the command line: `gh workflow run ios-e2e.yml --ref <branch> -f xcode=27`.
 
 ## CI matrix & parallelism
 

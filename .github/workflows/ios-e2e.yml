@@ -15,6 +15,15 @@ on:
           "Commit hash to run tests on (leave empty for default workflow branch)"
         required: false
         type: string
+      xcode:
+        description:
+          "Xcode major version to build and test with. 27 runs on the xcode-27
+          runner image and iOS 27.2 simulators; pull request and push runs
+          always use 26."
+        required: false
+        type: choice
+        options: ["26", "27"]
+        default: "26"
 
 env:
   NODE_VERSION: "22"
@@ -77,8 +86,15 @@ jobs:
     if: >-
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: macos-26-xlarge
+    runs-on:
+      ${{ inputs.xcode == '27' && 'xcode-27-xlarge' || 'macos-26-xlarge' }}
     timeout-minutes: 120
+    env:
+      # Empty keeps the cap in scripts/setup-xcode-latest-stable.
+      MAX_XCODE_VERSION: ${{ inputs.xcode == '27' && '27.2' || '' }}
+      BUILD_SIMULATOR:
+        ${{ inputs.xcode == '27' && 'iPhone 18 Pro' || 'iPhone 17 Pro' }}
+      SIMULATOR_OS: ${{ inputs.xcode == '27' && '27.2' || '26.2' }}
     steps:
       - name: Checkout repo
         uses: actions/checkout@v5
@@ -170,7 +186,7 @@ jobs:
             -scheme freighter-mobile-dev \
             -configuration Release \
             -sdk iphonesimulator \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.2' \
+            -destination "platform=iOS Simulator,name=$BUILD_SIMULATOR,OS=$SIMULATOR_OS" \
             -derivedDataPath ./build \
             CODE_SIGNING_ALLOWED=YES \
             CODE_SIGN_IDENTITY="-" \
@@ -220,7 +236,8 @@ jobs:
   test:
     name: E2E ${{ matrix.flow-name }}
     needs: build
-    runs-on: macos-26-xlarge
+    runs-on:
+      ${{ inputs.xcode == '27' && 'xcode-27-xlarge' || 'macos-26-xlarge' }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -400,12 +417,20 @@ jobs:
             exit 1
           fi
 
+      # The xcode-27 image defaults to an older Xcode 27 than the build job
+      # selects; use the same one to drive the simulator.
+      - name: Set latest stable Xcode version
+        if: inputs.xcode == '27'
+        env:
+          MAX_XCODE_VERSION: "27.2"
+        run: ./scripts/setup-xcode-latest-stable
+
       - name: Boot iOS Simulator
         id: simulator
         uses: futureware-tech/simulator-action@v4
         with:
-          model: "iPhone 16e"
-          os_version: "26.2"
+          model: ${{ inputs.xcode == '27' && 'iPhone 17e' || 'iPhone 16e' }}
+          os_version: ${{ inputs.xcode == '27' && '27.2' || '26.2' }}
           wait_for_boot: false
           erase_before_boot: false
           shutdown_after_job: false
