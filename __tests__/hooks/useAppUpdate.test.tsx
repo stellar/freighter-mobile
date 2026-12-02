@@ -56,6 +56,7 @@ jest.mock("config/logger", () => ({
 
 jest.mock("helpers/localeUtils", () => ({
   getDeviceLanguage: jest.fn(() => "en"),
+  getRawDeviceLanguage: jest.fn(() => "en"),
 }));
 
 jest.mock("i18next", () => ({

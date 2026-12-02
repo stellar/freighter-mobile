@@ -1,7 +1,9 @@
 import { fireEvent, screen } from "@testing-library/react-native";
 import { PromoBannerCard } from "components/promoBanner/PromoBannerCard";
+import { getRawDeviceLanguage } from "helpers/localeUtils";
 import { PromoBanner } from "helpers/promoBanner";
 import { validPayload } from "helpers/promoBanner/fixtures";
+import { syncBannerTranslations } from "helpers/promoBannerText";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
 import * as RN from "react-native";
@@ -44,6 +46,9 @@ describe("PromoBannerCard", () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+    // The translation test's language and bundles, even when it fails.
+    syncBannerTranslations([]);
+    (getRawDeviceLanguage as jest.Mock).mockReturnValue("en");
   });
 
   it("renders the title and subtitle", () => {
@@ -206,5 +211,20 @@ describe("PromoBannerCard", () => {
     scheme.mockReturnValue("dark");
     renderCard(makeBanner());
     expect(screen.getByTestId("promo-banner-card-ethena-outline")).toBeTruthy();
+  });
+
+  it("shows its translations, and English for a string without one", () => {
+    (getRawDeviceLanguage as jest.Mock).mockReturnValue("pt");
+    const banner = makeBanner({
+      translations: {
+        pt: { "Meet Ethena on Stellar": "Conheça a Ethena na Stellar" },
+      },
+    });
+    syncBannerTranslations([banner]);
+
+    renderCard(banner);
+
+    expect(screen.getByText("Conheça a Ethena na Stellar")).toBeTruthy();
+    expect(screen.getByText("USDe and sUSDe are now available.")).toBeTruthy();
   });
 });

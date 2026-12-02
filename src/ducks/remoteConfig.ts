@@ -8,6 +8,7 @@ import {
   PromoBannerState,
   readPromoBannerFlags,
 } from "helpers/promoBannerFlags";
+import { syncBannerTranslations } from "helpers/promoBannerText";
 import { getBundleId, getVersion } from "react-native-device-info";
 import { ANALYTICS_CONFIG } from "services/analytics/constants";
 import { getExperimentClient } from "services/analytics/core";
@@ -229,7 +230,14 @@ export const useRemoteConfigStore = create<RemoteConfigState>()((set, get) => ({
       // Set on every successful fetch, so a banner whose flag was switched
       // off goes away. A failed fetch never reaches this line and keeps the
       // banners from the last good one.
-      set(readPromoBannerFlags(allVariants, PROMO_BANNER_IMAGE_HOSTS));
+      const bannerState = readPromoBannerFlags(
+        allVariants,
+        PROMO_BANNER_IMAGE_HOSTS,
+      );
+      // Before the banners reach the store, so a card never draws ahead of
+      // its translations.
+      syncBannerTranslations(bannerState.promoBanners);
+      set(bannerState);
 
       // Mark as initialized after successful fetch
       set({ isInitialized: true });
