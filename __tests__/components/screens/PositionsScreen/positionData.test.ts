@@ -4,6 +4,15 @@ import {
   TransactionBuilder,
   xdr,
 } from "@stellar/stellar-sdk";
+import {
+  FOO_CONTRACT,
+  NATIVE_SAC,
+  POOL_ID,
+  USDC_ISSUER,
+  USDC_SAC,
+  earnOffer,
+  earnOption,
+} from "__tests__/support/positionFixtures";
 import BigNumber from "bignumber.js";
 import { projectAnnualEarnings } from "components/screens/PositionsScreen/helpers/earnProjection";
 import { formatActivityDate } from "components/screens/PositionsScreen/helpers/formatActivityDate";
@@ -20,32 +29,21 @@ import {
 } from "helpers/blend";
 
 const networkDetails = mapNetworkToNetworkDetails(NETWORKS.PUBLIC);
-const POOL_ID = "CBAKAZUEJBAFA2DCGBRS2WKJT3FNIMJBHTFL76AY7XMAVEINQNNIQWAO";
-const USDC_ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
-const USDC_SAC = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
-const NATIVE_SAC = "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA";
 
 describe("projectAnnualEarnings", () => {
   const option = (
     assetId: string,
     supplyApy: number | null,
     overrides: Partial<BlendEarnAssetOption> = {},
-  ): BlendEarnAssetOption => ({
-    assetId,
-    symbol: null,
-    name: null,
-    decimals: 7,
-    pools: [
-      {
-        id: POOL_ID,
-        name: "Fixed v2.1",
-        supplyApy,
-        emissionsSupplyApr: 0.5,
-        suppliedUsd: 1,
-      },
-    ],
-    ...overrides,
-  });
+  ): BlendEarnAssetOption =>
+    earnOption({
+      assetId,
+      symbol: null,
+      pools: [
+        earnOffer({ supplyApy, emissionsSupplyApr: 0.5, suppliedUsd: 1 }),
+      ],
+      ...overrides,
+    });
 
   const balances = {
     XLM: {
@@ -151,8 +149,6 @@ describe("projectAnnualEarnings", () => {
   // A Soroban-only token's balance, `available` included, is in its smallest
   // unit.
   it("values a contract token's balance in whole tokens", () => {
-    const FOO_CONTRACT =
-      "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
     const result = projectAnnualEarnings({
       options: [option(FOO_CONTRACT, 0.05)],
       balances: {

@@ -1,47 +1,27 @@
 import {
+  POOL_ID,
+  USDC_SAC,
+  poolPosition,
+  supplyRow,
+} from "__tests__/support/positionFixtures";
+import {
   AWAITED_DEPOSIT_MS,
   buildAwaitedDeposit,
   hasDepositLanded,
 } from "components/screens/PositionsScreen/helpers/awaitedDeposit";
-import { BlendPoolPosition } from "config/blendTypes";
-import { NETWORKS, mapNetworkToNetworkDetails } from "config/constants";
+import { BlendAccountPositions, BlendPoolPosition } from "config/blendTypes";
+import { NETWORKS, PUBLIC_NETWORK_DETAILS } from "config/constants";
 import { usePositionsStore } from "ducks/positions";
 import { getBlendPositions } from "services/blend";
 
-jest.mock("services/blend", () => ({
-  getBlendPositions: jest.fn(),
-  getBlendPools: jest.fn(),
-  getBlendEarnOptions: jest.fn(),
-}));
+jest.mock("services/blend");
 
-const mockGetBlendPositions = getBlendPositions as jest.Mock;
-const POOL_ID = "CBAKAZUEJBAFA2DCGBRS2WKJT3FNIMJBHTFL76AY7XMAVEINQNNIQWAO";
-const USDC_SAC = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
-const networkDetails = mapNetworkToNetworkDetails(NETWORKS.PUBLIC);
+const mockGetBlendPositions = jest.mocked(getBlendPositions);
+const networkDetails = PUBLIC_NETWORK_DETAILS;
 
-const pool = (totalTokens = "5000000000"): BlendPoolPosition => ({
-  protocol: "blend",
-  poolId: POOL_ID,
-  name: "Fixed v2.1",
-  netUsd: 500,
-  suppliedUsd: 500,
-  netApy: 0.1,
-  supply: [
-    {
-      assetId: USDC_SAC,
-      symbol: "USDC",
-      name: null,
-      decimals: 7,
-      totalTokens,
-      usdValue: 500,
-      apy: 0.1,
-      emissionsApr: null,
-      interestEarned: "0",
-      interestEarnedUsd: 0,
-      priceUsd: 1,
-    },
-  ],
-});
+/** Earn's pool, holding `totalTokens` USDC in its smallest unit. */
+const pool = (totalTokens = "5000000000"): BlendPoolPosition =>
+  poolPosition({ supply: [supplyRow({ totalTokens })] });
 
 const deferred = <T>() => {
   let resolve: (value: T) => void = () => {};
@@ -76,8 +56,8 @@ describe("usePositionsStore", () => {
   });
 
   it("never lets a slow, older read replace a newer one", async () => {
-    const first = deferred<unknown>();
-    const second = deferred<unknown>();
+    const first = deferred<BlendAccountPositions>();
+    const second = deferred<BlendAccountPositions>();
     mockGetBlendPositions
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(second.promise);
@@ -105,7 +85,7 @@ describe("usePositionsStore", () => {
       .getState()
       .fetchPositions({ publicKey: "GA", network: NETWORKS.PUBLIC });
 
-    const pending = deferred<unknown>();
+    const pending = deferred<BlendAccountPositions>();
     mockGetBlendPositions.mockReturnValueOnce(pending.promise);
     const read = usePositionsStore
       .getState()

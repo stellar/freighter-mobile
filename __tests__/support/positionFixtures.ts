@@ -1,6 +1,9 @@
+import BigNumber from "bignumber.js";
 import {
   BlendCatalogPool,
   BlendCatalogReserve,
+  BlendEarnAssetOption,
+  BlendEarnPool,
   BlendPoolPosition,
   BlendSupplyPosition,
 } from "config/blendTypes";
@@ -84,4 +87,42 @@ export const catalogPool = (
   backstopUsd: 50000,
   reserves: [catalogReserve()],
   ...overrides,
+});
+
+/** Earn's pool offering a token, at 16.94% supply interest. */
+export const earnOffer = (
+  overrides: Partial<BlendEarnPool> = {},
+): BlendEarnPool => ({
+  id: POOL_ID,
+  name: "Fixed v2.1",
+  supplyApy: 0.1694,
+  emissionsSupplyApr: null,
+  suppliedUsd: null,
+  ...overrides,
+});
+
+/** USDC in the earn catalog, offered by Earn's pool. */
+export const earnOption = (
+  overrides: Partial<BlendEarnAssetOption> = {},
+): BlendEarnAssetOption => ({
+  assetId: USDC_SAC,
+  symbol: "USDC",
+  name: null,
+  decimals: 7,
+  pools: [earnOffer()],
+  ...overrides,
+});
+
+/** The wallet's priced USDC, at $1, keyed as the balances store keys it. */
+export const pricedUsdcBalance = (amount: number) => ({
+  [`USDC:${USDC_ISSUER}`]: {
+    token: {
+      code: "USDC",
+      issuer: { key: USDC_ISSUER },
+      type: "credit_alphanum4",
+    },
+    total: new BigNumber(amount),
+    available: new BigNumber(amount),
+    currentPrice: new BigNumber(1),
+  },
 });

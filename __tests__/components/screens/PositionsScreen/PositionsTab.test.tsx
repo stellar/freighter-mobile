@@ -1,21 +1,25 @@
 import { fireEvent } from "@testing-library/react-native";
 import {
   POOL_ID,
-  USDC_SAC,
   catalogPool,
+  earnOffer,
+  earnOption,
   poolPosition,
+  pricedUsdcBalance,
   supplyRow,
 } from "__tests__/support/positionFixtures";
-import BigNumber from "bignumber.js";
+import {
+  setEarnOptions,
+  setLoadedPositions,
+  setPoolsCatalog,
+} from "__tests__/support/positionsStore";
 import { PositionsTab } from "components/screens/PositionsScreen/components/PositionsTab";
 import { NETWORKS } from "config/constants";
 import { useAuthenticationStore } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
-import { positionsKeyFor, usePositionsStore } from "ducks/positions";
+import { usePositionsStore } from "ducks/positions";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
-
-const PUBLIC_KEY = "GACCOUNT";
 
 jest.mock("hooks/useGetActiveAccount", () => ({
   __esModule: true,
@@ -28,16 +32,6 @@ const props = () => ({
   onDepositPress: jest.fn(),
   onStartEarningPress: jest.fn(),
 });
-
-/** The store as a successful read for this account leaves it. */
-const loaded = (positions = [poolPosition()]) =>
-  usePositionsStore.setState({
-    fetchedKey: positionsKeyFor(PUBLIC_KEY, NETWORKS.PUBLIC),
-    positions,
-    hasLoaded: true,
-    isLoading: false,
-    error: null,
-  });
 
 describe("PositionsTab", () => {
   beforeEach(() => {
@@ -53,11 +47,7 @@ describe("PositionsTab", () => {
   });
 
   it("never shows another account's positions while this one's load", () => {
-    usePositionsStore.setState({
-      fetchedKey: positionsKeyFor("GOTHER", NETWORKS.PUBLIC),
-      positions: [poolPosition()],
-      hasLoaded: true,
-    });
+    setLoadedPositions([poolPosition()], { publicKey: "GOTHER" });
 
     const { getByTestId, queryByTestId } = renderWithProviders(
       <PositionsTab {...props()} />,
@@ -68,11 +58,8 @@ describe("PositionsTab", () => {
   });
 
   it("says the positions couldn't load, never that there are none", () => {
-    usePositionsStore.setState({
-      fetchedKey: positionsKeyFor(PUBLIC_KEY, NETWORKS.PUBLIC),
-      hasLoaded: false,
-      error: "Network Error",
-    });
+    setLoadedPositions([], { hasLoaded: false });
+    usePositionsStore.setState({ error: "Network Error" });
 
     const { getByText, queryByTestId } = renderWithProviders(
       <PositionsTab {...props()} />,
@@ -84,7 +71,7 @@ describe("PositionsTab", () => {
 
   describe("with positions", () => {
     it("shows each pool's name, total, gain and net APY", () => {
-      loaded();
+      setLoadedPositions();
 
       const { getByTestId, getByText } = renderWithProviders(
         <PositionsTab {...props()} />,
@@ -104,7 +91,7 @@ describe("PositionsTab", () => {
     });
 
     it("reads an unknown gain and rate as --, never as zero", () => {
-      loaded([
+      setLoadedPositions([
         poolPosition({
           netApy: null,
           supply: [supplyRow({ interestEarnedUsd: null })],
@@ -122,11 +109,8 @@ describe("PositionsTab", () => {
     });
 
     it("marks a frozen pool's card", () => {
-      loaded();
-      usePositionsStore.setState({
-        pools: [catalogPool({ status: "ADMIN_FROZEN" })],
-        poolsNetwork: NETWORKS.PUBLIC,
-      });
+      setLoadedPositions();
+      setPoolsCatalog([catalogPool({ status: "ADMIN_FROZEN" })]);
 
       const { getByTestId } = renderWithProviders(
         <PositionsTab {...props()} />,
@@ -138,7 +122,7 @@ describe("PositionsTab", () => {
     });
 
     it("marks no card frozen while its pool takes deposits, or before its status is known", () => {
-      loaded();
+      setLoadedPositions();
 
       const { queryByTestId, rerender } = renderWithProviders(
         <PositionsTab {...props()} />,
@@ -146,23 +130,17 @@ describe("PositionsTab", () => {
       expect(queryByTestId(`pool-card-frozen-${POOL_ID}`)).toBeNull();
 
       // Another network's catalog says nothing about this one's pool.
-      usePositionsStore.setState({
-        pools: [catalogPool({ status: "FROZEN" })],
-        poolsNetwork: NETWORKS.TESTNET,
-      });
+      setPoolsCatalog([catalogPool({ status: "FROZEN" })], NETWORKS.TESTNET);
       rerender(<PositionsTab {...props()} />);
       expect(queryByTestId(`pool-card-frozen-${POOL_ID}`)).toBeNull();
 
-      usePositionsStore.setState({
-        pools: [catalogPool({ status: "ACTIVE" })],
-        poolsNetwork: NETWORKS.PUBLIC,
-      });
+      setPoolsCatalog([catalogPool({ status: "ACTIVE" })]);
       rerender(<PositionsTab {...props()} />);
       expect(queryByTestId(`pool-card-frozen-${POOL_ID}`)).toBeNull();
     });
 
     it("opens a pool from its card", () => {
-      loaded();
+      setLoadedPositions();
       const tabProps = props();
 
       const { getByTestId } = renderWithProviders(
@@ -176,7 +154,7 @@ describe("PositionsTab", () => {
     });
 
     it("ends the list with Deposit where deposits are offered", () => {
-      loaded();
+      setLoadedPositions();
       const tabProps = props();
 
       const { getByTestId } = renderWithProviders(
@@ -188,7 +166,7 @@ describe("PositionsTab", () => {
     });
 
     it("offers no Deposit while deposits are off", () => {
-      loaded();
+      setLoadedPositions();
 
       const { queryByTestId } = renderWithProviders(
         <PositionsTab {...props()} canDeposit={false} />,
@@ -200,42 +178,10 @@ describe("PositionsTab", () => {
 
   describe("with nothing supplied", () => {
     it("projects a year of earnings on the tokens the wallet holds", () => {
-      loaded([]);
-      usePositionsStore.setState({
-        earnOptions: [
-          {
-            assetId: USDC_SAC,
-            symbol: "USDC",
-            name: null,
-            decimals: 7,
-            pools: [
-              {
-                id: POOL_ID,
-                name: "Fixed v2.1",
-                supplyApy: 0.1,
-                emissionsSupplyApr: null,
-                suppliedUsd: null,
-              },
-            ],
-          },
-        ],
-        earnOptionsNetwork: NETWORKS.PUBLIC,
-      });
+      setLoadedPositions([]);
+      setEarnOptions([earnOption({ pools: [earnOffer({ supplyApy: 0.1 })] })]);
       useBalancesStore.setState({
-        pricedBalances: {
-          "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN": {
-            token: {
-              code: "USDC",
-              issuer: {
-                key: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
-              },
-              type: "credit_alphanum4",
-            },
-            total: new BigNumber(500),
-            available: new BigNumber(500),
-            currentPrice: new BigNumber(1),
-          },
-        } as never,
+        pricedBalances: pricedUsdcBalance(500) as never,
       });
 
       const { getByTestId } = renderWithProviders(
@@ -249,27 +195,8 @@ describe("PositionsTab", () => {
     });
 
     it("falls back to the best rate on offer when the wallet holds none of it", () => {
-      loaded([]);
-      usePositionsStore.setState({
-        earnOptions: [
-          {
-            assetId: USDC_SAC,
-            symbol: "USDC",
-            name: null,
-            decimals: 7,
-            pools: [
-              {
-                id: POOL_ID,
-                name: "Fixed v2.1",
-                supplyApy: 0.1694,
-                emissionsSupplyApr: null,
-                suppliedUsd: null,
-              },
-            ],
-          },
-        ],
-        earnOptionsNetwork: NETWORKS.PUBLIC,
-      });
+      setLoadedPositions([]);
+      setEarnOptions([earnOption()]);
 
       const { getByTestId } = renderWithProviders(
         <PositionsTab {...props()} />,
@@ -281,7 +208,7 @@ describe("PositionsTab", () => {
     });
 
     it("leaves the projection out without the catalog", () => {
-      loaded([]);
+      setLoadedPositions([]);
 
       const { getByTestId, queryByTestId } = renderWithProviders(
         <PositionsTab {...props()} />,
@@ -292,27 +219,11 @@ describe("PositionsTab", () => {
     });
 
     it("ignores another network's catalog", () => {
-      loaded([]);
-      usePositionsStore.setState({
-        earnOptions: [
-          {
-            assetId: USDC_SAC,
-            symbol: "USDC",
-            name: null,
-            decimals: 7,
-            pools: [
-              {
-                id: POOL_ID,
-                name: null,
-                supplyApy: 0.1,
-                emissionsSupplyApr: null,
-                suppliedUsd: null,
-              },
-            ],
-          },
-        ],
-        earnOptionsNetwork: NETWORKS.TESTNET,
-      });
+      setLoadedPositions([]);
+      setEarnOptions(
+        [earnOption({ pools: [earnOffer({ name: null, supplyApy: 0.1 })] })],
+        NETWORKS.TESTNET,
+      );
 
       const { queryByTestId } = renderWithProviders(
         <PositionsTab {...props()} />,
@@ -322,7 +233,7 @@ describe("PositionsTab", () => {
     });
 
     it("starts Earn from the card where deposits are offered", () => {
-      loaded([]);
+      setLoadedPositions([]);
       const tabProps = props();
 
       const { getByTestId } = renderWithProviders(
@@ -334,7 +245,7 @@ describe("PositionsTab", () => {
     });
 
     it("keeps the card, without its button, while deposits are off", () => {
-      loaded([]);
+      setLoadedPositions([]);
 
       const { getByTestId, queryByTestId } = renderWithProviders(
         <PositionsTab {...props()} canDeposit={false} />,

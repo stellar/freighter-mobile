@@ -1,3 +1,4 @@
+import { POOL_ID } from "__tests__/support/positionFixtures";
 import { AnalyticsEvent } from "config/analyticsConfig";
 import {
   trackEarnPoolDetailsTabSelected,
@@ -13,8 +14,6 @@ jest.mock("services/analytics/core", () => ({
 }));
 
 const { track } = jest.requireMock("services/analytics/core");
-
-const POOL_ID = "CBAKAZUEJBAFA2DCGBRS2WKJT3FNIMJBHTFL76AY7XMAVEINQNNIQWAO";
 
 // The payloads are the extension's, property for property, so both
 // platforms land in one funnel.

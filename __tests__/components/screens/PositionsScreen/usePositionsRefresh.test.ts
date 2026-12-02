@@ -14,6 +14,11 @@ import {
 import { BlendPoolPosition } from "config/blendTypes";
 import { NETWORKS } from "config/constants";
 import { positionsKeyFor, usePositionsStore } from "ducks/positions";
+import {
+  getBlendEarnOptions,
+  getBlendPools,
+  getBlendPositions,
+} from "services/blend";
 
 // Focus is the caller screen's; here it's always focused.
 jest.mock("@react-navigation/native", () => ({
@@ -23,14 +28,11 @@ jest.mock("@react-navigation/native", () => ({
     require("react").useEffect(effect, [effect]),
 }));
 
-const mockGetBlendPositions = jest.fn();
-const mockGetBlendPools = jest.fn();
-const mockGetBlendEarnOptions = jest.fn();
-jest.mock("services/blend", () => ({
-  getBlendPositions: (...args: unknown[]) => mockGetBlendPositions(...args),
-  getBlendPools: (...args: unknown[]) => mockGetBlendPools(...args),
-  getBlendEarnOptions: (...args: unknown[]) => mockGetBlendEarnOptions(...args),
-}));
+jest.mock("services/blend");
+
+const mockGetBlendPositions = jest.mocked(getBlendPositions);
+const mockGetBlendPools = jest.mocked(getBlendPools);
+const mockGetBlendEarnOptions = jest.mocked(getBlendEarnOptions);
 
 const PUBLIC_KEY = "GACCOUNT";
 const params = {

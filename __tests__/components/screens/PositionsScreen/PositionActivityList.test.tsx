@@ -13,6 +13,10 @@ import { toPositionTokenRows } from "components/screens/PositionsScreen/helpers/
 import { NETWORKS, mapNetworkToNetworkDetails } from "config/constants";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
+import {
+  trackPositionsActivityDetailsAction,
+  trackPositionsActivityRowSelected,
+} from "services/analytics/positions";
 
 const networkDetails = mapNetworkToNetworkDetails(NETWORKS.PUBLIC);
 const [row] = toPositionTokenRows({ position: poolPosition(), networkDetails });
@@ -24,25 +28,16 @@ jest.mock(
 );
 
 // The sheet's content renders in place, as if presented.
-jest.mock("components/BottomSheet", () => ({
-  __esModule: true,
-  default: ({ customContent }: { customContent: React.ReactNode }) =>
-    customContent,
-}));
+jest.mock("components/BottomSheet", () =>
+  jest.requireActual("__tests__/support/bottomSheetMock"),
+);
 
 // The receipt reads the date and fee off the network.
 jest.mock("services/stellar", () => ({
   getTransactionDetails: jest.fn(() => Promise.resolve(null)),
 }));
 
-const mockTrackRowSelected = jest.fn();
-const mockTrackDetailsAction = jest.fn();
-jest.mock("services/analytics/positions", () => ({
-  trackPositionsActivityRowSelected: (...args: unknown[]) =>
-    mockTrackRowSelected(...args),
-  trackPositionsActivityDetailsAction: (...args: unknown[]) =>
-    mockTrackDetailsAction(...args),
-}));
+jest.mock("services/analytics/positions");
 
 const mockOpenInAppBrowser = jest.fn(() => Promise.resolve());
 jest.mock("hooks/useInAppBrowser", () => ({
@@ -132,7 +127,7 @@ describe("PositionActivityList", () => {
       assetCode: "USDC",
       activityType: "withdraw",
     };
-    expect(mockTrackRowSelected).toHaveBeenCalledWith(eventProps);
+    expect(trackPositionsActivityRowSelected).toHaveBeenCalledWith(eventProps);
     expect(getByText("Withdrew USDC")).toBeTruthy();
     expect(getByText("From")).toBeTruthy();
     expect(getByTestId("earn-withdraw-details-amount")).toHaveTextContent(
@@ -141,7 +136,7 @@ describe("PositionActivityList", () => {
 
     fireEvent.press(getByTestId("earn-withdraw-details-view-on-explorer"));
 
-    expect(mockTrackDetailsAction).toHaveBeenCalledWith({
+    expect(trackPositionsActivityDetailsAction).toHaveBeenCalledWith({
       ...eventProps,
       action: "explorer",
     });

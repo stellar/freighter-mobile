@@ -1,8 +1,9 @@
 import { fireEvent } from "@testing-library/react-native";
+import { resetMockSheets } from "__tests__/support/bottomSheetMock";
 import {
-  findMockSheet,
-  resetMockSheets,
-} from "__tests__/support/bottomSheetMock";
+  expectFrozenSheetOpened,
+  findFrozenSheet,
+} from "__tests__/support/poolFrozenSheet";
 import {
   NATIVE_SAC,
   POOL_ID,
@@ -10,15 +11,23 @@ import {
   poolPosition,
   supplyRow,
 } from "__tests__/support/positionFixtures";
-import { PoolFrozenBottomSheet } from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
+import {
+  expectClosedItself,
+  makeStackNavigation,
+} from "__tests__/support/positionScreens";
+import {
+  setLoadedPositions,
+  setPoolsCatalog,
+} from "__tests__/support/positionsStore";
 import { PoolPositionScreen } from "components/screens/PositionsScreen";
 import { NETWORKS } from "config/constants";
 import { ROOT_NAVIGATOR_ROUTES } from "config/routes";
 import { useAuthenticationStore } from "ducks/auth";
-import { positionsKeyFor, usePositionsStore } from "ducks/positions";
+import { usePositionsStore } from "ducks/positions";
 import { useRemoteConfigStore } from "ducks/remoteConfig";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
+import { trackPositionsRowSelected } from "services/analytics/positions";
 
 jest.mock("hooks/useGetActiveAccount", () => ({
   __esModule: true,
@@ -26,48 +35,18 @@ jest.mock("hooks/useGetActiveAccount", () => ({
 }));
 
 // Refreshing runs on focus, which needs a navigator.
-jest.mock(
-  "components/screens/PositionsScreen/hooks/usePositionsRefresh",
-  () => ({ usePositionsRefresh: jest.fn() }),
-);
-
-const mockTrackRowSelected = jest.fn();
-jest.mock("services/analytics/positions", () => ({
-  trackPositionsRowSelected: (...args: unknown[]) =>
-    mockTrackRowSelected(...args),
-}));
-
-const mockTrackPoolDetailsOpened = jest.fn();
-const mockTrackFrozenInfoOpened = jest.fn();
-jest.mock("services/analytics/earn", () => ({
-  POOL_FROZEN_INFO_SOURCE: jest.requireActual("services/analytics/earn")
-    .POOL_FROZEN_INFO_SOURCE,
-  trackEarnPoolDetailsOpened: (...args: unknown[]) =>
-    mockTrackPoolDetailsOpened(...args),
-  trackEarnPoolFrozenInfoOpened: (...args: unknown[]) =>
-    mockTrackFrozenInfoOpened(...args),
-}));
-
+jest.mock("components/screens/PositionsScreen/hooks/usePositionsRefresh");
+jest.mock("services/analytics/positions");
 jest.mock("components/BottomSheet", () =>
   jest.requireActual("__tests__/support/bottomSheetMock"),
 );
 
-const navigation = {
-  navigate: jest.fn(),
-  dispatch: jest.fn(),
-  getState: () => ({ key: "root-stack" }),
-  setOptions: jest.fn(),
-};
+const { track: mockTrack } = jest.requireMock("services/analytics/core");
+
+const navigation = makeStackNavigation();
 
 /** This screen closing itself, wherever it is in the stack. */
-const closedItself = () =>
-  expect(navigation.dispatch).toHaveBeenCalledWith(
-    expect.objectContaining({
-      type: "GO_BACK",
-      source: "pool-route",
-      target: "root-stack",
-    }),
-  );
+const closedItself = () => expectClosedItself(navigation, "pool-route");
 
 const renderScreen = () =>
   renderWithProviders(
@@ -76,16 +55,6 @@ const renderScreen = () =>
       route={{ key: "pool-route", params: { poolId: POOL_ID } } as never}
     />,
   );
-
-const setPositions = (
-  positions = [poolPosition()],
-  { hasLoaded = true } = {},
-) =>
-  usePositionsStore.setState({
-    fetchedKey: positionsKeyFor("GACCOUNT", NETWORKS.PUBLIC),
-    positions,
-    hasLoaded,
-  });
 
 describe("PoolPositionScreen", () => {
   beforeEach(() => {
@@ -100,7 +69,7 @@ describe("PoolPositionScreen", () => {
   });
 
   it("shows the pool's total, its gain on principal and each supplied token", () => {
-    setPositions();
+    setLoadedPositions();
 
     const { getByTestId, getByText } = renderScreen();
 
@@ -122,7 +91,7 @@ describe("PoolPositionScreen", () => {
   });
 
   it("names native XLM as the wallet does", () => {
-    setPositions([
+    setLoadedPositions([
       poolPosition({
         supply: [
           supplyRow({
@@ -145,18 +114,19 @@ describe("PoolPositionScreen", () => {
   });
 
   it("opens a token's position, reporting the row and the pool details it shows", () => {
-    setPositions();
+    setLoadedPositions();
 
     const { getByTestId } = renderScreen();
     fireEvent.press(getByTestId("position-row-USDC"));
 
-    expect(mockTrackRowSelected).toHaveBeenCalledWith({
+    expect(trackPositionsRowSelected).toHaveBeenCalledWith({
       poolId: POOL_ID,
       protocol: "blend",
       assetCode: "USDC",
     });
-    expect(mockTrackPoolDetailsOpened).toHaveBeenCalledWith({
-      poolId: POOL_ID,
+    expect(mockTrack).toHaveBeenCalledWith("earn.pool_details_opened", {
+      protocol: "blend",
+      pool_id: POOL_ID,
       source: "position_row",
     });
     expect(navigation.navigate).toHaveBeenCalledWith(
@@ -173,14 +143,9 @@ describe("PoolPositionScreen", () => {
   // still be withdrawn, so the warning is one quiet line, explaining the
   // card's Frozen badge.
   describe("a frozen pool", () => {
-    const frozenSheet = () => findMockSheet(PoolFrozenBottomSheet);
-
     beforeEach(() => {
-      setPositions();
-      usePositionsStore.setState({
-        pools: [catalogPool({ status: "FROZEN" })],
-        poolsNetwork: NETWORKS.PUBLIC,
-      });
+      setLoadedPositions();
+      setPoolsCatalog([catalogPool({ status: "FROZEN" })]);
     });
 
     it("says deposits are limited, under its figures and above its tokens", () => {
@@ -201,13 +166,12 @@ describe("PoolPositionScreen", () => {
 
       fireEvent.press(getByTestId("earn-pool-frozen-notice"));
 
-      expect(frozenSheet()?.ref.present).toHaveBeenCalledTimes(1);
-      expect(getByText("Why can't I deposit?")).toBeTruthy();
-      expect(mockTrackFrozenInfoOpened).toHaveBeenCalledWith({
+      expectFrozenSheetOpened({
         poolId: POOL_ID,
         poolStatus: "FROZEN",
         source: "pool_card",
       });
+      expect(getByText("Why can't I deposit?")).toBeTruthy();
     });
 
     it("closes the sheet with Got it", () => {
@@ -215,20 +179,17 @@ describe("PoolPositionScreen", () => {
 
       fireEvent.press(getByTestId("earn-pool-frozen-sheet-action"));
 
-      expect(frozenSheet()?.ref.dismiss).toHaveBeenCalledTimes(1);
+      expect(findFrozenSheet()?.ref.dismiss).toHaveBeenCalledTimes(1);
     });
   });
 
   it("shows no frozen notice while the pool takes deposits, or before its status is known", () => {
-    setPositions();
+    setLoadedPositions();
 
     const { queryByTestId, rerender } = renderScreen();
     expect(queryByTestId("earn-pool-frozen-notice")).toBeNull();
 
-    usePositionsStore.setState({
-      pools: [catalogPool({ status: "ACTIVE" })],
-      poolsNetwork: NETWORKS.PUBLIC,
-    });
+    setPoolsCatalog([catalogPool({ status: "ACTIVE" })]);
     rerender(
       <PoolPositionScreen
         navigation={navigation as never}
@@ -239,7 +200,7 @@ describe("PoolPositionScreen", () => {
   });
 
   it("closes when a refresh drops the pool", () => {
-    setPositions([]);
+    setLoadedPositions([]);
 
     renderScreen();
 
@@ -247,7 +208,7 @@ describe("PoolPositionScreen", () => {
   });
 
   it("closes when Positions go away", () => {
-    setPositions();
+    setLoadedPositions();
     useRemoteConfigStore.setState({ positions_enabled: false });
 
     renderScreen();
@@ -256,7 +217,7 @@ describe("PoolPositionScreen", () => {
   });
 
   it("stays open while this account's positions haven't loaded", () => {
-    setPositions([], { hasLoaded: false });
+    setLoadedPositions([], { hasLoaded: false });
 
     renderScreen();
 

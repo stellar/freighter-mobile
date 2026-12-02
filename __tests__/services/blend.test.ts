@@ -1,3 +1,4 @@
+import { OTHER_POOL_ID, USDC_SAC } from "__tests__/support/positionFixtures";
 import { BLEND_FIXED_POOL_IDS } from "config/blend";
 import { NETWORKS } from "config/constants";
 import { freighterBackendV2 } from "services/backend";
@@ -16,10 +17,6 @@ const mockGet = freighterBackendV2.get as jest.Mock;
 const mockPost = freighterBackendV2.post as jest.Mock;
 const networkDetails = { network: NETWORKS.PUBLIC } as never;
 const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
-const USDC_SAC = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
-/** A Blend pool other than the one Freighter supports on this network. */
-const OTHER_POOL_ID =
-  "CDVQVKOY2YSXS2IC7KN6MNASSHPAO7UN2UR2ON4OI2SKMFJNVAMDX6DP";
 const OTHER_SAC = "CDTKPWPLOURQA2SGTKTUQOWRCBZEORB4BWBOMJ3D3ZTQQSGE5F6JBQLV";
 
 beforeEach(() => jest.clearAllMocks());

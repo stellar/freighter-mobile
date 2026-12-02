@@ -1,19 +1,24 @@
 import { HeaderHeightContext } from "@react-navigation/elements";
 import { fireEvent, act, within } from "@testing-library/react-native";
+import { resetMockSheets } from "__tests__/support/bottomSheetMock";
 import {
-  findMockSheet,
-  resetMockSheets,
-} from "__tests__/support/bottomSheetMock";
+  expectFrozenSheetOpened,
+  findFrozenSheet,
+} from "__tests__/support/poolFrozenSheet";
 import {
   POOL_ID,
   catalogPool,
   poolPosition,
 } from "__tests__/support/positionFixtures";
+import {
+  setLoadedPositions,
+  setPoolsCatalog,
+} from "__tests__/support/positionsStore";
 import BigNumber from "bignumber.js";
 import { getFloatingTabBarClearance } from "components/FloatingTabBar/geometry";
 import { getNavigationHeaderHeight } from "components/layout/CustomNavigationHeader";
-import { PoolFrozenBottomSheet } from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
 import HomeScreen from "components/screens/HomeScreen";
+import { usePoolsCatalog } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
 import { BLEND_FIXED_POOL_IDS } from "config/blend";
 import { NETWORKS } from "config/constants";
 import {
@@ -23,12 +28,16 @@ import {
 } from "config/routes";
 import { useEarnStore } from "ducks/earn";
 import { TabType, useHomeTabsStore } from "ducks/homeTabs";
-import { positionsKeyFor, usePositionsStore } from "ducks/positions";
+import { usePositionsStore } from "ducks/positions";
 import { hostParentOf, renderWithProviders } from "helpers/testUtils";
 import React from "react";
 import * as RN from "react-native";
 import { StyleSheet } from "react-native";
 import { ReactTestInstance } from "react-test-renderer";
+import {
+  trackPositionsEmptyCtaSelected,
+  trackPositionsPoolSelected,
+} from "services/analytics/positions";
 
 /** The pool Earn offers on TESTNET, Home's network in these tests. */
 const TESTNET_POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.TESTNET]!;
@@ -352,28 +361,13 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
 
 // Positions refresh on focus, which needs a navigator; their own tests cover
 // them (usePositionsRefresh.test).
-const mockUsePoolsCatalog = jest.fn();
-jest.mock(
-  "components/screens/PositionsScreen/hooks/usePositionsRefresh",
-  () => ({
-    usePositionsRefresh: jest.fn(),
-    useAwaitedDepositFollow: jest.fn(),
-    usePoolsCatalog: (...args: unknown[]) => mockUsePoolsCatalog(...args),
-  }),
-);
+jest.mock("components/screens/PositionsScreen/hooks/usePositionsRefresh");
 
 jest.mock("components/BottomSheet", () =>
   jest.requireActual("__tests__/support/bottomSheetMock"),
 );
 
-const mockTrackPoolSelected = jest.fn();
-const mockTrackEmptyCtaSelected = jest.fn();
-jest.mock("services/analytics/positions", () => ({
-  trackPositionsPoolSelected: (...args: unknown[]) =>
-    mockTrackPoolSelected(...args),
-  trackPositionsEmptyCtaSelected: (...args: unknown[]) =>
-    mockTrackEmptyCtaSelected(...args),
-}));
+jest.mock("services/analytics/positions");
 
 // NativeWind doesn't turn classes into styles in tests, so a view's classes
 // are read off its `className`. They are arbitrary values on purpose: with its
@@ -1021,10 +1015,9 @@ describe("HomeScreen", () => {
     });
 
     const loadPositions = (positions = [poolPosition()]) =>
-      usePositionsStore.setState({
-        fetchedKey: positionsKeyFor("test-public-key", mockNetwork as never),
-        positions,
-        hasLoaded: true,
+      setLoadedPositions(positions, {
+        publicKey: "test-public-key",
+        network: mockNetwork as never,
       });
 
     beforeEach(() => {
@@ -1051,7 +1044,7 @@ describe("HomeScreen", () => {
       const { getByTestId } = renderWithProviders(<HomeScreen {...props} />);
       fireEvent.press(getByTestId(`pool-card-${POOL_ID}`));
 
-      expect(mockTrackPoolSelected).toHaveBeenCalledWith({
+      expect(trackPositionsPoolSelected).toHaveBeenCalledWith({
         poolId: POOL_ID,
         protocol: "blend",
       });
@@ -1071,7 +1064,7 @@ describe("HomeScreen", () => {
       const { getByTestId } = renderWithProviders(<HomeScreen {...props} />);
       fireEvent.press(getByTestId("positions-start-earning-button"));
 
-      expect(mockTrackEmptyCtaSelected).toHaveBeenCalled();
+      expect(trackPositionsEmptyCtaSelected).toHaveBeenCalled();
       expect(useEarnStore.getState().source).toBe("positions_empty");
       expect(
         (props.navigation as unknown as { navigate: jest.Mock }).navigate,
@@ -1112,7 +1105,7 @@ describe("HomeScreen", () => {
     it("reads the pool catalog wherever Earn takes deposits, Positions on or off", () => {
       renderHomeScreen();
 
-      expect(mockUsePoolsCatalog).toHaveBeenLastCalledWith({
+      expect(usePoolsCatalog).toHaveBeenLastCalledWith({
         network: "TESTNET",
         isNeeded: true,
       });
@@ -1124,7 +1117,7 @@ describe("HomeScreen", () => {
       };
       renderHomeScreen();
 
-      expect(mockUsePoolsCatalog).toHaveBeenLastCalledWith({
+      expect(usePoolsCatalog).toHaveBeenLastCalledWith({
         network: "TESTNET",
         isNeeded: false,
       });
@@ -1132,7 +1125,7 @@ describe("HomeScreen", () => {
       mockRemoteConfig = { ...positionsConfig(), earn_deposit: false };
       renderHomeScreen();
 
-      expect(mockUsePoolsCatalog).toHaveBeenLastCalledWith({
+      expect(usePoolsCatalog).toHaveBeenLastCalledWith({
         network: "TESTNET",
         isNeeded: true,
       });
@@ -1141,9 +1134,6 @@ describe("HomeScreen", () => {
     // A frozen pool takes no deposits, so Home's ways into Earn say so in a
     // sheet over Home instead of opening a picker with nothing to offer.
     describe("while Earn's pool is frozen", () => {
-      const { track: mockTrack } = jest.requireMock("services/analytics/core");
-      const frozenSheet = () => findMockSheet(PoolFrozenBottomSheet);
-
       const expectTurnedAway = (
         navigate: jest.Mock,
         source: "home" | "positions_pill" | "positions_empty",
@@ -1152,11 +1142,9 @@ describe("HomeScreen", () => {
           ROOT_NAVIGATOR_ROUTES.EARN_STACK,
           expect.anything(),
         );
-        expect(frozenSheet()?.ref.present).toHaveBeenCalledTimes(1);
-        expect(mockTrack).toHaveBeenCalledWith("earn.pool_frozen_info_opened", {
-          protocol: "blend",
-          pool_id: TESTNET_POOL_ID,
-          pool_status: "FROZEN",
+        expectFrozenSheetOpened({
+          poolId: TESTNET_POOL_ID,
+          poolStatus: "FROZEN",
           source,
         });
       };
@@ -1165,10 +1153,10 @@ describe("HomeScreen", () => {
         resetMockSheets();
         mockRemoteConfig = positionsConfig();
         mockBalances = { XLM: { total: new BigNumber(10) } };
-        usePositionsStore.setState({
-          pools: [catalogPool({ id: TESTNET_POOL_ID, status: "FROZEN" })],
-          poolsNetwork: "TESTNET" as never,
-        });
+        setPoolsCatalog(
+          [catalogPool({ id: TESTNET_POOL_ID, status: "FROZEN" })],
+          NETWORKS.TESTNET,
+        );
       });
 
       it("answers the Earn button with a sheet that says deposits are limited", () => {
@@ -1211,7 +1199,7 @@ describe("HomeScreen", () => {
 
         fireEvent.press(getByTestId("positions-start-earning-button"));
 
-        expect(mockTrackEmptyCtaSelected).toHaveBeenCalled();
+        expect(trackPositionsEmptyCtaSelected).toHaveBeenCalled();
         expectTurnedAway(
           (props.navigation as unknown as { navigate: jest.Mock }).navigate,
           "positions_empty",
@@ -1230,7 +1218,7 @@ describe("HomeScreen", () => {
         ).toHaveBeenCalledWith(ROOT_NAVIGATOR_ROUTES.EARN_STACK, {
           screen: EARN_ROUTES.EARN_TOKEN_PICKER_SCREEN,
         });
-        expect(frozenSheet()?.ref.present).not.toHaveBeenCalled();
+        expect(findFrozenSheet()?.ref.present).not.toHaveBeenCalled();
       });
     });
 

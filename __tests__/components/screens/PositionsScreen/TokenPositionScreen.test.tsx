@@ -1,8 +1,9 @@
 import { fireEvent, within } from "@testing-library/react-native";
+import { resetMockSheets } from "__tests__/support/bottomSheetMock";
 import {
-  findMockSheet,
-  resetMockSheets,
-} from "__tests__/support/bottomSheetMock";
+  expectFrozenSheetOpened,
+  findFrozenSheet,
+} from "__tests__/support/poolFrozenSheet";
 import {
   OTHER_POOL_ID,
   POOL_ID,
@@ -11,20 +12,29 @@ import {
   catalogPool,
   catalogReserve,
   poolPosition,
+  pricedUsdcBalance,
   supplyRow,
 } from "__tests__/support/positionFixtures";
+import {
+  expectClosedItself,
+  makeStackNavigation,
+} from "__tests__/support/positionScreens";
+import {
+  setLoadedPositions,
+  setPoolsCatalog,
+} from "__tests__/support/positionsStore";
 import BigNumber from "bignumber.js";
-import { PoolFrozenBottomSheet } from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
 import { TokenPositionScreen } from "components/screens/PositionsScreen";
 import { NETWORKS } from "config/constants";
 import { EARN_ROUTES, ROOT_NAVIGATOR_ROUTES } from "config/routes";
 import { useAuthenticationStore } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
 import { useEarnStore } from "ducks/earn";
-import { positionsKeyFor, usePositionsStore } from "ducks/positions";
+import { usePositionsStore } from "ducks/positions";
 import { useRemoteConfigStore } from "ducks/remoteConfig";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
+import { trackEarnPoolDetailsTabSelected } from "services/analytics/positions";
 
 jest.mock("hooks/useGetActiveAccount", () => ({
   __esModule: true,
@@ -32,39 +42,16 @@ jest.mock("hooks/useGetActiveAccount", () => ({
 }));
 
 // Refreshing runs on focus, which needs a navigator.
-jest.mock(
-  "components/screens/PositionsScreen/hooks/usePositionsRefresh",
-  () => ({ usePositionsRefresh: jest.fn() }),
-);
-
-const mockTrackTabSelected = jest.fn();
-jest.mock("services/analytics/positions", () => ({
-  trackEarnPoolDetailsTabSelected: (...args: unknown[]) =>
-    mockTrackTabSelected(...args),
-  trackPositionsActivityRowSelected: jest.fn(),
-  trackPositionsActivityDetailsAction: jest.fn(),
-}));
-
+jest.mock("components/screens/PositionsScreen/hooks/usePositionsRefresh");
+jest.mock("services/analytics/positions");
 jest.mock("components/BottomSheet", () =>
   jest.requireActual("__tests__/support/bottomSheetMock"),
 );
 
-const navigation = {
-  navigate: jest.fn(),
-  dispatch: jest.fn(),
-  getState: () => ({ key: "root-stack" }),
-  setOptions: jest.fn(),
-};
+const navigation = makeStackNavigation();
 
 /** This screen closing itself, wherever it is in the stack. */
-const closedItself = () =>
-  expect(navigation.dispatch).toHaveBeenCalledWith(
-    expect.objectContaining({
-      type: "GO_BACK",
-      source: "token-route",
-      target: "root-stack",
-    }),
-  );
+const closedItself = () => expectClosedItself(navigation, "token-route");
 
 const renderScreen = (poolId = POOL_ID) =>
   renderWithProviders(
@@ -79,26 +66,6 @@ const renderScreen = (poolId = POOL_ID) =>
     />,
   );
 
-const setPositions = (positions = [poolPosition()]) =>
-  usePositionsStore.setState({
-    fetchedKey: positionsKeyFor("GACCOUNT", NETWORKS.PUBLIC),
-    positions,
-    hasLoaded: true,
-  });
-
-const usdcBalance = (amount: number) => ({
-  [`USDC:${USDC_ISSUER}`]: {
-    token: {
-      code: "USDC",
-      issuer: { key: USDC_ISSUER },
-      type: "credit_alphanum4",
-    },
-    total: new BigNumber(amount),
-    available: new BigNumber(amount),
-    currentPrice: new BigNumber(1),
-  },
-});
-
 describe("TokenPositionScreen", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -111,12 +78,11 @@ describe("TokenPositionScreen", () => {
       positions_enabled: true,
       earn_deposit: true,
     });
-    useBalancesStore.setState({ pricedBalances: usdcBalance(25) as never });
-    usePositionsStore.setState({
-      pools: [catalogPool()],
-      poolsNetwork: NETWORKS.PUBLIC,
+    useBalancesStore.setState({
+      pricedBalances: pricedUsdcBalance(25) as never,
     });
-    setPositions();
+    setPoolsCatalog([catalogPool()]);
+    setLoadedPositions();
   });
 
   describe("Your position", () => {
@@ -158,7 +124,7 @@ describe("TokenPositionScreen", () => {
     });
 
     it("reads unknown figures as --, never as zero", () => {
-      setPositions([
+      setLoadedPositions([
         poolPosition({
           supply: [
             supplyRow({ usdValue: null, interestEarnedUsd: null, apy: null }),
@@ -184,7 +150,7 @@ describe("TokenPositionScreen", () => {
       expect(
         getByText(/Deposit supported tokens into Blend's Fixed v2.1 Pool/),
       ).toBeTruthy();
-      expect(mockTrackTabSelected).toHaveBeenCalledWith({
+      expect(trackEarnPoolDetailsTabSelected).toHaveBeenCalledWith({
         poolId: POOL_ID,
         tab: "overview",
       });
@@ -195,7 +161,7 @@ describe("TokenPositionScreen", () => {
 
       fireEvent.press(getByTestId("position-tabs-your_position"));
 
-      expect(mockTrackTabSelected).not.toHaveBeenCalled();
+      expect(trackEarnPoolDetailsTabSelected).not.toHaveBeenCalled();
     });
   });
 
@@ -225,7 +191,9 @@ describe("TokenPositionScreen", () => {
     });
 
     it("opens the token picker when the wallet holds none of the token", () => {
-      useBalancesStore.setState({ pricedBalances: usdcBalance(0) as never });
+      useBalancesStore.setState({
+        pricedBalances: pricedUsdcBalance(0) as never,
+      });
 
       const { getByTestId } = renderScreen();
 
@@ -246,7 +214,7 @@ describe("TokenPositionScreen", () => {
       useBalancesStore.setState({
         pricedBalances: {
           [`USDC:${USDC_ISSUER}`]: {
-            ...usdcBalance(25)[`USDC:${USDC_ISSUER}`],
+            ...pricedUsdcBalance(25)[`USDC:${USDC_ISSUER}`],
             available: new BigNumber(0),
           },
         } as never,
@@ -270,10 +238,8 @@ describe("TokenPositionScreen", () => {
     });
 
     it("isn't offered for a pool Earn doesn't offer", () => {
-      setPositions([poolPosition({ poolId: OTHER_POOL_ID })]);
-      usePositionsStore.setState({
-        pools: [catalogPool({ id: OTHER_POOL_ID })],
-      });
+      setLoadedPositions([poolPosition({ poolId: OTHER_POOL_ID })]);
+      setPoolsCatalog([catalogPool({ id: OTHER_POOL_ID })]);
 
       const { queryByTestId } = renderScreen(OTHER_POOL_ID);
 
@@ -281,11 +247,9 @@ describe("TokenPositionScreen", () => {
     });
 
     it("isn't offered for a reserve the pool has turned off", () => {
-      usePositionsStore.setState({
-        pools: [
-          catalogPool({ reserves: [catalogReserve({ enabled: false })] }),
-        ],
-      });
+      setPoolsCatalog([
+        catalogPool({ reserves: [catalogReserve({ enabled: false })] }),
+      ]);
 
       const { queryByTestId } = renderScreen();
 
@@ -303,13 +267,8 @@ describe("TokenPositionScreen", () => {
     // A frozen pool takes no deposits: Deposit stays in view, disabled, under
     // a line that says why, both pinned above the content.
     describe("in a frozen pool", () => {
-      const { track: mockTrack } = jest.requireMock("services/analytics/core");
-      const frozenSheet = () => findMockSheet(PoolFrozenBottomSheet);
-
       beforeEach(() => {
-        usePositionsStore.setState({
-          pools: [catalogPool({ status: "ADMIN_FROZEN" })],
-        });
+        setPoolsCatalog([catalogPool({ status: "ADMIN_FROZEN" })]);
       });
 
       it("disables Deposit under a notice that says why", () => {
@@ -344,14 +303,12 @@ describe("TokenPositionScreen", () => {
 
         fireEvent.press(getByTestId("earn-pool-frozen-notice"));
 
-        expect(frozenSheet()?.ref.present).toHaveBeenCalledTimes(1);
-        expect(getByText("Why can't I deposit?")).toBeTruthy();
-        expect(mockTrack).toHaveBeenCalledWith("earn.pool_frozen_info_opened", {
-          protocol: "blend",
-          pool_id: POOL_ID,
-          pool_status: "ADMIN_FROZEN",
+        expectFrozenSheetOpened({
+          poolId: POOL_ID,
+          poolStatus: "ADMIN_FROZEN",
           source: "position_row",
         });
+        expect(getByText("Why can't I deposit?")).toBeTruthy();
       });
 
       it("closes the sheet with Got it", () => {
@@ -359,7 +316,7 @@ describe("TokenPositionScreen", () => {
 
         fireEvent.press(getByTestId("earn-pool-frozen-sheet-action"));
 
-        expect(frozenSheet()?.ref.dismiss).toHaveBeenCalledTimes(1);
+        expect(findFrozenSheet()?.ref.dismiss).toHaveBeenCalledTimes(1);
       });
 
       it("says nothing where Deposit isn't offered", () => {
@@ -391,7 +348,7 @@ describe("TokenPositionScreen", () => {
 
   describe("closing", () => {
     it("closes when a refresh drains the token", () => {
-      setPositions([poolPosition({ supply: [] })]);
+      setLoadedPositions([poolPosition({ supply: [] })]);
 
       renderScreen();
 
@@ -400,7 +357,7 @@ describe("TokenPositionScreen", () => {
 
     // The pool screen under it closes itself too.
     it("closes when a refresh drops its pool", () => {
-      setPositions([]);
+      setLoadedPositions([]);
 
       renderScreen();
 
