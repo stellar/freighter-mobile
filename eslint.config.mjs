@@ -139,4 +139,14 @@ export default [
       "asset-identity/no-asset-code-comparison": "off",
     },
   },
+  {
+    // Mirrored byte for byte from the extension, where imports between a
+    // folder's own files are relative. Prettier decides the blank lines
+    // between imports there, and import/order disagrees with it.
+    files: ["src/helpers/promoBanner/**/*"],
+    rules: {
+      "@fnando/consistent-import/consistent-import": "off",
+      "import/order": "off",
+    },
+  },
 ];
