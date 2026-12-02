@@ -27,6 +27,7 @@ import { useCollectiblesStore } from "ducks/collectibles";
 import { useHistoryStore } from "ducks/history";
 import { usePreferencesStore } from "ducks/preferences";
 import { usePricesStore } from "ducks/prices";
+import { clearAllWebViewData } from "helpers/browser";
 import {
   encryptDataWithPassword,
   decryptDataWithPassword,
@@ -1730,6 +1731,150 @@ describe("auth duck", () => {
 
         expect(secureMemory).not.toHaveProperty(
           SENSITIVE_STORAGE_KEYS.AUTH_STATUS,
+        );
+      });
+
+      it("doesn't send a wipe back to the lock screen while it runs", async () => {
+        // The wipe clears the old wallet's account list, temporary store and
+        // LOCKED marker only after it has moved the app to onboarding. An auth
+        // check in between (useAuthCheck runs one after every status change)
+        // still reads that wallet from disk.
+        dataStorageMemory[STORAGE_KEYS.ACCOUNT_LIST] = JSON.stringify([
+          mockAccount,
+        ]);
+        secureMemory[SENSITIVE_STORAGE_KEYS.TEMPORARY_STORE] =
+          mockEncryptedData;
+
+        // Hold the wipe partway, as slow WebView data clearing does
+        let finishClearingWebViewData = () => {};
+        (clearAllWebViewData as jest.Mock).mockReturnValueOnce(
+          new Promise<void>((resolve) => {
+            finishClearingWebViewData = resolve;
+          }),
+        );
+
+        act(() => {
+          useAuthenticationStore.setState({
+            authStatus: AUTH_STATUS.LOCKED,
+            logout: originalStoreMethods.logout,
+            getAuthStatus: originalStoreMethods.getAuthStatus,
+          });
+        });
+
+        await act(async () => {
+          useAuthenticationStore.getState().logout(true);
+          await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+          });
+        });
+        expect(useAuthenticationStore.getState().authStatus).toBe(
+          AUTH_STATUS.NOT_AUTHENTICATED,
+        );
+
+        await act(async () => {
+          await useAuthenticationStore.getState().getAuthStatus();
+        });
+
+        expect(useAuthenticationStore.getState().authStatus).toBe(
+          AUTH_STATUS.NOT_AUTHENTICATED,
+        );
+
+        await act(async () => {
+          finishClearingWebViewData();
+          await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+          });
+        });
+      });
+
+      it("still auto-locks a wallet set up while a wipe hangs", async () => {
+        // A wipe stuck on a step that never settles must not switch off the
+        // auto-lock of the wallet the user creates or imports next.
+        dataStorageMemory[STORAGE_KEYS.ACCOUNT_LIST] = JSON.stringify([
+          mockAccount,
+        ]);
+        secureMemory[SENSITIVE_STORAGE_KEYS.TEMPORARY_STORE] =
+          mockEncryptedData;
+        let finishClearingWebViewData = () => {};
+        (clearAllWebViewData as jest.Mock).mockReturnValueOnce(
+          new Promise<void>((resolve) => {
+            finishClearingWebViewData = resolve;
+          }),
+        );
+
+        act(() => {
+          useAuthenticationStore.setState({
+            authStatus: AUTH_STATUS.LOCKED,
+            logout: originalStoreMethods.logout,
+            getAuthStatus: originalStoreMethods.getAuthStatus,
+            softLock: originalStoreMethods.softLock,
+          });
+        });
+
+        await act(async () => {
+          useAuthenticationStore.getState().logout(true);
+          await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+          });
+        });
+
+        // The next wallet is set up, then its auto-lock timer runs out
+        act(() => {
+          useAuthenticationStore.setState({
+            authStatus: AUTH_STATUS.AUTHENTICATED,
+          });
+        });
+        await act(async () => {
+          await useAuthenticationStore.getState().getAuthStatus();
+        });
+
+        expect(useAuthenticationStore.getState()).toMatchObject({
+          authStatus: AUTH_STATUS.LOCKED,
+          isSoftLocked: true,
+        });
+
+        // Let the wipe end so it doesn't leak into later tests
+        await act(async () => {
+          finishClearingWebViewData();
+          await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+          });
+        });
+      });
+
+      it("locks the wallet again when its wipe fails", async () => {
+        // The failed wipe leaves the wallet and its LOCKED marker on disk, so
+        // the next auth check must put it back behind the lock screen.
+        dataStorageMemory[STORAGE_KEYS.ACCOUNT_LIST] = JSON.stringify([
+          mockAccount,
+        ]);
+        secureMemory[SENSITIVE_STORAGE_KEYS.TEMPORARY_STORE] =
+          mockEncryptedData;
+        (clearAllWebViewData as jest.Mock).mockRejectedValueOnce(
+          new Error("Couldn't clear WebView data"),
+        );
+
+        act(() => {
+          useAuthenticationStore.setState({
+            authStatus: AUTH_STATUS.LOCKED,
+            logout: originalStoreMethods.logout,
+            getAuthStatus: originalStoreMethods.getAuthStatus,
+          });
+        });
+
+        await act(async () => {
+          useAuthenticationStore.getState().logout(true);
+          await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+          });
+        });
+
+        await act(async () => {
+          await useAuthenticationStore.getState().getAuthStatus();
+        });
+
+        expect(useAuthenticationStore.getState().authStatus).toBe(
+          AUTH_STATUS.LOCKED,
         );
       });
 
