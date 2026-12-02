@@ -57,7 +57,8 @@ export const PositionsEmptyState: React.FC<PositionsEmptyStateProps> = ({
       >
         {t("positions.empty.earnUpTo")}
       </Text>
-      <View className="flex-row flex-wrap items-center justify-center">
+      {/* The gap is the space after "/", as on the extension. */}
+      <View className="flex-row flex-wrap items-center justify-center gap-[4px]">
         <Text
           md
           semiBold
