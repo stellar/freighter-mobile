@@ -2,6 +2,7 @@ import BigNumber from "bignumber.js";
 import {
   NotEnoughVariant,
   UNKNOWN_RESOURCE_FEE_FLOOR_XLM,
+  formatAccountUsd,
   formatCompactUsd,
   formatRate,
   getEarnCtaState,
@@ -295,6 +296,31 @@ describe("projectEarnings", () => {
   it("renders an unknown projection as --", () => {
     expect(formatFiatOrUnknown(null)).toBe("--");
     expect(formatFiatOrUnknown("120.00")).toBe("$120.00");
+  });
+});
+
+// Positions' balances, deposits and gains: truncated to the cent, as the
+// extension's `formatAccountUsd`, so both apps show the same figure.
+describe("formatAccountUsd", () => {
+  it("truncates to the cent rather than rounding", () => {
+    expect(formatAccountUsd(1.239)).toBe("$1.23");
+    expect(formatAccountUsd(0.019)).toBe("$0.01");
+    expect(formatAccountUsd("2.999")).toBe("$2.99");
+    expect(formatAccountUsd(new BigNumber("1.485"))).toBe("$1.48");
+  });
+
+  it("keeps exact cents, which float math would floor", () => {
+    expect(formatAccountUsd(1.15)).toBe("$1.15");
+    expect(formatAccountUsd(0.29)).toBe("$0.29");
+  });
+
+  it("never goes compact for an account's money", () => {
+    expect(formatAccountUsd(1500)).toBe("$1,500.00");
+  });
+
+  it("distinguishes unavailable from zero", () => {
+    expect(formatAccountUsd(null)).toBe("--");
+    expect(formatAccountUsd(0)).toBe("$0.00");
   });
 });
 

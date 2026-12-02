@@ -8,7 +8,10 @@ import {
   usePoolFrozenSheet,
 } from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
 import { PoolFrozenNotice } from "components/screens/EarnScreen/components/PoolFrozenNotice";
-import { formatRate } from "components/screens/EarnScreen/helpers";
+import {
+  formatAccountUsd,
+  formatRate,
+} from "components/screens/EarnScreen/helpers";
 import { PositionActivityList } from "components/screens/PositionsScreen/components/PositionActivityList";
 import { PositionOverview } from "components/screens/PositionsScreen/components/PositionOverview";
 import {
@@ -215,7 +218,7 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
         <View style={{ paddingHorizontal: sidePadding }}>
           <PositionFigures
             mark={<TokenIcon token={token} />}
-            total={formatFiatOrUnknown(summary.currentBalanceUsd)}
+            total={formatAccountUsd(summary.currentBalanceUsd)}
             gain={formatPositionGain(
               interestUsd,
               getGainPercent(summary.currentBalanceUsd, interestUsd),
@@ -250,7 +253,7 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
                 <PositionTokenLine
                   icon={<TokenIcon token={token} />}
                   name={tokenName}
-                  value={formatFiatOrUnknown(summary.deposits?.usd ?? null)}
+                  value={formatAccountUsd(summary.deposits?.usd ?? null)}
                   amount={formatTokenOrUnknown(
                     summary.deposits ? summary.deposits.tokens : "0",
                     row.code,

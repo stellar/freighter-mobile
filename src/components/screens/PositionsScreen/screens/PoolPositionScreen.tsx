@@ -7,7 +7,10 @@ import {
   usePoolFrozenSheet,
 } from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
 import { PoolFrozenNotice } from "components/screens/EarnScreen/components/PoolFrozenNotice";
-import { formatRate } from "components/screens/EarnScreen/helpers";
+import {
+  formatAccountUsd,
+  formatRate,
+} from "components/screens/EarnScreen/helpers";
 import {
   PositionFigures,
   PositionSection,
@@ -30,10 +33,7 @@ import { Text } from "components/sds/Typography";
 import { DEFAULT_PADDING } from "config/constants";
 import { ROOT_NAVIGATOR_ROUTES, RootStackParamList } from "config/routes";
 import { pxValue } from "helpers/dimensions";
-import {
-  formatFiatOrUnknown,
-  formatTokenOrUnknown,
-} from "helpers/formatAmount";
+import { formatTokenOrUnknown } from "helpers/formatAmount";
 import useAppTranslation from "hooks/useAppTranslation";
 import React, { useCallback } from "react";
 import { ScrollView, View } from "react-native";
@@ -128,7 +128,7 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
             </Text>
           </View>
           <PositionFigures
-            total={formatFiatOrUnknown(summary.totalUsd)}
+            total={formatAccountUsd(summary.totalUsd)}
             gain={formatPositionGain(summary.interestUsd, summary.gainPercent)}
             gainValue={summary.interestUsd}
             testIDPrefix="pool-position"
@@ -155,7 +155,7 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
                   icon={<TokenIcon token={getPositionRowToken(row)} />}
                   name={getPositionRowName(row)}
                   subtitle={t("positions.apy", { rate: formatRate(row.apy) })}
-                  value={formatFiatOrUnknown(row.suppliedUsd)}
+                  value={formatAccountUsd(row.suppliedUsd)}
                   amount={formatTokenOrUnknown(row.suppliedTokens, row.code)}
                   cardRadius={12}
                   iconGap={12}

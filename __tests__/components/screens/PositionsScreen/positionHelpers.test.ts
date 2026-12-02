@@ -263,6 +263,11 @@ describe("position figures", () => {
     expect(formatPositionGain(31.75, null)).toBe("+$31.75");
   });
 
+  it("truncates the amount to the cent, as the extension does", () => {
+    expect(formatPositionGain(0.019, null)).toBe("+$0.01");
+    expect(formatPositionGain(-1.239, null)).toBe("-$1.23");
+  });
+
   it("has no gain to write when the interest is unknown", () => {
     expect(formatPositionGain(null, 0.02)).toBeNull();
   });

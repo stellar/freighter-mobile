@@ -1,6 +1,8 @@
-import { formatRate } from "components/screens/EarnScreen/helpers";
+import {
+  formatAccountUsd,
+  formatRate,
+} from "components/screens/EarnScreen/helpers";
 import { getPoolDisplayName } from "components/screens/EarnScreen/helpers/poolDisplayName";
-import { formatFiatAmount } from "helpers/formatAmount";
 import { TFunction } from "i18next";
 
 /**
@@ -27,7 +29,7 @@ export const formatPositionGain = (
   }
 
   const sign = interestUsd < 0 ? "-" : "+";
-  const amount = formatFiatAmount(Math.abs(interestUsd).toString());
+  const amount = formatAccountUsd(Math.abs(interestUsd));
 
   return gainPercent === null
     ? `${sign}${amount}`
