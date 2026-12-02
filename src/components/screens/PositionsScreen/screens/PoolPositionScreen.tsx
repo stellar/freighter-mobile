@@ -1,14 +1,13 @@
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { TokenIcon } from "components/TokenIcon";
 import { BaseLayout } from "components/layout/BaseLayout";
-import { BlendPoolIcon } from "components/screens/EarnScreen/components/BlendPoolIcon";
+import { BlendPoolChip } from "components/screens/EarnScreen/components/BlendPoolChip";
 import {
   PoolFrozenSheet,
   usePoolFrozenSheet,
 } from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
 import { PoolFrozenNotice } from "components/screens/EarnScreen/components/PoolFrozenNotice";
 import { formatRate } from "components/screens/EarnScreen/helpers";
-import { isPoolFrozen } from "components/screens/EarnScreen/helpers/poolStatus";
 import {
   PositionFigures,
   PositionSection,
@@ -22,27 +21,21 @@ import {
   PositionTokenRow,
   getPositionRowName,
   getPositionRowToken,
-  toPositionTokenRows,
 } from "components/screens/PositionsScreen/helpers/positionRows";
 import { getPoolPositionSummary } from "components/screens/PositionsScreen/helpers/positionSummaries";
-import { useAccountPositions } from "components/screens/PositionsScreen/hooks/useAccountPositions";
 import { useCatalogPool } from "components/screens/PositionsScreen/hooks/useCatalogPool";
 import { useCloseWhenGone } from "components/screens/PositionsScreen/hooks/useCloseWhenGone";
-import { useArePositionsAvailable } from "components/screens/PositionsScreen/hooks/useEarnAvailability";
-import { usePositionsRefresh } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
+import { usePoolPosition } from "components/screens/PositionsScreen/hooks/usePoolPosition";
 import { Text } from "components/sds/Typography";
-import { DEFAULT_PADDING, mapNetworkToNetworkDetails } from "config/constants";
+import { DEFAULT_PADDING } from "config/constants";
 import { ROOT_NAVIGATOR_ROUTES, RootStackParamList } from "config/routes";
-import { useAuthenticationStore } from "ducks/auth";
 import { pxValue } from "helpers/dimensions";
 import {
   formatFiatOrUnknown,
   formatTokenOrUnknown,
 } from "helpers/formatAmount";
 import useAppTranslation from "hooks/useAppTranslation";
-import useColors from "hooks/useColors";
-import useGetActiveAccount from "hooks/useGetActiveAccount";
-import React, { useCallback, useMemo } from "react";
+import React, { useCallback } from "react";
 import { ScrollView, View } from "react-native";
 import {
   POOL_FROZEN_INFO_SOURCE,
@@ -72,29 +65,15 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
 }) => {
   const { poolId } = route.params;
   const { t } = useAppTranslation();
-  const { themeColors } = useColors();
-  const { account } = useGetActiveAccount();
-  const network = useAuthenticationStore((state) => state.network);
-  const networkDetails = useMemo(
-    () => mapNetworkToNetworkDetails(network),
-    [network],
-  );
-  const isAvailable = useArePositionsAvailable();
-  usePositionsRefresh({ publicKey: account?.publicKey, network, isAvailable });
-
-  const { positions, hasLoaded } = useAccountPositions();
-  const position = positions.find((pool) => pool.poolId === poolId) ?? null;
-  const rows = useMemo(
-    () => (position ? toPositionTokenRows({ position, networkDetails }) : []),
-    [position, networkDetails],
-  );
+  const { isAvailable, hasLoaded, position, rows } = usePoolPosition(poolId);
 
   // A frozen pool takes no deposits. The notice says so whenever it is, as it
   // explains the card's Frozen badge, Deposit offered or not.
-  const catalogPool = useCatalogPool(poolId);
-  const isFrozen = isPoolFrozen(catalogPool);
-  const { modalRef: frozenSheetRef, open: openFrozenSheet } =
-    usePoolFrozenSheet(catalogPool);
+  const {
+    isFrozen,
+    modalRef: frozenSheetRef,
+    open: openFrozenSheet,
+  } = usePoolFrozenSheet(useCatalogPool(poolId));
 
   // A token screen open over this one closes itself too.
   useCloseWhenGone({
@@ -140,22 +119,10 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
       >
         <View className="gap-[12px]">
           <View className="items-start gap-[8px]">
-            <View
-              className="flex-row items-center gap-[4px] rounded-[8px] px-[10px] py-[4px]"
-              style={{ backgroundColor: themeColors.gray[3] }}
-            >
-              <BlendPoolIcon
-                style={{
-                  width: CHIP_ICON_SIZE,
-                  height: CHIP_ICON_SIZE,
-                  borderRadius: 4,
-                }}
-              />
-              {/* Blend's name, not copy: the same in every language. */}
-              <Text md medium primary>
-                Blend
-              </Text>
-            </View>
+            <BlendPoolChip
+              label={t("earnTokenPicker.protocolName")}
+              iconSize={CHIP_ICON_SIZE}
+            />
             <Text md medium secondary testID="pool-position-name">
               {getPositionPoolName(position.name, t)}
             </Text>
@@ -200,10 +167,7 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
           </PositionSection>
         </View>
       </ScrollView>
-      <PoolFrozenSheet
-        modalRef={frozenSheetRef}
-        title={t("earnPoolFrozen.sheet.whyTitle")}
-      />
+      <PoolFrozenSheet modalRef={frozenSheetRef} />
     </BaseLayout>
   );
 };

@@ -12,7 +12,7 @@ import Spinner from "components/Spinner";
 import TransactionSettingsBottomSheet from "components/TransactionSettingsBottomSheet";
 import { SecurityDetailBottomSheet } from "components/blockaid";
 import { BaseLayout } from "components/layout/BaseLayout";
-import { BlendPoolIcon } from "components/screens/EarnScreen/components/BlendPoolIcon";
+import { BlendPoolChip } from "components/screens/EarnScreen/components/BlendPoolChip";
 import { EarnScreenHeader } from "components/screens/EarnScreen/components/EarnScreenHeader";
 import { EarnSwapBottomSheet } from "components/screens/EarnScreen/components/EarnSwapBottomSheet";
 import { EarnSwapFromBottomSheet } from "components/screens/EarnScreen/components/EarnSwapFromBottomSheet";
@@ -56,7 +56,6 @@ import {
 import { SWAP_TOAST_IDS } from "components/screens/SwapScreen/hooks/useSwapAmountError";
 import { useSwapFooter } from "components/screens/SwapScreen/hooks/useSwapFooter";
 import { Button } from "components/sds/Button";
-import Icon from "components/sds/Icon";
 import { Text } from "components/sds/Typography";
 import {
   AnalyticsEvent,
@@ -94,7 +93,6 @@ import { formatTokenForDisplay } from "helpers/formatAmount";
 import { waitForKeyboardDismiss } from "helpers/keyboard";
 import useAppTranslation from "hooks/useAppTranslation";
 import { HeldBalanceItem } from "hooks/useBalancesList";
-import useColors from "hooks/useColors";
 import useGetActiveAccount from "hooks/useGetActiveAccount";
 import { useNetworkFees } from "hooks/useNetworkFees";
 import { useToast } from "providers/ToastProvider";
@@ -105,7 +103,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Keyboard, ScrollView, TouchableOpacity, View } from "react-native";
+import { Keyboard, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { analytics } from "services/analytics";
 import { track } from "services/analytics/core";
@@ -133,7 +131,6 @@ export const EarnTokenPickerScreen: React.FC<EarnTokenPickerScreenProps> = ({
 }) => {
   const { t } = useAppTranslation();
   const { showToast, dismissToast } = useToast();
-  const { themeColors } = useColors();
   const { isLoading, error, held, supported, pool, refetch } = useEarnTokens();
   const insets = useSafeAreaInsets();
   const { overriddenBlockaidResponse } = useDebugStore();
@@ -1075,26 +1072,12 @@ export const EarnTokenPickerScreen: React.FC<EarnTokenPickerScreenProps> = ({
                 {t("earnTokenPicker.depositInto")}
               </Text>
               {/* The pool chip opens Blend's app. */}
-              <TouchableOpacity
+              <BlendPoolChip
+                label={poolLabel}
+                iconSize={16}
                 onPress={handlePoolChipPress}
-                activeOpacity={0.7}
-                accessibilityRole="link"
-                accessibilityLabel={poolLabel}
-                className="h-[32px] flex-row items-center gap-[8px] self-start rounded-[8px] px-[10px] py-[4px]"
-                style={{ backgroundColor: themeColors.gray[3] }}
                 testID="earn-token-picker-pool-chip"
-              >
-                <View className="flex-row items-center gap-[4px]">
-                  <BlendPoolIcon className="size-[16px] rounded-[4px]" />
-                  <Text md medium primary>
-                    {poolLabel}
-                  </Text>
-                </View>
-                <Icon.LinkExternal01
-                  size={14}
-                  color={themeColors.foreground.primary}
-                />
-              </TouchableOpacity>
+              />
             </View>
 
             {heldSection ? (

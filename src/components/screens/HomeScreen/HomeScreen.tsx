@@ -16,7 +16,6 @@ import {
   PoolFrozenSheet,
   usePoolFrozenSheet,
 } from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
-import { isPoolFrozen } from "components/screens/EarnScreen/helpers/poolStatus";
 import ConnectedApps from "components/screens/HomeScreen/ConnectedApps";
 import ManageAccounts from "components/screens/HomeScreen/ManageAccounts";
 import { PositionsTab } from "components/screens/PositionsScreen/components/PositionsTab";
@@ -50,6 +49,7 @@ import { useAccountsFiatTotalsStore } from "ducks/accountsFiatTotals";
 import { useAuthenticationStore } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
 import { useCollectiblesStore } from "ducks/collectibles";
+import { EarnSource } from "ducks/earn";
 import { TabType, useHomeTabsStore } from "ducks/homeTabs";
 import { usePositionsStore } from "ducks/positions";
 import { usePricesStore } from "ducks/prices";
@@ -83,7 +83,6 @@ import {
   RefreshControl,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { POOL_FROZEN_INFO_SOURCE } from "services/analytics/earn";
 import {
   trackPositionsEmptyCtaSelected,
   trackPositionsPoolSelected,
@@ -213,10 +212,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     // While Earn's pool is frozen, Home's ways into Earn say so in a sheet
     // instead of opening a picker with nothing to deposit into. Until its
     // status is known they open Earn as usual.
-    const earnPool = useEarnPool();
-    const isEarnPoolFrozen = isPoolFrozen(earnPool);
-    const { modalRef: frozenSheetRef, open: openFrozenSheet } =
-      usePoolFrozenSheet(earnPool);
+    const {
+      isFrozen: isEarnPoolFrozen,
+      modalRef: frozenSheetRef,
+      open: openFrozenSheet,
+    } = usePoolFrozenSheet(useEarnPool());
     useAwaitedDepositFollow({
       publicKey: account?.publicKey,
       network,
@@ -341,13 +341,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
       });
     }, [navigation]);
 
+    // Home's ways into Earn, each tagged with where it began: the frozen
+    // sheet's report and the Earn session carry the same source.
+    const openEarnUnlessFrozen = useCallback(
+      (source: Exclude<EarnSource, "position_row">) => {
+        if (isEarnPoolFrozen) {
+          openFrozenSheet(source);
+          return;
+        }
+        openEarn(source);
+      },
+      [isEarnPoolFrozen, openFrozenSheet, openEarn],
+    );
+
     const handleEarnPress = useCallback(() => {
-      if (isEarnPoolFrozen) {
-        openFrozenSheet(POOL_FROZEN_INFO_SOURCE.HOME);
-        return;
-      }
-      openEarn("home");
-    }, [isEarnPoolFrozen, openFrozenSheet, openEarn]);
+      openEarnUnlessFrozen("home");
+    }, [openEarnUnlessFrozen]);
 
     const handlePoolPress = useCallback(
       (position: BlendPoolPosition) => {
@@ -363,21 +372,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     );
 
     const handlePositionsDepositPress = useCallback(() => {
-      if (isEarnPoolFrozen) {
-        openFrozenSheet(POOL_FROZEN_INFO_SOURCE.POSITIONS_PILL);
-        return;
-      }
-      openEarn("positions_pill");
-    }, [isEarnPoolFrozen, openFrozenSheet, openEarn]);
+      openEarnUnlessFrozen("positions_pill");
+    }, [openEarnUnlessFrozen]);
 
     const handleStartEarningPress = useCallback(() => {
       trackPositionsEmptyCtaSelected();
-      if (isEarnPoolFrozen) {
-        openFrozenSheet(POOL_FROZEN_INFO_SOURCE.POSITIONS_EMPTY);
-        return;
-      }
-      openEarn("positions_empty");
-    }, [isEarnPoolFrozen, openFrozenSheet, openEarn]);
+      openEarnUnlessFrozen("positions_empty");
+    }, [openEarnUnlessFrozen]);
 
     const positionsContent = useMemo(
       () =>

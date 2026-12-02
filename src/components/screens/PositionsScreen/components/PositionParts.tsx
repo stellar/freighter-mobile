@@ -2,7 +2,12 @@ import {
   GainTone,
   getGainTone,
 } from "components/screens/PositionsScreen/helpers/positionFigures";
-import { DISPLAY_SIZES, Display, Text } from "components/sds/Typography";
+import {
+  DISPLAY_SIZES,
+  Display,
+  Text,
+  tightLineHeight,
+} from "components/sds/Typography";
 import { fsValue } from "helpers/dimensions";
 import { NO_FIAT_VALUE } from "helpers/formatAmount";
 import useColors from "hooks/useColors";
@@ -15,8 +20,6 @@ import { TouchableOpacity, View } from "react-native";
  * here.
  */
 
-/** Figma's Text/SM is 14/20; `TEXT_SIZES.sm` stays 14/22 for the rest. */
-export const SM_LINE_HEIGHT = 20;
 /**
  * Display/SM/400's -4% letter spacing. React Native takes it in points, so
  * it's a fraction of the font size, as Home's total does it.
@@ -44,7 +47,7 @@ export const PositionSection: React.FC<{
         {title}
       </Text>
     ) : (
-      <Text sm medium secondary style={{ lineHeight: fsValue(SM_LINE_HEIGHT) }}>
+      <Text sm medium secondary style={tightLineHeight("sm")}>
         {title}
       </Text>
     )}
@@ -150,7 +153,7 @@ export const PositionTokenLine: React.FC<{
               medium
               color={themeColors.green[11]}
               numberOfLines={1}
-              style={{ lineHeight: fsValue(SM_LINE_HEIGHT) }}
+              style={tightLineHeight("sm")}
               testID={testID ? `${testID}-subtitle` : undefined}
             >
               {subtitle}
@@ -174,7 +177,7 @@ export const PositionTokenLine: React.FC<{
           medium
           secondary
           textAlign="right"
-          style={{ lineHeight: fsValue(SM_LINE_HEIGHT) }}
+          style={tightLineHeight("sm")}
           testID={testID ? `${testID}-amount` : undefined}
         >
           {amount}

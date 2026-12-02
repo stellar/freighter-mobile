@@ -1,16 +1,13 @@
 import { EmptyState } from "components/EmptyState";
 import { formatRate } from "components/screens/EarnScreen/helpers";
 import { Button } from "components/sds/Button";
-import { Text } from "components/sds/Typography";
-import { fsValue, pxValue } from "helpers/dimensions";
+import { Text, tightLineHeight } from "components/sds/Typography";
+import { pxValue } from "helpers/dimensions";
 import { formatFiatAmount } from "helpers/formatAmount";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
 import React from "react";
 import { View } from "react-native";
-
-/** Figma's Text/SM is 14/20; `TEXT_SIZES.sm` stays 14/22 for the rest. */
-const SM_LINE_HEIGHT = 20;
 
 interface PositionsEmptyStateProps {
   /** A year's earnings on the wallet's tokens, in USD; null if unknown. */
@@ -56,7 +53,7 @@ export const PositionsEmptyState: React.FC<PositionsEmptyStateProps> = ({
         medium
         secondary
         textAlign="center"
-        style={{ lineHeight: fsValue(SM_LINE_HEIGHT) }}
+        style={tightLineHeight("sm")}
       >
         {t("positions.empty.earnUpTo")}
       </Text>
@@ -73,12 +70,7 @@ export const PositionsEmptyState: React.FC<PositionsEmptyStateProps> = ({
               : formatRate(bestApy)
           } /`}
         </Text>
-        <Text
-          sm
-          medium
-          secondary
-          style={{ lineHeight: fsValue(SM_LINE_HEIGHT) }}
-        >
+        <Text sm medium secondary style={tightLineHeight("sm")}>
           {t("positions.empty.perYear")}
         </Text>
       </View>

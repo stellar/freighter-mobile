@@ -101,9 +101,8 @@ export const PositionOverview: React.FC<PositionOverviewProps> = ({
               borderRadius: PROVIDER_ICON_RADIUS,
             }}
           />
-          {/* Blend's name, not copy: the same in every language. */}
           <Text md medium primary>
-            Blend
+            {t("earnTokenPicker.protocolName")}
           </Text>
         </View>
       </PositionSection>

@@ -1,13 +1,9 @@
 import Icon from "components/sds/Icon";
-import { Text } from "components/sds/Typography";
-import { fsValue } from "helpers/dimensions";
+import { Text, tightLineHeight } from "components/sds/Typography";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
 import React from "react";
 import { TouchableOpacity } from "react-native";
-
-/** Figma's Text/SM is 14/20; `TEXT_SIZES.sm` stays 14/22 for the rest. */
-const SM_LINE_HEIGHT = 20;
 
 export interface PoolFrozenNoticeProps {
   /** Opens the "Why can't I deposit?" sheet, which the screen renders. */
@@ -39,7 +35,7 @@ export const PoolFrozenNotice: React.FC<PoolFrozenNoticeProps> = ({
         sm
         medium
         color={themeColors.amber[11]}
-        style={{ lineHeight: fsValue(SM_LINE_HEIGHT) }}
+        style={tightLineHeight("sm")}
       >
         {t("earnPoolFrozen.limited")}
       </Text>

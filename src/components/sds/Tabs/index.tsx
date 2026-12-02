@@ -1,6 +1,5 @@
-import { Text } from "components/sds/Typography";
+import { Text, tightLineHeight } from "components/sds/Typography";
 import { DEFAULT_COLOR_SCHEME } from "config/theme";
-import { fsValue } from "helpers/dimensions";
 import useColors from "hooks/useColors";
 import React, { useEffect, useState } from "react";
 import {
@@ -15,8 +14,6 @@ import {
  * card is. Dark mode uses the tertiary background.
  */
 const SMALL_LIGHT_TRACK = "#F5F7F9";
-/** Figma's Text/SM is 14/20; `TEXT_SIZES.sm` stays 14/22 for the rest. */
-const SMALL_LINE_HEIGHT = 20;
 
 interface TabOption {
   label: string;
@@ -158,7 +155,7 @@ const Tabs: React.FC<TabsProps> = ({
                 color={
                   isSelected ? selectedLabelColor : themeColors.text.secondary
                 }
-                style={{ lineHeight: fsValue(SMALL_LINE_HEIGHT) }}
+                style={tightLineHeight("sm")}
               >
                 {option.label}
               </Text>

@@ -6,10 +6,7 @@ import {
   EarnDepositDetailsBottomSheet,
   EarnDetailsAction,
 } from "components/screens/EarnScreen/components/EarnDepositDetailsBottomSheet";
-import {
-  PositionSection,
-  SM_LINE_HEIGHT,
-} from "components/screens/PositionsScreen/components/PositionParts";
+import { PositionSection } from "components/screens/PositionsScreen/components/PositionParts";
 import { formatActivityDate } from "components/screens/PositionsScreen/helpers/formatActivityDate";
 import {
   PositionActivityItem,
@@ -21,9 +18,8 @@ import {
   toDisplayTokens,
 } from "components/screens/PositionsScreen/helpers/positionRows";
 import { usePositionActivity } from "components/screens/PositionsScreen/hooks/usePositionActivity";
-import { Text } from "components/sds/Typography";
+import { Text, tightLineHeight } from "components/sds/Typography";
 import { NetworkDetails } from "config/constants";
-import { fsValue } from "helpers/dimensions";
 import { NO_FIAT_VALUE, formatTokenForDisplay } from "helpers/formatAmount";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
@@ -176,12 +172,7 @@ export const PositionActivityList: React.FC<PositionActivityListProps> = ({
                     ? t("positions.activity.deposit")
                     : t("positions.activity.withdraw")}
                 </Text>
-                <Text
-                  sm
-                  medium
-                  secondary
-                  style={{ lineHeight: fsValue(SM_LINE_HEIGHT) }}
-                >
+                <Text sm medium secondary style={tightLineHeight("sm")}>
                   {PROTOCOL_SITES[item.protocol]}
                 </Text>
               </View>
@@ -199,12 +190,7 @@ export const PositionActivityList: React.FC<PositionActivityListProps> = ({
                         row.code,
                       )}`}
                 </Text>
-                <Text
-                  sm
-                  medium
-                  secondary
-                  style={{ lineHeight: fsValue(SM_LINE_HEIGHT) }}
-                >
+                <Text sm medium secondary style={tightLineHeight("sm")}>
                   {formatActivityDate(item.occurredAt)}
                 </Text>
               </View>

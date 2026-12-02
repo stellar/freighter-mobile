@@ -8,18 +8,14 @@ import {
 } from "components/screens/PositionsScreen/helpers/positionFigures";
 import { getPoolPositionSummary } from "components/screens/PositionsScreen/helpers/positionSummaries";
 import Icon from "components/sds/Icon";
-import { Text } from "components/sds/Typography";
+import { Text, tightLineHeight } from "components/sds/Typography";
 import { BlendPoolPosition } from "config/blendTypes";
-import { fsValue } from "helpers/dimensions";
 import { NO_FIAT_VALUE, formatFiatOrUnknown } from "helpers/formatAmount";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
 import React from "react";
 import { TouchableOpacity, View } from "react-native";
 
-/** Figma's Text/SM is 14/20 and Text/XS 12/18; the app's sizes run 2 taller. */
-const SM_LINE_HEIGHT = 20;
-const XS_LINE_HEIGHT = 18;
 const ICON_SIZE = 40;
 /** Blend's app icon rounds at 19% of its size. */
 const ICON_RADIUS = 7.6;
@@ -84,12 +80,11 @@ export const PoolPositionCard: React.FC<PoolPositionCardProps> = ({
             regular
             primary
             numberOfLines={1}
-            style={{ lineHeight: fsValue(SM_LINE_HEIGHT) }}
+            style={tightLineHeight("sm")}
           >
             {getPositionPoolName(position.name, t)}
-            {/* Blend's name, not copy: the same in every language. */}
             <Text sm regular secondary>
-              {" · Blend"}
+              {` · ${t("earnTokenPicker.protocolName")}`}
             </Text>
           </Text>
           <View className="flex-row items-end">
@@ -106,7 +101,7 @@ export const PoolPositionCard: React.FC<PoolPositionCardProps> = ({
                 xs
                 semiBold
                 color={gainColor(getGainTone(summary.gainPercent))}
-                style={{ lineHeight: fsValue(XS_LINE_HEIGHT) }}
+                style={tightLineHeight("xs")}
                 testID={`pool-card-gain-${position.poolId}`}
               >
                 {gainBadge ?? NO_FIAT_VALUE}
@@ -117,7 +112,7 @@ export const PoolPositionCard: React.FC<PoolPositionCardProps> = ({
             xs
             medium
             secondary
-            style={{ lineHeight: fsValue(XS_LINE_HEIGHT) }}
+            style={tightLineHeight("xs")}
             testID={`pool-card-apy-${position.poolId}`}
           >
             {/* Unknown reads "-- Net APY", as the token rows read "-- APY". */}
@@ -139,12 +134,7 @@ export const PoolPositionCard: React.FC<PoolPositionCardProps> = ({
             size={FROZEN_ICON_SIZE}
             color={themeColors.foreground.primary}
           />
-          <Text
-            xs
-            medium
-            secondary
-            style={{ lineHeight: fsValue(XS_LINE_HEIGHT) }}
-          >
+          <Text xs medium secondary style={tightLineHeight("xs")}>
             {t("earnPoolFrozen.badge")}
           </Text>
         </View>

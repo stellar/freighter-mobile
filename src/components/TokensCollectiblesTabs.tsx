@@ -252,6 +252,25 @@ export const TokensCollectiblesTabs: React.FC<Props> = React.memo(
     const tabLabelColor = (tab: TabType) =>
       activeTab === tab ? themeColors.text.primary : themeColors.gray[9];
 
+    // Positions shows between Tokens and Collectibles, only with its content.
+    const tabs = [
+      { type: TabType.TOKENS, label: t("balancesList.title"), id: "tokens" },
+      ...(hasPositions
+        ? [
+            {
+              type: TabType.POSITIONS,
+              label: t("positions.tab"),
+              id: "positions",
+            },
+          ]
+        : []),
+      {
+        type: TabType.COLLECTIBLES,
+        label: t("collectiblesGrid.title"),
+        id: "collectibles",
+      },
+    ];
+
     return (
       <View className="flex-1">
         {/* The tabs sit 16pt in from the sides; each tab's contents own the
@@ -262,47 +281,20 @@ export const TokensCollectiblesTabs: React.FC<Props> = React.memo(
           className="flex-row items-center gap-[16px]"
           style={{ paddingHorizontal: pxValue(16) }}
         >
-          <TouchableOpacity
-            className="py-[8px]"
-            onPress={() => handleTabChange(TabType.TOKENS)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: activeTab === TabType.TOKENS }}
-            testID="tab-tokens"
-          >
-            <Text lg semiBold color={tabLabelColor(TabType.TOKENS)}>
-              {t("balancesList.title")}
-            </Text>
-          </TouchableOpacity>
-
-          {hasPositions ? (
+          {tabs.map((tab) => (
             <TouchableOpacity
+              key={tab.id}
               className="py-[8px]"
-              onPress={() => handleTabChange(TabType.POSITIONS)}
+              onPress={() => handleTabChange(tab.type)}
               accessibilityRole="tab"
-              accessibilityState={{
-                selected: activeTab === TabType.POSITIONS,
-              }}
-              testID="tab-positions"
+              accessibilityState={{ selected: activeTab === tab.type }}
+              testID={`tab-${tab.id}`}
             >
-              <Text lg semiBold color={tabLabelColor(TabType.POSITIONS)}>
-                {t("positions.tab")}
+              <Text lg semiBold color={tabLabelColor(tab.type)}>
+                {tab.label}
               </Text>
             </TouchableOpacity>
-          ) : null}
-
-          <TouchableOpacity
-            className="py-[8px]"
-            onPress={() => handleTabChange(TabType.COLLECTIBLES)}
-            accessibilityRole="tab"
-            accessibilityState={{
-              selected: activeTab === TabType.COLLECTIBLES,
-            }}
-            testID="tab-collectibles"
-          >
-            <Text lg semiBold color={tabLabelColor(TabType.COLLECTIBLES)}>
-              {t("collectiblesGrid.title")}
-            </Text>
-          </TouchableOpacity>
+          ))}
         </View>
 
         {/* flex-1, so the views that fill the space they're given fill the

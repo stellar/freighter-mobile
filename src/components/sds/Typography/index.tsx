@@ -1,6 +1,6 @@
 /* eslint-disable react/jsx-props-no-spreading */
 import { Theme } from "config/theme";
-import { fs } from "helpers/dimensions";
+import { fs, fsValue } from "helpers/dimensions";
 import { useInAppBrowser } from "hooks/useInAppBrowser";
 import useTheme from "hooks/useTheme";
 import React from "react";
@@ -132,6 +132,18 @@ export const TEXT_SIZES = {
   sm: { fontSize: 14, lineHeight: 22 },
   xs: { fontSize: 12, lineHeight: 20 },
 } as const;
+
+/**
+ * Figma's Text/SM and Text/XS line heights, 14/20 and 12/18: 2pt tighter than
+ * `TEXT_SIZES`, which the rest of the app keeps. For the screens whose
+ * designs set them; apply with `tightLineHeight`.
+ */
+export const TIGHT_LINE_HEIGHTS = { sm: 20, xs: 18 } as const;
+
+/** A `style` setting Figma's tighter line height for `sm` or `xs` text. */
+export const tightLineHeight = (size: keyof typeof TIGHT_LINE_HEIGHTS) => ({
+  lineHeight: fsValue(TIGHT_LINE_HEIGHTS[size]),
+});
 
 export type DisplaySize = keyof typeof DISPLAY_SIZES;
 export type TextSize = keyof typeof TEXT_SIZES;

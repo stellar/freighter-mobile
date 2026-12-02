@@ -1,6 +1,7 @@
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import BottomSheet from "components/BottomSheet";
 import { BottomSheetHeader } from "components/BottomSheetHeader";
+import { isPoolFrozen } from "components/screens/EarnScreen/helpers/poolStatus";
 import { Button } from "components/sds/Button";
 import { Text } from "components/sds/Typography";
 import { BlendCatalogPool } from "config/blendTypes";
@@ -26,8 +27,9 @@ export interface PoolFrozenBottomSheetProps {
  * only closes it. The design's "Learn more" link is left out until it has
  * somewhere to go, as in the extension.
  *
- * Not `InformationBottomSheet`, whose paragraphs are larger and further
- * apart than this sheet's, and which has no inline emphasis.
+ * Not `InformationBottomSheet`: its paragraphs are Text/MD, 24pt apart and
+ * inset from the right, where this design sets Text/SM 8pt apart across the
+ * full width.
  */
 export const PoolFrozenBottomSheet: React.FC<PoolFrozenBottomSheetProps> = ({
   title,
@@ -70,12 +72,14 @@ export const PoolFrozenBottomSheet: React.FC<PoolFrozenBottomSheetProps> = ({
 
 /**
  * The frozen-pool sheet, for a screen to render once and open with
- * `usePoolFrozenSheet`'s `open`.
+ * `usePoolFrozenSheet`'s `open`. Titled "Why can't I deposit?", as a
+ * position's notice opens it, unless the screen gives another title.
  */
 export const PoolFrozenSheet: React.FC<{
   modalRef: React.RefObject<BottomSheetModal | null>;
-  title: string;
+  title?: string;
 }> = ({ modalRef, title }) => {
+  const { t } = useAppTranslation();
   const handleClose = useCallback(() => {
     modalRef.current?.dismiss();
   }, [modalRef]);
@@ -84,17 +88,21 @@ export const PoolFrozenSheet: React.FC<{
     <BottomSheet
       modalRef={modalRef}
       customContent={
-        <PoolFrozenBottomSheet title={title} onClose={handleClose} />
+        <PoolFrozenBottomSheet
+          title={title ?? t("earnPoolFrozen.sheet.whyTitle")}
+          onClose={handleClose}
+        />
       }
     />
   );
 };
 
 /**
- * Opens a screen's `PoolFrozenSheet` and reports what opened it, with the
- * pool's backend status. Every screen that explains a frozen pool shares it:
- * Home, where an entry into Earn is turned away, and a position's screens,
- * from their notices.
+ * Whether `pool` is frozen, and the means to explain it: the `modalRef` for
+ * the screen's `PoolFrozenSheet`, and `open`, which presents it and reports
+ * what opened it with the pool's backend status. Every screen that explains a
+ * frozen pool shares it: Home, where an entry into Earn is turned away, and a
+ * position's screens, from their notices.
  */
 export const usePoolFrozenSheet = (pool: BlendCatalogPool | null) => {
   const modalRef = useRef<BottomSheetModal>(null);
@@ -113,7 +121,7 @@ export const usePoolFrozenSheet = (pool: BlendCatalogPool | null) => {
     [pool],
   );
 
-  return { modalRef, open };
+  return { isFrozen: isPoolFrozen(pool), modalRef, open };
 };
 
 export default PoolFrozenBottomSheet;
