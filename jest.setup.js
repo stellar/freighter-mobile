@@ -519,6 +519,8 @@ jest.mock("@sentry/react-native", () => ({
   init: jest.fn(),
   captureException: jest.fn(),
   captureMessage: jest.fn(),
+  withScope: jest.fn(),
+  getClient: jest.fn(),
   addBreadcrumb: jest.fn(),
   setContext: jest.fn(),
   setUser: jest.fn(),

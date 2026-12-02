@@ -12,6 +12,7 @@ import {
 } from "helpers/promoBannerFlags";
 import i18n from "i18n";
 import { getExperimentClient } from "services/analytics/core";
+import { reportRejectedPromoBanners } from "services/promoBannerReports";
 
 import { createMockExperimentClient } from "../../__mocks__/experimentClient";
 
@@ -46,6 +47,11 @@ jest.mock("config/promoBanner", () => ({
   PROMO_BANNER_IMAGE_HOSTS: ["banners.example.org"],
 }));
 
+jest.mock("services/promoBannerReports", () => ({
+  reportRejectedPromoBanners: jest.fn(),
+}));
+
+const mockReport = reportRejectedPromoBanners as jest.Mock;
 const mockGetExperimentClient = getExperimentClient as jest.MockedFunction<
   typeof getExperimentClient
 >;
@@ -253,6 +259,37 @@ describe("fetchFeatureFlags with banner flags", () => {
     await useRemoteConfigStore.getState().fetchFeatureFlags();
 
     client.fetch.mockRejectedValueOnce(new Error("offline"));
+    await useRemoteConfigStore.getState().fetchFeatureFlags();
+
+    expect(
+      useRemoteConfigStore.getState().promoBanners.map((item) => item.id),
+    ).toEqual(["ethena"]);
+  });
+
+  it("hands the rejected banners to the report", async () => {
+    const client = createMockExperimentClient();
+    client.all.mockReturnValue({
+      promo_banner_bad: on({ schema_version: 1 }),
+    } as ReturnType<typeof client.all>);
+    mockGetExperimentClient.mockReturnValue(client);
+
+    await useRemoteConfigStore.getState().fetchFeatureFlags();
+
+    expect(mockReport).toHaveBeenCalledWith([
+      expect.objectContaining({ bannerId: "bad" }),
+    ]);
+  });
+
+  it("keeps the fetched banners when the report throws", async () => {
+    mockReport.mockImplementationOnce(() => {
+      throw new Error("sentry down");
+    });
+    const client = createMockExperimentClient();
+    client.all.mockReturnValue({
+      promo_banner_ethena: on(validPayload),
+    } as ReturnType<typeof client.all>);
+    mockGetExperimentClient.mockReturnValue(client);
+
     await useRemoteConfigStore.getState().fetchFeatureFlags();
 
     expect(
