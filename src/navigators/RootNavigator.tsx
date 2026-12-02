@@ -7,6 +7,7 @@ import {
 } from "@react-navigation/native-stack";
 import { SplashOverlay } from "components/SplashAnimation/SplashOverlay";
 import { WalletSetupOverlay } from "components/WalletSetupOverlay";
+import { PROMO_BANNER_PAGE_FADE_MS } from "components/promoBanner/useHeroEntrance";
 import AddCollectibleScreen from "components/screens/AddCollectibleScreen";
 import { BiometricsOnboardingScreen } from "components/screens/BiometricsEnableScreen/BiometricsEnableScreen";
 import CollectibleDetailsScreen from "components/screens/CollectibleDetailsScreen";
@@ -17,6 +18,7 @@ import {
   PoolPositionScreen,
   TokenPositionScreen,
 } from "components/screens/PositionsScreen";
+import { PromoBannerScreen } from "components/screens/PromoBannerScreen";
 import { RebrandAnnouncementScreen } from "components/screens/RebrandAnnouncementScreen";
 import ScanQRCodeScreen from "components/screens/ScanQRCodeScreen";
 import ScanReceiveScreen from "components/screens/ScanReceiveScreen";
@@ -169,7 +171,6 @@ export const RootNavigator = () => {
         freshAuthStatus,
         checkBiometrics,
         isBiometricsEnabled ?? false,
-        false,
       );
     };
 
@@ -358,6 +359,17 @@ export const RootNavigator = () => {
                   name={ROOT_NAVIGATOR_ROUTES.BUY_XLM_STACK}
                   component={AddFundsStackNavigator}
                   options={getStackBottomNavigateOptions()}
+                />
+                <RootStack.Screen
+                  name={ROOT_NAVIGATOR_ROUTES.PROMO_BANNER_SCREEN}
+                  component={PromoBannerScreen}
+                  options={{
+                    headerShown: false,
+                    animation: "fade",
+                    // iOS only, set to its own default so the fade and the
+                    // hero's entrance, which is timed to it, stay in step.
+                    animationDuration: PROMO_BANNER_PAGE_FADE_MS,
+                  }}
                 />
                 <RootStack.Screen
                   name={ROOT_NAVIGATOR_ROUTES.TOKEN_DETAILS_SCREEN}

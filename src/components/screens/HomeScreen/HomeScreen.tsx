@@ -59,6 +59,7 @@ import { useWalletKitStore } from "ducks/walletKit";
 import { isNativeAssetId } from "helpers/assetIdentity";
 import { getTokenType } from "helpers/balances";
 import { fsValue } from "helpers/dimensions";
+import { PromoBanner } from "helpers/promoBanner";
 import { isContractId } from "helpers/soroban";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
@@ -276,9 +277,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     const { banners: promoBanners, dismiss: dismissPromoBanner } =
       useHomePromoBanners();
     const hasPromoBanners = promoBanners.length > 0;
-    // A tap opens the banner's page, or runs its action when it has none.
-    // Both arrive with the changes that add the page and the actions.
-    const handlePromoBannerPress = useCallback(() => {}, []);
+    // A tap opens the banner's page. A banner with no page runs its action,
+    // which arrives with the change that adds banner actions.
+    const handlePromoBannerPress = useCallback(
+      (banner: PromoBanner) => {
+        if (banner.page) {
+          navigation.navigate(ROOT_NAVIGATOR_ROUTES.PROMO_BANNER_SCREEN, {
+            bannerId: banner.id,
+          });
+        }
+      },
+      [navigation],
+    );
 
     const navigateToBuyXLM = useCallback(() => {
       // Navigation analytics already tracked by useNavigationAnalytics

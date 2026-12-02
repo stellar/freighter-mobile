@@ -1,4 +1,4 @@
-import { getScrollCueTargetY } from "components/screens/EthenaLaunchScreen/scrollCue";
+import { getScrollCueTargetY } from "components/promoBanner/scrollCue";
 import { pxValue } from "helpers/dimensions";
 
 describe("getScrollCueTargetY", () => {

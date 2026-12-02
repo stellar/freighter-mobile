@@ -143,11 +143,8 @@ describe("migrated areas", () => {
 
   // TrendingCarousel draws its title over a fetched background image, so that
   // text stays light in both schemes or it disappears against the artwork.
-  // The Ethena launch promo is a black page in both schemes by design, drawn
-  // around its dark hero art, so its colors come from the dark palette.
   const DELIBERATELY_PINNED = [
     "components/TrendingCarousel.tsx",
-    "components/screens/EthenaLaunchScreen/ethenaLaunchConfig.ts",
     // A remote banner keeps the look its payload names in both schemes, so
     // its text colors come from one scheme's palette.
     "components/promoBanner/bannerTheme.ts",
@@ -716,7 +713,6 @@ describe("svg assets", () => {
    */
   const OWN_BACKGROUND = [
     "logos/usdc-logo.svg",
-    "logos/usde.svg",
     "images/rebrand-announcement-tile.svg",
   ];
 
