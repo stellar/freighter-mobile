@@ -37,6 +37,9 @@ const clearNonSensitiveData = async (): Promise<void> => {
         // fresh install as an existing user.
         STORAGE_KEYS.REBRAND_ANNOUNCEMENT_STATUS,
         STORAGE_KEYS.ETHENA_LAUNCH_PROMO_STATUS,
+        // Dismissal is per install, as in the extension, so a banner the
+        // user closed stays closed after a wallet wipe.
+        STORAGE_KEYS.DISMISSED_PROMO_BANNER_IDS,
       ].includes(key),
   );
 
