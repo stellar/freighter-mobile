@@ -251,12 +251,11 @@ describe("AddTokenScreen — Popular tokens", () => {
     expect(getAllByTestId("add-token-button")).toHaveLength(2);
   });
 
-  it("passes sorobanOffMainnet and the account's balances to the lookup", () => {
+  it("passes the account's balances to the lookup", () => {
     renderScreen();
 
     expect(useSwapTokenLookup).toHaveBeenCalledWith(
       expect.objectContaining({
-        sorobanOffMainnet: true,
         network: "PUBLIC",
         balanceItems: [],
         publicKey: "GBDQOFC6SKCNBHPLZ7NXQ6MCKFIYUUFVOWYGNWQCXC2F4AYZ27EUWYWH",

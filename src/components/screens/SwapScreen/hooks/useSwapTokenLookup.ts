@@ -96,8 +96,6 @@ export interface UseSwapTokenLookupProps {
   holdsOnly?: boolean;
   /** The active account, for the contract-ID lookup. */
   publicKey?: string;
-  /** Add token lists Soroban tokens off mainnet; the swap pickers can't route them there. */
-  sorobanOffMainnet?: boolean;
 }
 
 /** Partial-match: does `text` contain `term` (case-insensitive)? */
@@ -140,7 +138,6 @@ export const useSwapTokenLookup = ({
   network,
   balanceItems,
   holdsOnly = false,
-  sorobanOffMainnet = false,
   publicKey,
 }: UseSwapTokenLookupProps): SwapTokenLookupResult => {
   const latestRequestRef = useRef(0);
@@ -284,19 +281,14 @@ export const useSwapTokenLookup = ({
       ),
     [hiddenTokenIds],
   );
-  // Off mainnet the swap pickers list only held Soroban tokens (LI.FI can't
-  // quote the rest); Add token opts in with `sorobanOffMainnet`.
+  // Soroban tokens list on every network: whether one can be swapped is the
+  // quote's answer, so a route the backend adds needs no client change.
   const visibleRecords = useCallback(
     (tokens: FormattedSearchTokenRecord[]) =>
       tokens.filter(
-        (t) =>
-          !hiddenIdsSet.has(canonicalId(t.tokenCode, t.issuer)) &&
-          (isMainnet(network) ||
-            sorobanOffMainnet ||
-            t.tokenType !== TokenTypeWithCustomToken.CUSTOM_TOKEN ||
-            hasExistingTrustline(t.tokenCode, t.issuer)),
+        (t) => !hiddenIdsSet.has(canonicalId(t.tokenCode, t.issuer)),
       ),
-    [hiddenIdsSet, network, sorobanOffMainnet, hasExistingTrustline],
+    [hiddenIdsSet],
   );
 
   // -- Idle surface ---------------------------------------------------------

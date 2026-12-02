@@ -128,14 +128,12 @@ const AddTokenScreen: React.FC<AddTokenScreenProps> = ({ navigation }) => {
     balanceItems,
   });
 
-  // Only `popularTokens` is used; search stays with `useTokenLookup`. Off
-  // mainnet, trending Soroban tokens are kept because this screen can add them.
+  // Only `popularTokens` is used; search stays with `useTokenLookup`.
   const { popularTokens, isTrendingLoading, stellarExpertDown } =
     useSwapTokenLookup({
       network,
       balanceItems,
       publicKey: account?.publicKey,
-      sorobanOffMainnet: true,
     });
 
   // `hasTrustline` on a record can be stale (cached from when the trending list
