@@ -134,7 +134,7 @@ describe("readPromoBannerFlags", () => {
 
   it("drops a newer schema_version without a trace", () => {
     const result = readPromoBannerFlags(
-      { promo_banner_future: on({ ...validPayload, schema_version: 2 }) },
+      { promo_banner_future: on({ ...validPayload, schema_version: 3 }) },
       FIXTURE_IMAGE_HOSTS,
     );
 
