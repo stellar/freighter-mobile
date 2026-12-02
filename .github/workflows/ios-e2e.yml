@@ -513,10 +513,15 @@ jobs:
           echo "✅ App installed successfully: $APP_PATH_ABS"
 
       # iOS 27 simulators can't show the "Allow Paste" prompt, so the flows'
-      # recovery-phrase paste would come back empty. Allow it up front.
+      # recovery-phrase paste would come back empty. Allow it up front, then
+      # keep re-allowing it in the background for the rest of the job: the
+      # flows' clearState launches reset the app's privacy permissions, and
+      # iOS checks the permission on every paste.
       - name: Allow paste from other apps
         if: inputs.xcode == '27'
-        run: node scripts/allow-ios-simulator-paste
+        run: |
+          node scripts/allow-ios-simulator-paste
+          nohup bash -c 'while sleep 1; do node scripts/allow-ios-simulator-paste; done' > /dev/null 2>&1 &
 
       - name: Set recovery phrase in simulator clipboard
         run: |
@@ -582,16 +587,6 @@ jobs:
           }
 
           echo "✅ All E2E tests passed"
-
-      # Shows whether the paste permission survived the flows' clearState
-      # launches. Expect auth_value 2 (Allow); no row means it was removed.
-      - name: Show paste permission after tests
-        if: always() && inputs.xcode == '27'
-        run: |
-          DEVICE_UDID="${{ steps.simulator.outputs.udid }}"
-          sqlite3 "$HOME/Library/Developer/CoreSimulator/Devices/$DEVICE_UDID/data/Library/TCC/TCC.db" \
-            "SELECT client, auth_value FROM access WHERE service = 'kTCCServicePasteboard';" ||
-            true
 
       - name: Upload test artifacts
         if: always()
