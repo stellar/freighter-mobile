@@ -98,6 +98,25 @@ describe("usePositionsStore", () => {
     await read;
   });
 
+  it("drops a read still in flight when reset, so a wiped wallet's positions can't come back", async () => {
+    const pending = deferred<BlendAccountPositions>();
+    mockGetBlendPositions.mockReturnValueOnce(pending.promise);
+    const read = usePositionsStore
+      .getState()
+      .fetchPositions({ publicKey: "GA", network: NETWORKS.PUBLIC });
+
+    usePositionsStore.getState().reset();
+    pending.resolve({ totalValueUsd: 500, positions: [pool()] });
+    await read;
+
+    expect(usePositionsStore.getState()).toMatchObject({
+      fetchedKey: null,
+      positions: [],
+      hasLoaded: false,
+      isLoading: false,
+    });
+  });
+
   it("keeps the last good positions when a refresh fails", async () => {
     mockGetBlendPositions.mockResolvedValueOnce({
       totalValueUsd: 500,
