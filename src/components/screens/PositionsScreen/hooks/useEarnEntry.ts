@@ -1,4 +1,5 @@
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { hasDepositableBalance } from "components/screens/EarnScreen/helpers/depositAmount";
 import { PositionTokenRow } from "components/screens/PositionsScreen/helpers/positionRows";
 import { BlendCatalogPool } from "config/blendTypes";
 import {
@@ -13,18 +14,15 @@ import {
 } from "config/routes";
 import { PricedBalanceMap } from "config/types";
 import { EarnSource, useEarnStore } from "ducks/earn";
-import {
-  calculateSpendableAmount,
-  getBalanceByContractId,
-} from "helpers/balances";
+import { getBalanceByContractId } from "helpers/balances";
 import { useCallback } from "react";
 
 /**
- * Whether the wallet has any of a token to deposit: the amount screen offers
- * nothing to enter without it, and the token picker offers Buy, Swap and
- * Receive for a token the wallet doesn't hold.
+ * Whether the wallet holds a token to deposit, by the token picker's own rule
+ * (`hasDepositableBalance`): such a token opens on the amount screen, and one
+ * the wallet doesn't hold on the picker, which offers Buy, Swap and Receive.
  */
-export const hasSpendableBalance = ({
+export const holdsTokenToDeposit = ({
   assetId,
   pricedBalances,
   network,
@@ -36,21 +34,16 @@ export const hasSpendableBalance = ({
   network: NETWORKS;
   subentryCount: number;
   transactionFee: string;
-}): boolean => {
-  const balance = getBalanceByContractId(
-    assetId,
-    pricedBalances,
-    mapNetworkToNetworkDetails(network),
-  );
-  if (!balance) {
-    return false;
-  }
-  return calculateSpendableAmount({
-    balance,
+}): boolean =>
+  hasDepositableBalance({
+    balance: getBalanceByContractId(
+      assetId,
+      pricedBalances,
+      mapNetworkToNetworkDetails(network),
+    ),
     subentryCount,
     transactionFee,
-  }).gt(0);
-};
+  });
 
 /** A screen's navigation that reaches the root stack's routes. */
 type RootNavigation = Pick<
@@ -87,7 +80,7 @@ export const useEarnEntry = (navigation: RootNavigation) => {
     }: {
       row: PositionTokenRow;
       pool: BlendCatalogPool;
-      /** The wallet holds some of the token (see `hasSpendableBalance`). */
+      /** The wallet holds the token to deposit (see `holdsTokenToDeposit`). */
       canPrefill: boolean;
     }) => {
       if (!canPrefill) {

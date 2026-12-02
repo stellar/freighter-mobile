@@ -240,6 +240,27 @@ describe("TokenPositionScreen", () => {
       );
     });
 
+    // The picker lists a token by its whole balance, so Deposit counts it the
+    // same way: one rule, as in the extension.
+    it("prefills Earn for a token held only in open offers, as the picker lists it held", () => {
+      useBalancesStore.setState({
+        pricedBalances: {
+          [`USDC:${USDC_ISSUER}`]: {
+            ...usdcBalance(25)[`USDC:${USDC_ISSUER}`],
+            available: new BigNumber(0),
+          },
+        } as never,
+      });
+
+      const { getByTestId } = renderScreen();
+      fireEvent.press(getByTestId("token-position-deposit"));
+
+      expect(navigation.navigate).toHaveBeenCalledWith(
+        ROOT_NAVIGATOR_ROUTES.EARN_STACK,
+        expect.objectContaining({ screen: EARN_ROUTES.EARN_AMOUNT_SCREEN }),
+      );
+    });
+
     it("isn't offered while deposits are off", () => {
       useRemoteConfigStore.setState({ earn_deposit: false });
 

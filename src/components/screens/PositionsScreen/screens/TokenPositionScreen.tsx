@@ -43,7 +43,7 @@ import {
   useIsEarnDepositAvailable,
 } from "components/screens/PositionsScreen/hooks/useEarnAvailability";
 import {
-  hasSpendableBalance,
+  holdsTokenToDeposit,
   useEarnEntry,
 } from "components/screens/PositionsScreen/hooks/useEarnEntry";
 import { usePositionsRefresh } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
@@ -222,7 +222,7 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
     depositFromPosition({
       row,
       pool: catalogPool,
-      canPrefill: hasSpendableBalance({
+      canPrefill: holdsTokenToDeposit({
         assetId: row.assetId,
         pricedBalances,
         network,

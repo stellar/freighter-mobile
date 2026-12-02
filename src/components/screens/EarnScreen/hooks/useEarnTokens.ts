@@ -1,3 +1,4 @@
+import { hasDepositableBalance } from "components/screens/EarnScreen/helpers/depositAmount";
 import { parseCanonicalAsset } from "components/screens/EarnScreen/helpers/earnSwapDestination";
 import { getBlendPoolId } from "config/blend";
 import { BlendCatalogPool, BlendEarnAssetOption } from "config/blendTypes";
@@ -13,10 +14,7 @@ import { useAuthenticationStore } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
 import { useEarnStore } from "ducks/earn";
 import { useTransactionSettingsStore } from "ducks/transactionSettings";
-import {
-  calculateSpendableAmount,
-  getBalanceByContractId,
-} from "helpers/balances";
+import { getBalanceByContractId } from "helpers/balances";
 import { getBalanceInWholeUnits } from "helpers/formatAmount";
 import { getNativeContractDetails } from "helpers/soroban";
 import useGetActiveAccount from "hooks/useGetActiveAccount";
@@ -153,17 +151,8 @@ export const buildEarnTokenRows = ({
     // XLM counts as held only when some of it is spendable: the amount its
     // row shows and the amount screen offers. Held only as the reserve, it
     // is listed with the tokens the account doesn't hold, whose tap offers
-    // ways to get more.
-    const isHeld =
-      row.isNative && balance
-        ? calculateSpendableAmount({
-            balance,
-            subentryCount,
-            transactionFee,
-          }).gt(0)
-        : !!total && total.gt(0);
-
-    if (isHeld) {
+    // ways to get more. A position's Deposit counts by the same rule.
+    if (hasDepositableBalance({ balance, subentryCount, transactionFee })) {
       held.push(row);
     } else {
       supported.push(row);

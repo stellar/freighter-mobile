@@ -10,6 +10,7 @@ import {
   getDepositDecimals,
   getPercentageAmount,
   getXlmFeeShortfall,
+  hasDepositableBalance,
   hasSwappableBalance,
   isInsufficientBalanceFailure,
   isOnrampableAsset,
@@ -367,6 +368,44 @@ describe("isOnrampableAsset", () => {
     // Add Funds hides Coinbase then, so Buy would lead nowhere.
     expect(isOnrampableAsset("XLM", mainnet, false)).toBe(false);
     expect(isOnrampableAsset("USDC", mainnet, false)).toBe(false);
+  });
+});
+
+// One rule for "the wallet has some of this token to deposit": the picker's
+// held section and a position's Deposit both use it, as in the extension.
+describe("hasDepositableBalance", () => {
+  const native = (total: string, minimumBalance: string) =>
+    ({
+      total: new BigNumber(total),
+      minimumBalance: new BigNumber(minimumBalance),
+      token: { type: "native", code: "XLM" },
+    }) as never;
+  const classic = (total: string, available: string) =>
+    ({
+      total: new BigNumber(total),
+      available: new BigNumber(available),
+      token: { code: "USDC", issuer: { key: "GISSUER" } },
+    }) as never;
+  const check = (balance?: never) =>
+    hasDepositableBalance({
+      balance,
+      subentryCount: 0,
+      transactionFee: "0.00001",
+    });
+
+  it("counts XLM only above its minimum balance and the fee", () => {
+    expect(check(native("1.00001", "1"))).toBe(false);
+    expect(check(native("1.5", "1"))).toBe(true);
+  });
+
+  it("counts any other token by its whole balance, as the extension's picker does", () => {
+    // All of it locked in open sell offers still counts.
+    expect(check(classic("25", "0"))).toBe(true);
+    expect(check(classic("0", "0"))).toBe(false);
+  });
+
+  it("counts nothing without a balance", () => {
+    expect(check(undefined)).toBe(false);
   });
 });
 
