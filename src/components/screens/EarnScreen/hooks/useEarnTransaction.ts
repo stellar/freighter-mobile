@@ -3,7 +3,7 @@ import { buildAwaitedDeposit } from "components/screens/PositionsScreen/helpers/
 import { NETWORKS, mapNetworkToNetworkDetails } from "config/constants";
 import { logger } from "config/logger";
 import { PricedBalance } from "config/types";
-import { ActiveAccount } from "ducks/auth";
+import { ActiveAccount, useAuthenticationStore } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
 import { useEarnStore } from "ducks/earn";
 import { useHistoryStore } from "ducks/history";
@@ -342,14 +342,22 @@ export const useEarnTransaction = ({
         // Horizon answers a submit once the transaction is in a ledger, so
         // History already has the deposit: read it now, as Send and Swap do
         // when they finish, so a position's Activity lists it without waiting
-        // for History's 30-second poll. Also when the user closed away. The
-        // store handles its own failures.
-        useHistoryStore.getState().fetchAccountHistory({
-          publicKey: account.publicKey,
-          network,
-          isBackgroundRefresh: true,
-          hasRecentTransaction: true,
-        });
+        // for History's 30-second poll. Also when the user closed away, but
+        // only while this account and network are still the active ones:
+        // History holds one account's records, and the user may have
+        // switched since. The store handles its own failures.
+        const active = useAuthenticationStore.getState();
+        if (
+          active.account?.publicKey === account.publicKey &&
+          active.network === network
+        ) {
+          useHistoryStore.getState().fetchAccountHistory({
+            publicKey: account.publicKey,
+            network,
+            isBackgroundRefresh: true,
+            hasRecentTransaction: true,
+          });
+        }
 
         // The `await` above is the abandonment window: the user may have
         // closed away from this submit (or, in principle, started another)

@@ -54,6 +54,12 @@ jest.mock("ducks/history", () => ({
   },
 }));
 
+// The account and network active when the deposit lands.
+const mockGetAuthState = jest.fn();
+jest.mock("ducks/auth", () => ({
+  useAuthenticationStore: { getState: () => mockGetAuthState() },
+}));
+
 // Stubs the network boundary only: the price snapshot itself runs for real,
 // so its resolve()/cancel() contract is exercised too.
 const mockFetchTokenPrices = jest.fn();
@@ -124,6 +130,7 @@ describe("useEarnTransaction", () => {
     jest.clearAllMocks();
     mockFetchTokenPrices.mockResolvedValue({});
     mockIsWalletUnlocked.mockReturnValue(true);
+    mockGetAuthState.mockReturnValue({ account, network: NETWORKS.TESTNET });
     mockGetBuilderState.mockReturnValue({ error: "Store error message" });
     mockGetEarnState.mockReturnValue({
       pool: { id: "pool-1" },
@@ -268,6 +275,38 @@ describe("useEarnTransaction", () => {
       isBackgroundRefresh: true,
       hasRecentTransaction: true,
     });
+  });
+
+  it("refreshes no History when another account became active while the deposit was in flight", async () => {
+    mockSignTransaction.mockReturnValue("signed-xdr");
+    let resolveSubmit: (outcome: SubmitTransactionOutcome) => void = () => {};
+    mockSubmitTransaction.mockImplementation(
+      () =>
+        new Promise<SubmitTransactionOutcome>((resolve) => {
+          resolveSubmit = resolve;
+        }),
+    );
+
+    const { result } = renderHook(() => useEarnTransaction(baseParams));
+
+    let submitPromise: Promise<void> = Promise.resolve();
+    act(() => {
+      submitPromise = result.current.submit(deposit);
+    });
+    // The user closed away and switched accounts: History holds one
+    // account's records, and they're the other account's now.
+    mockGetAuthState.mockReturnValue({
+      account: { ...account, publicKey: "GB..." },
+      network: NETWORKS.TESTNET,
+    });
+    await act(async () => {
+      resolveSubmit(submitOutcome({ hash: "tx-hash" }));
+      await submitPromise;
+    });
+
+    expect(mockFetchAccountHistory).not.toHaveBeenCalled();
+    // The positions wait is kept per account, so it's still recorded.
+    expect(usePositionsStore.getState().awaitedDeposit).not.toBeNull();
   });
 
   it("waits for no deposit, and refreshes no History, when the submit fails", async () => {
