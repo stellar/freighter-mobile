@@ -576,6 +576,7 @@ export const useSwapTransaction = ({
         allowedSlippage: freshSwapSlippage?.toString(),
         isSwap: true,
         source: entrySource ?? undefined,
+        route: pathResult?.route,
         volume: {
           identity: sourceIdentity,
           toIdentity: destIdentity,
@@ -700,6 +701,7 @@ export const useSwapTransaction = ({
           sourceToken: sourceMetricCode,
           destToken: destMetricCode,
           source: entrySource ?? undefined,
+          route: pathResult?.route,
           volume,
         });
 
@@ -725,6 +727,7 @@ export const useSwapTransaction = ({
         sourceAmount,
         destAmount: pathResult?.destinationAmount,
         source: entrySource ?? undefined,
+        route: pathResult?.route,
         volume,
       });
 
@@ -754,6 +757,7 @@ export const useSwapTransaction = ({
     destMetricCode,
     sourceAmount,
     pathResult?.destinationAmount,
+    pathResult?.route,
     signTransaction,
     network,
     submitTransaction,

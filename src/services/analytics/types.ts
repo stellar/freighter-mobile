@@ -1,5 +1,6 @@
 import { AnalyticsEvent } from "config/analyticsConfig";
 import { QRCodeSource } from "config/constants";
+import type { SwapRoute } from "config/types";
 import { PriceFreshness, PriceSource } from "helpers/confirmationPriceSnapshot";
 import {
   AssetIdentity,
@@ -107,6 +108,8 @@ export interface SwapSuccessEvent {
   isSwap: true;
   /** Entry-point tag ("token_details" or "earn"); omitted from the payload when absent */
   source?: string;
+  /** The quoted route; absent when no route was in hand. */
+  route?: SwapRoute;
   volume?: SwapVolume;
 }
 
@@ -121,6 +124,8 @@ export interface TransactionErrorEvent {
   destAmount?: string;
   /** A swap's entry-point tag, as on `SwapSuccessEvent`. */
   source?: string;
+  /** A swap's quoted route, as on `SwapSuccessEvent`; ignored for payments. */
+  route?: SwapRoute;
   /** Absent for collectible-send failures (unpriced, out of scope) and any pre-submit failure. */
   volume?: FailureVolume;
 }
