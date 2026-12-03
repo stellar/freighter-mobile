@@ -60,8 +60,8 @@ interface PositionOverviewProps {
 
 /**
  * A token position's Overview tab: what the pool is, who runs it, how the
- * funds are managed and what can go wrong, with links to the pool on Blend
- * and its contract on stellar.expert. The same copy for every pool, as in the
+ * funds are managed and what can go wrong, with links to Blend's app and the
+ * pool's contract on stellar.expert. The same copy for every pool, as in the
  * extension.
  */
 export const PositionOverview: React.FC<PositionOverviewProps> = ({

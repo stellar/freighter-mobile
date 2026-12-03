@@ -313,9 +313,10 @@ export const useEarnTransaction = ({
         });
 
         // The positions indexer can lag a landed deposit, so Home's Positions
-        // re-reads until the row shows it (see AwaitedDeposit). Recorded even
-        // when the user closed away, which is when Home needs it most, and
-        // never allowed to turn a landed deposit into a failure.
+        // re-reads until the row shows it or the wait expires (see
+        // AwaitedDeposit). Recorded even when the user closed away, which is
+        // when Home needs it most, and never allowed to turn a landed deposit
+        // into a failure.
         if (pool) {
           try {
             usePositionsStore.getState().setAwaitedDeposit(

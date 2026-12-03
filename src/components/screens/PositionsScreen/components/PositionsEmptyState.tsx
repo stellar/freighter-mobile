@@ -23,10 +23,11 @@ interface PositionsEmptyStateProps {
  * The Positions tab with nothing supplied: Home's empty card, as Tokens and
  * Collectibles show theirs, with an "Earn up to" row.
  *
- * "Earn up to" is what the wallet's own tokens would earn in a year at each
- * token's best rate. With none of them held it falls back to the best rate on
- * offer, and with neither figure known the row is left out. With deposits off
- * the card stays, without its button: it informs, it doesn't offer.
+ * "Earn up to" is what the wallet's own tokens would earn in a year, each at
+ * its rate in the pool Earn deposits into. With none of them held it falls
+ * back to that pool's best rate, and with neither figure known the row is
+ * left out. With deposits off the card stays, without its button: it
+ * informs, it doesn't offer.
  */
 export const PositionsEmptyState: React.FC<PositionsEmptyStateProps> = ({
   projectedUsd,

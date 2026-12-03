@@ -54,10 +54,9 @@ type PoolPositionScreenProps = NativeStackScreenProps<
  * Everything the account holds in one pool: the pool's total and its gain on
  * principal, then one card per supplied token, each opening that token's
  * position. A frozen pool adds a line under the figures saying deposits are
- * paused, which opens the reason. It reads the live positions, so a refresh
- * updates it in place,
- * and it closes when a refresh drops the pool (fully withdrawn) or Positions
- * go away (the flag, or a network without Earn).
+ * limited, which opens the reason. It reads the live positions, so a refresh
+ * updates it in place, and it closes when a refresh drops the pool (fully
+ * withdrawn) or Positions go away (the flag, or a network without Earn).
  */
 export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
   navigation,
@@ -89,8 +88,8 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
         protocol: row.protocol,
         assetCode: row.code,
       });
-      // The token's screen carries the pool's Overview, which is what the
-      // extension's pool details sheet shows.
+      // The token's screen carries the pool's Overview, so opening it counts
+      // as opening the pool's details, as in the extension.
       trackEarnPoolDetailsOpened({
         poolId: row.poolId,
         source: "position_row",

@@ -53,7 +53,7 @@ interface PositionActivityListProps {
  *
  * Renders nothing until there is something to list. The interim source only
  * reaches the account's latest operations, so an empty result does not mean
- * the position has no history; the design has no empty state to say so.
+ * the position has no history; hiding the list avoids claiming it has none.
  */
 export const PositionActivityList: React.FC<PositionActivityListProps> = ({
   row,

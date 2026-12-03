@@ -161,7 +161,7 @@ describe("hasDepositLanded", () => {
     network: NETWORKS.PUBLIC,
     poolId: POOL_ID,
     assetId: USDC_SAC,
-    // In display units: what the deposit should bring the row to.
+    // In display units: the balance the row must reach.
     minTokens: "750",
     expiresAt: Date.now() + 30_000,
   };

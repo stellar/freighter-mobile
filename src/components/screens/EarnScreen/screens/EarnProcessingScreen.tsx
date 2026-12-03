@@ -288,7 +288,7 @@ const EarnProcessingScreen: React.FC<EarnProcessingScreenProps> = ({
             token={depositBalance}
             poolName={pool?.name ?? null}
             transactionHash={transactionHash}
-            // The envelope this deposit submitted.
+            // The deposit's envelope, as built before signing.
             transactionXdr={transactionXDR}
             onClose={handleCloseDepositDetails}
           />

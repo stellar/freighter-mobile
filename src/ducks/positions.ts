@@ -80,7 +80,10 @@ interface PositionsState {
    * last positions on screen instead.
    */
   error: string | null;
-  /** The pool catalog, for a token's Deposit; null until read. */
+  /**
+   * The pool catalog, for a token's Deposit and whether a pool is frozen;
+   * null until read.
+   */
   pools: BlendCatalogPool[] | null;
   poolsNetwork: NETWORKS | null;
   /** When the pool catalog was last read, in epoch ms; 0 before any. */

@@ -18,8 +18,8 @@ export interface AwaitedDeposit {
   assetId: string;
   /**
    * In display units: the row's balance before the deposit plus half the
-   * amount deposited. Half, so a little interest or a rounded figure can't
-   * keep the wait from ending. Null when the balance before it is unknown
+   * amount deposited. Half, so a landed deposit that reads a rounding unit
+   * short still ends the wait. Null when the balance before it is unknown
    * (its read failed, or hadn't landed): with no bar, Home reads until the
    * wait expires, as the extension does.
    */

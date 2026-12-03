@@ -359,8 +359,8 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
   setItem: jest.fn().mockResolvedValue(undefined),
 }));
 
-// Positions refresh on focus, which needs a navigator; their own tests cover
-// them (usePositionsRefresh.test).
+// Positions and the pool catalog refresh on focus, which needs a navigator;
+// usePositionsRefresh.test covers both.
 jest.mock("components/screens/PositionsScreen/hooks/usePositionsRefresh");
 
 jest.mock("components/BottomSheet", () =>

@@ -265,7 +265,7 @@ describe("TokenPositionScreen", () => {
     });
 
     // A frozen pool takes no deposits: Deposit stays in view, disabled, under
-    // a line that says why, both pinned above the content.
+    // a line that says why, both pinned to the bottom.
     describe("in a frozen pool", () => {
       beforeEach(() => {
         setPoolsCatalog([catalogPool({ status: "ADMIN_FROZEN" })]);

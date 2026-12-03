@@ -85,8 +85,7 @@ interface Props {
  * between different asset types.
  *
  * Features:
- * - Tab switching between Tokens and Collectibles
- * - Collectibles tab only shown for PUBLIC network
+ * - Tab switching between Tokens, Positions (when given) and Collectibles
  * - Memoized content rendering for performance
  * - Dynamic tab styling based on active state
  * - Callback support for tab changes and item interactions

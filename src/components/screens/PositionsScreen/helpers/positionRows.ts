@@ -113,7 +113,7 @@ export const getPositionRowName = (
   row: Pick<PositionTokenRow, "code" | "isNative">,
 ): string => (row.isNative ? NATIVE_TOKEN_NAME : row.code);
 
-/** The supplied tokens of one pool, one row each, carrying the pool they're in. */
+/** One pool's supplied tokens, one row each, carrying the pool they're in. */
 export const toPositionTokenRows = ({
   position,
   networkDetails,

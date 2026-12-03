@@ -129,7 +129,7 @@ describe("usePositionsRefresh", () => {
     expect(mockGetBlendPools).not.toHaveBeenCalled();
   });
 
-  it("reads the pool catalog once per network", async () => {
+  it("reads the pool catalog once, not on every render", async () => {
     const { rerender } = renderHook(() => usePositionsRefresh(params));
     await flush();
     rerender({});
@@ -146,7 +146,7 @@ describe("usePositionsRefresh", () => {
     expect(mockGetBlendEarnOptions).not.toHaveBeenCalled();
   });
 
-  it("reads the earn catalog once positions land empty, once for every screen refreshing", async () => {
+  it("reads each catalog once when positions land empty, however many screens refresh", async () => {
     mockGetBlendPositions.mockResolvedValue({
       totalValueUsd: 0,
       positions: [],
@@ -171,7 +171,7 @@ describe("usePoolsCatalog", () => {
     mockGetBlendPools.mockResolvedValue([]);
   });
 
-  it("reads the catalog once per network while it's needed", async () => {
+  it("reads the catalog once while it's needed, and again for another network", async () => {
     const { rerender } = renderHook(
       ({ network }: { network: NETWORKS }) =>
         usePoolsCatalog({ network, isNeeded: true }),

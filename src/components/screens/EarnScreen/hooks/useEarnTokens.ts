@@ -202,7 +202,7 @@ export const useEarnTokens = () => {
       // by its id here too: the flow only ever deposits into this one pool.
       const poolId = getBlendPoolId(networkDetails);
       if (!poolId) {
-        // Defensive only: Home gates the Earn entry point on
+        // Defensive only: every way into Earn is gated on
         // isEarnSupportedNetwork, so this should be unreachable in practice.
         throw new Error("Earn is not supported on this network");
       }

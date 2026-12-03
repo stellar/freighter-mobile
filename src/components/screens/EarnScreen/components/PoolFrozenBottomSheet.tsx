@@ -24,11 +24,11 @@ export interface PoolFrozenBottomSheetProps {
 
 /**
  * What a frozen pool means, and what still works. Its one button, Got it,
- * only closes it. The design's "Learn more" link is left out until it has
- * somewhere to go, as in the extension.
+ * only closes it. A "Learn more" link is left out until it has somewhere to
+ * go, as in the extension.
  *
- * Not `InformationBottomSheet`: its paragraphs are Text/MD, 24pt apart and
- * inset from the right, where this design sets Text/SM 8pt apart across the
+ * Not `InformationBottomSheet`: its paragraphs are `md`, 24pt apart and
+ * inset from the right, where this sheet's are `sm`, 8pt apart, across the
  * full width.
  */
 export const PoolFrozenBottomSheet: React.FC<PoolFrozenBottomSheetProps> = ({

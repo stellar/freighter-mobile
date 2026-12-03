@@ -103,7 +103,6 @@ export const EarnDepositDetailsBottomSheet: React.FC<
   const { network } = useAuthenticationStore();
   const { open: openInAppBrowser } = useInAppBrowser();
   const isWithdraw = type === "withdraw";
-  // Deposits keep the ids they always had.
   const testIDPrefix = `earn-${type}-details`;
 
   const [onChainDetails, setOnChainDetails] =

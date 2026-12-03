@@ -288,7 +288,7 @@ describe("useEarnTransaction", () => {
   });
 
   it("still reports a landed deposit as a success when the wait can't be recorded", async () => {
-    // A position figure that isn't a number can't give the wait a target.
+    // Without the token's decimals, building the wait's target throws.
     mockGetEarnState.mockReturnValue({
       ...mockGetEarnState(),
       selectedAssetDecimals: undefined,

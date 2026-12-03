@@ -721,8 +721,8 @@ export interface ContractInvocation {
 
 /**
  * The contract call an invoke-host-function operation makes. Null for any
- * other host function (a contract or wasm upload), and for a function name
- * that isn't text.
+ * other host function (creating a contract or uploading wasm), and for a
+ * function name that isn't text.
  *
  * Read-only decoding, for History and Positions' Activity. The signing
  * screens decode their own (`getInvocationArgs`).

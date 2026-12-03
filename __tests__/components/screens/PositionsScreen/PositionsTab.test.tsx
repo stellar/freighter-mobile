@@ -81,7 +81,7 @@ describe("PositionsTab", () => {
       expect(getByTestId(`pool-card-value-${POOL_ID}`)).toHaveTextContent(
         "$800.12",
       );
-      // $0.12 of interest on $500.00 of principal.
+      // $0.12 of interest on $800.00 of principal.
       expect(getByTestId(`pool-card-gain-${POOL_ID}`)).toHaveTextContent(
         "+0.02%",
       );

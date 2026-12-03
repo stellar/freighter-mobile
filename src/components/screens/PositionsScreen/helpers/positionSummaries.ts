@@ -15,7 +15,7 @@ export interface PoolPositionSummary {
    * unpriced: a partial sum would understate the figure while looking whole.
    */
   interestUsd: number | null;
-  /** Interest as a share of principal (0.0254 = 2.54%). Null when underivable. */
+  /** Interest's share of principal (0.0254 = 2.54%); null when underivable. */
   gainPercent: number | null;
   /** The pool's rate for this account, as the backend reports it. */
   apy: number | null;

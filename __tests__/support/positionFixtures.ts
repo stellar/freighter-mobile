@@ -21,7 +21,10 @@ export const USDC_SAC =
 /** Mainnet's native XLM contract. */
 export const NATIVE_SAC =
   "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA";
-/** A Soroban-only token: no classic asset behind it. */
+/**
+ * A Soroban-only token on mainnet: no classic asset behind it. On testnet
+ * this address is native XLM's contract.
+ */
 export const FOO_CONTRACT =
   "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
 
