@@ -346,11 +346,7 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
       {canDeposit ? (
         <View
           className="absolute bottom-0 left-0 right-0"
-          style={{
-            paddingHorizontal: sidePadding,
-            paddingTop: CTA_FADE_HEIGHT,
-            paddingBottom: bottomInset + sidePadding,
-          }}
+          style={{ paddingTop: CTA_FADE_HEIGHT }}
           // The faded strip above the CTA's first line still scrolls the
           // content under it.
           pointerEvents="box-none"
@@ -361,7 +357,17 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
             color={themeColors.base[0]}
             fadeHeight={CTA_FADE_HEIGHT}
           />
-          <View className="items-center gap-[12px]">
+          {/* Takes the taps on the solid backdrop, beside and under Deposit,
+              so they don't reach the content hidden behind it. Not
+              collapsable: a flattened view takes no touches. */}
+          <View
+            className="items-center gap-[12px]"
+            style={{
+              paddingHorizontal: sidePadding,
+              paddingBottom: bottomInset + sidePadding,
+            }}
+            collapsable={false}
+          >
             {isFrozen ? (
               <PoolFrozenNotice
                 onPress={() =>
