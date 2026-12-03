@@ -298,6 +298,9 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
                               width: EARN_BADGE_SIZE,
                               height: EARN_BADGE_SIZE,
                               backgroundColor: themeColors.lilac[3],
+                              // Over the token, whose image the SDS Token
+                              // raises with zIndex 1.
+                              zIndex: 2,
                             }}
                           >
                             <Icon.Earn
