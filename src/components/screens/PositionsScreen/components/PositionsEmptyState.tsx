@@ -84,9 +84,10 @@ export const PositionsEmptyState: React.FC<PositionsEmptyStateProps> = ({
       description={t("positions.empty.description")}
       details={projection}
       contentPaddingHorizontal={32}
-      // Figma has the card 16pt from the screen's edges and 8pt under the
-      // tab row, as the collectibles card. The tab's contents start 8pt under
-      // the row and pad 24pt at the sides, so the card reaches 8pt past them.
+      // The card sits 16pt from the screen's edges and 8pt under the tab
+      // row, as the collectibles card does. The tab's contents start 8pt
+      // under the row and pad 24pt at the sides, so the card reaches 8pt
+      // past them.
       style={{ marginHorizontal: -pxValue(8) }}
       testID="positions-empty-state"
     >

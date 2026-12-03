@@ -134,13 +134,13 @@ export const TEXT_SIZES = {
 } as const;
 
 /**
- * Figma's Text/SM and Text/XS line heights, 14/20 and 12/18: 2pt tighter than
- * `TEXT_SIZES`, which the rest of the app keeps. For the screens whose
- * designs set them; apply with `tightLineHeight`.
+ * Tighter line heights for `sm` and `xs` text, 14/20 and 12/18: 2pt less than
+ * `TEXT_SIZES`, which the rest of the app keeps. For the screens designed
+ * with them; apply with `tightLineHeight`.
  */
 export const TIGHT_LINE_HEIGHTS = { sm: 20, xs: 18 } as const;
 
-/** A `style` setting Figma's tighter line height for `sm` or `xs` text. */
+/** A `style` setting the tighter line height for `sm` or `xs` text. */
 export const tightLineHeight = (size: keyof typeof TIGHT_LINE_HEIGHTS) => ({
   lineHeight: fsValue(TIGHT_LINE_HEIGHTS[size]),
 });

@@ -10,8 +10,9 @@ import {
 } from "react-native";
 
 /**
- * The small tabs' track in light mode, a raw hex in Figma as Home's empty
- * card is. Dark mode uses the tertiary background.
+ * The small tabs' track in light mode. No theme color matches it, so it's the
+ * raw hex Home's empty cards use (`EmptyState`). Dark mode uses the tertiary
+ * background.
  */
 const SMALL_LIGHT_TRACK = "#F5F7F9";
 
@@ -99,7 +100,7 @@ const Tabs: React.FC<TabsProps> = ({
     return sizing === "fill" ? "w-full" : "self-start";
   })();
 
-  // The small variant's geometry is Figma's in points: arbitrary values,
+  // The small variant's geometry is in exact points, as arbitrary values,
   // because NativeWind's rem is 14 here.
   const containerClass = isSmall
     ? "rounded-full p-[6px] flex-row gap-[8px]"

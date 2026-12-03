@@ -16,8 +16,8 @@ import { TouchableOpacity, View } from "react-native";
 
 /**
  * The building blocks the pool and token position screens share. Sizes are
- * Figma's in points: arbitrary-value classes, because NativeWind's rem is 14
- * here.
+ * exact points, set with arbitrary-value classes: NativeWind's rem is 14 here,
+ * so its spacing scale doesn't land on them.
  */
 
 /**
