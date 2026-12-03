@@ -103,7 +103,7 @@ export const PoolPositionCard: React.FC<PoolPositionCardProps> = ({
               <Text
                 xs
                 semiBold
-                color={gainColor(getGainTone(summary.gainPercent))}
+                color={gainColor(getGainTone(gainBadge))}
                 style={tightLineHeight("xs")}
                 testID={`pool-card-gain-${position.poolId}`}
               >

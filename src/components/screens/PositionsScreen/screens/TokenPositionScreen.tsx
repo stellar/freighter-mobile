@@ -200,6 +200,7 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
     networkDetails,
   });
   const interestUsd = summary.earnings?.usd ?? null;
+  const earningGain = formatPositionGain(interestUsd, null);
   const token = getPositionRowToken(row);
   const tokenName = getPositionRowName(row);
   const sidePadding = pxValue(DEFAULT_PADDING);
@@ -223,7 +224,6 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
               interestUsd,
               getGainPercent(summary.currentBalanceUsd, interestUsd),
             )}
-            gainValue={interestUsd}
             testIDPrefix="token-position"
           />
         </View>
@@ -311,10 +311,8 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
                       subtitle={t("positions.tokenScreen.depositApy", {
                         rate: formatRate(summary.apy),
                       })}
-                      value={
-                        formatPositionGain(interestUsd, null) ?? NO_FIAT_VALUE
-                      }
-                      valueColor={gainColor(getGainTone(interestUsd))}
+                      value={earningGain ?? NO_FIAT_VALUE}
+                      valueColor={gainColor(getGainTone(earningGain))}
                       isValueEmphasized
                       amount={formatTokenOrUnknown(
                         summary.earnings ? summary.earnings.tokens : "0",

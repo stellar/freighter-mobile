@@ -63,12 +63,12 @@ export const PositionSection: React.FC<{
 export const PositionFigures: React.FC<{
   mark?: React.ReactNode;
   total: string;
-  /** The formatted gain line; null reads "--". */
+  /**
+   * The formatted gain line, whose sign its colour follows; null reads "--".
+   */
   gain: string | null;
-  /** The figure the gain's colour follows. */
-  gainValue: number | null;
   testIDPrefix: string;
-}> = ({ mark, total, gain, gainValue, testIDPrefix }) => {
+}> = ({ mark, total, gain, testIDPrefix }) => {
   const gainColor = useGainColor();
 
   return (
@@ -90,7 +90,7 @@ export const PositionFigures: React.FC<{
         <Text
           md
           medium
-          color={gainColor(getGainTone(gainValue))}
+          color={gainColor(getGainTone(gain))}
           testID={`${testIDPrefix}-gain`}
         >
           {gain ?? NO_FIAT_VALUE}

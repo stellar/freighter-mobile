@@ -274,13 +274,28 @@ describe("position figures", () => {
 
   it("writes a zero gain as a gain", () => {
     expect(formatPositionGain(0, 0)).toBe("+$0.00 (0.00%)");
-    expect(getGainTone(0)).toBe("gain");
+    expect(getGainTone("+$0.00 (0.00%)")).toBe("gain");
   });
 
+  // Blend's rounding can leave a fresh deposit a unit or two short.
+  it("writes a loss too small to show as none, not -$0.00", () => {
+    expect(formatPositionGain(-0.00000002, -0.00000004)).toBe(
+      "+$0.00 (0.00%)",
+    );
+    expect(formatPositionGain(-0.00000002, null)).toBe("+$0.00");
+    expect(formatGainBadge(-0.00000004)).toBe("+0.00%");
+  });
+
+  it("still signs a loss whose share shows, though its dollars don't", () => {
+    expect(formatPositionGain(-0.004, -0.04)).toBe("-$0.00 (4.00%)");
+  });
+
+  // Read off the figure as shown, so the colour always matches the sign.
   it("greys a loss and an unknown figure", () => {
-    expect(getGainTone(-0.5)).toBe("loss");
+    expect(getGainTone("-$0.50 (1.00%)")).toBe("loss");
+    expect(getGainTone("-1.00%")).toBe("loss");
     expect(getGainTone(null)).toBe("unknown");
-    expect(getGainTone(0.1)).toBe("gain");
+    expect(getGainTone("+$0.10")).toBe("gain");
   });
 
   it("writes the card's badge", () => {

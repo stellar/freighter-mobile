@@ -129,7 +129,6 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
           <PositionFigures
             total={formatAccountUsd(summary.totalUsd)}
             gain={formatPositionGain(summary.interestUsd, summary.gainPercent)}
-            gainValue={summary.interestUsd}
             testIDPrefix="pool-position"
           />
         </View>
