@@ -47,6 +47,13 @@ jest.mock("ducks/balances", () => ({
   useBalancesStore: { getState: () => ({ balances: {} }) },
 }));
 
+const mockFetchAccountHistory = jest.fn(() => Promise.resolve());
+jest.mock("ducks/history", () => ({
+  useHistoryStore: {
+    getState: () => ({ fetchAccountHistory: mockFetchAccountHistory }),
+  },
+}));
+
 // Stubs the network boundary only: the price snapshot itself runs for real,
 // so its resolve()/cancel() contract is exercised too.
 const mockFetchTokenPrices = jest.fn();
@@ -243,7 +250,27 @@ describe("useEarnTransaction", () => {
     );
   });
 
-  it("waits for no deposit when the submit fails", async () => {
+  it("refreshes History once the deposit lands, so a position's Activity lists it", async () => {
+    mockSignTransaction.mockReturnValue("signed-xdr");
+    mockSubmitTransaction.mockResolvedValue(submitOutcome({ hash: "tx-hash" }));
+
+    const { result } = renderHook(() => useEarnTransaction(baseParams));
+
+    await act(async () => {
+      await result.current.submit(deposit);
+    });
+
+    // As Send and Swap do when they finish, rather than at the next poll.
+    expect(mockFetchAccountHistory).toHaveBeenCalledTimes(1);
+    expect(mockFetchAccountHistory).toHaveBeenCalledWith({
+      publicKey: account.publicKey,
+      network: NETWORKS.TESTNET,
+      isBackgroundRefresh: true,
+      hasRecentTransaction: true,
+    });
+  });
+
+  it("waits for no deposit, and refreshes no History, when the submit fails", async () => {
     mockSignTransaction.mockReturnValue("signed-xdr");
     mockSubmitTransaction.mockResolvedValue(
       submitOutcome({ error: "op_underfunded" }),
@@ -257,6 +284,7 @@ describe("useEarnTransaction", () => {
 
     expect(result.current.status).toBe("error");
     expect(usePositionsStore.getState().awaitedDeposit).toBeNull();
+    expect(mockFetchAccountHistory).not.toHaveBeenCalled();
   });
 
   it("still reports a landed deposit as a success when the wait can't be recorded", async () => {
@@ -694,6 +722,8 @@ describe("useEarnTransaction", () => {
           minTokens: "5",
         }),
       );
+      // And History, for the position's Activity.
+      expect(mockFetchAccountHistory).toHaveBeenCalledTimes(1);
     });
 
     it("does NOT write status when a submit rejects AFTER being abandoned", async () => {
