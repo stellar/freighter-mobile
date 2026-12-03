@@ -269,8 +269,8 @@ export const formatFiatAmount = (amount: string | BigNumber) => {
 export const NO_FIAT_VALUE = "--";
 
 /**
- * A fiat figure, "$800.12", or "--" when it's unknown: no fresh price is
- * never a zero.
+ * A fiat figure, "$800.12", or "--" when it's unknown (null). A token with
+ * no fresh price reads "--", never "$0.00".
  */
 export const formatFiatOrUnknown = (
   value: number | string | BigNumber | null,
