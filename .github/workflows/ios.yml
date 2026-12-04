@@ -99,6 +99,9 @@ jobs:
   build:
     name: Build iOS
     runs-on: macos-26-xlarge
+    # This job holds release secrets. It restores caches but must not save
+    # them. Trusted push builds on main save the shared caches.
+    cache-mode: read
     timeout-minutes: 60
 
     steps:
@@ -194,7 +197,13 @@ jobs:
         uses: actions/cache@v4
         id: cocoapods-cache
         with:
-          path: ios/Pods
+          # Keep this path list the same as the "Cache CocoaPods" step in
+          # ios-e2e.yml. actions/cache includes the paths in the cache version,
+          # so this job can only restore entries that ios-e2e.yml saves on main.
+          path: |
+            ios/Pods
+            ~/Library/Caches/CocoaPods
+            ~/.cocoapods
           key: ${{ runner.os }}-pods-${{ hashFiles('ios/Podfile.lock') }}
 
       - name: Run Yarn Install
