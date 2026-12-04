@@ -1,9 +1,7 @@
 import { useIsFocused } from "@react-navigation/native";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
-import {
-  ShowcasePageView,
-  ShowcaseScrollInfo,
-} from "components/promoBanner/ShowcasePageView";
+import { BannerPageView } from "components/promoBanner/BannerPageView";
+import { BannerScrollInfo } from "components/promoBanner/scrollInfo";
 import {
   PROMO_BANNER_PAGE_CLOSE_FADE_MS,
   PROMO_BANNER_PAGE_FADE_MS,
@@ -12,6 +10,7 @@ import { ROOT_NAVIGATOR_ROUTES, RootStackParamList } from "config/routes";
 import { BannerAction } from "helpers/promoBanner";
 import { useBannerActionAvailability } from "hooks/useBannerActionAvailability";
 import { useBannerActionRunner } from "hooks/useBannerActionRunner";
+import { useBannerRequirementGate } from "hooks/useBannerRequirementGate";
 import { usePromoBanners } from "hooks/usePromoBanners";
 import React, { useCallback, useEffect, useRef } from "react";
 import {
@@ -28,7 +27,7 @@ export const getScrollPct = ({
   offsetY,
   contentHeight,
   viewportHeight,
-}: ShowcaseScrollInfo): number => {
+}: BannerScrollInfo): number => {
   if (contentHeight <= 0) {
     return 0;
   }
@@ -118,23 +117,32 @@ export const PromoBannerScreen: React.FC<PromoBannerScreenProps> = ({
     };
   }, [bannerId, hasLivePage, isFocused]);
 
-  const handleScrollInfo = useCallback((info: ShowcaseScrollInfo) => {
+  const handleScrollInfo = useCallback((info: BannerScrollInfo) => {
     scrollPct.current = getScrollPct(info);
     maxScrollPct.current = Math.max(maxScrollPct.current, scrollPct.current);
   }, []);
 
   const handleClose = useCallback(() => navigation.goBack(), [navigation]);
   const runBannerAction = useBannerActionRunner();
+  const { runWhenMet, sheets: requirementSheets } = useBannerRequirementGate();
   const handleAction = useCallback(
     (action: BannerAction, ctaId: string) => {
+      if (action.type === "close") {
+        trackPromoBannerCtaTapped({ bannerId, ctaId, action });
+        handleClose();
+        return;
+      }
       // Only a tap that did something counts. The runner drops a second
       // press, and an action whose screen stopped being available after
-      // the button was drawn.
-      if (runBannerAction(action, { bannerId, ctaId })) {
-        trackPromoBannerCtaTapped({ bannerId, ctaId, action });
-      }
+      // the button was drawn. A tap that stops at a requirement the user
+      // does not meet counts once the action runs.
+      runWhenMet(action, bannerId, () => {
+        if (runBannerAction(action, { bannerId, ctaId })) {
+          trackPromoBannerCtaTapped({ bannerId, ctaId, action });
+        }
+      });
     },
-    [runBannerAction, bannerId],
+    [runBannerAction, runWhenMet, bannerId, handleClose],
   );
 
   const getActionAvailability = useBannerActionAvailability();
@@ -143,21 +151,18 @@ export const PromoBannerScreen: React.FC<PromoBannerScreenProps> = ({
     return null;
   }
 
-  // `showcase` is the only layout in schema version 1. A new layout is a
-  // new case here.
-  switch (banner.page.type) {
-    case "showcase":
-    default:
-      return (
-        <ShowcasePageView
-          banner={banner}
-          page={banner.page}
-          onClose={handleClose}
-          onAction={handleAction}
-          getActionAvailability={getActionAvailability}
-          onScrollInfo={handleScrollInfo}
-          entranceDelayMs={PROMO_BANNER_PAGE_FADE_MS}
-        />
-      );
-  }
+  return (
+    <>
+      <BannerPageView
+        banner={banner}
+        page={banner.page}
+        onClose={handleClose}
+        onAction={handleAction}
+        getActionAvailability={getActionAvailability}
+        onScrollInfo={handleScrollInfo}
+        entranceDelayMs={PROMO_BANNER_PAGE_FADE_MS}
+      />
+      {requirementSheets}
+    </>
+  );
 };

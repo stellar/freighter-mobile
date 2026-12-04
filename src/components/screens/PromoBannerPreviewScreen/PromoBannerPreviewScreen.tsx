@@ -1,5 +1,5 @@
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { ShowcasePageView } from "components/promoBanner/ShowcasePageView";
+import { BannerPageView } from "components/promoBanner/BannerPageView";
 import { PROMO_BANNER_PAGE_FADE_MS } from "components/promoBanner/useHeroEntrance";
 import { ROOT_NAVIGATOR_ROUTES, RootStackParamList } from "config/routes";
 import { usePromoBannerPreviewStore } from "ducks/promoBannerPreview";
@@ -55,7 +55,7 @@ export const PromoBannerPreviewScreen: React.FC<
 
   return (
     <BannerLanguageContext.Provider value={language}>
-      <ShowcasePageView
+      <BannerPageView
         banner={banner}
         page={banner.page}
         onClose={handleClose}

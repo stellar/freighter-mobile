@@ -1,4 +1,4 @@
-import { BannerAction } from "helpers/promoBanner";
+import { BannerAction, BannerScreen } from "helpers/promoBanner";
 
 /**
  * Whether a banner button can be used right now. A `disabled` button is
@@ -17,21 +17,16 @@ export interface BannerActionAvailabilityState {
 }
 
 /**
- * Decides how a banner button is offered, by the rules Home follows for
- * its own entries. Home hides Swap and Discover while their flags are off
- * and hides Add token until the account is funded, and it greys out Send
- * and Swap while there is nothing to spend. A link and Receive are always
- * offered.
+ * How a screen is offered, by the rules Home follows for its own entries.
+ * Home hides Swap and Discover while their flags are off and hides Add
+ * token until the account is funded, and it greys out Send and Swap while
+ * there is nothing to spend. A link and Receive are always offered.
  */
-export const getBannerActionAvailability = (
-  action: BannerAction,
+const getScreenAvailability = (
+  screen: BannerScreen,
   state: BannerActionAvailabilityState,
 ): BannerActionAvailability => {
-  if (action.type !== "screen") {
-    return "available";
-  }
-
-  switch (action.screen) {
+  switch (screen) {
     case "swap":
       if (!state.swapEnabled) {
         return "hidden";
@@ -50,4 +45,26 @@ export const getBannerActionAvailability = (
     default:
       return "available";
   }
+};
+
+/**
+ * Decides how a banner button is offered: by its screen's rule above, and
+ * by what the action requires. An action that requires a trustline is
+ * disabled on an account that is not funded, whatever its screen, because
+ * the trustline cannot be added and the action only runs after it.
+ */
+export const getBannerActionAvailability = (
+  action: BannerAction,
+  state: BannerActionAvailabilityState,
+): BannerActionAvailability => {
+  if (action.type !== "screen") {
+    return "available";
+  }
+  const availability = getScreenAvailability(action.screen, state);
+
+  return availability === "available" &&
+    action.requires !== undefined &&
+    !state.isFunded
+    ? "disabled"
+    : availability;
 };
