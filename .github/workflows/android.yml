@@ -106,6 +106,9 @@ jobs:
   build:
     name: Build Android
     runs-on: ubuntu-latest-16-cores
+    # This job holds release secrets. It restores caches but must not save
+    # them. Trusted push builds on main save the shared caches.
+    cache-mode: read
     timeout-minutes: 45
 
     steps:
