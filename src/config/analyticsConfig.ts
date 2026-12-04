@@ -67,11 +67,18 @@ export enum AnalyticsEvent {
   VIEW_ABOUT = "about",
   VIEW_SECURITY = "security",
   VIEW_SHOW_RECOVERY_PHRASE = "show_recovery_phrase",
+  VIEW_UNLOCK_RECOVERY_PHRASE = "unlock_recovery_phrase",
+  VIEW_UNLOCK_SECRET_KEY = "unlock_secret_key",
+  VIEW_SHOW_SECRET_KEY = "show_secret_key",
+  VIEW_ACCOUNTS_RECOVERY = "accounts_recovery",
+  VIEW_EDIT_ACCOUNT = "edit_account",
   VIEW_MANAGE_CONNECTED_APPS = "manage_connected_apps",
   VIEW_MANAGE_TOKENS = "manage_assets",
   VIEW_ADD_TOKEN = "add_asset",
   VIEW_REMOVE_TOKEN = "remove_asset",
   VIEW_MANAGE_WALLETS = "manage_wallets",
+  VIEW_ADD_WALLET = "add_wallet",
+  VIEW_CREATE_WALLET = "create_wallet",
   VIEW_IMPORT_SECRET_KEY = "import_secret_key",
   VIEW_BUY_XLM = "add_fund",
   VIEW_SEARCH_TOKEN = "search_asset",
@@ -448,6 +455,14 @@ const SCREEN_CATALOG: Record<string, { flow?: AnalyticsFlow; step?: Step }> = {
   [AnalyticsEvent.VIEW_IMPORT_WALLET]: {
     flow: AnalyticsFlow.ONBOARDING,
   },
+  // Adding a wallet from a live one; the extension files these under
+  // onboarding too.
+  [AnalyticsEvent.VIEW_ADD_WALLET]: {
+    flow: AnalyticsFlow.ONBOARDING,
+  },
+  [AnalyticsEvent.VIEW_CREATE_WALLET]: {
+    flow: AnalyticsFlow.ONBOARDING,
+  },
   // Security / re-auth / secret material
   [AnalyticsEvent.VIEW_LOCK_SCREEN]: {
     flow: AnalyticsFlow.SECURITY,
@@ -457,6 +472,21 @@ const SCREEN_CATALOG: Record<string, { flow?: AnalyticsFlow; step?: Step }> = {
   },
   [AnalyticsEvent.VIEW_SHOW_RECOVERY_PHRASE]: {
     flow: AnalyticsFlow.SECURITY,
+  },
+  [AnalyticsEvent.VIEW_UNLOCK_RECOVERY_PHRASE]: {
+    flow: AnalyticsFlow.SECURITY,
+  },
+  [AnalyticsEvent.VIEW_UNLOCK_SECRET_KEY]: {
+    flow: AnalyticsFlow.SECURITY,
+  },
+  [AnalyticsEvent.VIEW_SHOW_SECRET_KEY]: {
+    flow: AnalyticsFlow.SECURITY,
+  },
+  [AnalyticsEvent.VIEW_ACCOUNTS_RECOVERY]: {
+    flow: AnalyticsFlow.SETTINGS,
+  },
+  [AnalyticsEvent.VIEW_EDIT_ACCOUNT]: {
+    flow: AnalyticsFlow.SETTINGS,
   },
   [AnalyticsEvent.VIEW_IMPORT_SECRET_KEY]: {
     flow: AnalyticsFlow.SECURITY,
@@ -680,6 +710,11 @@ const getRoutesWithoutAnalytics = (): Set<string> => {
   // auto-track a generic view event.
   excludedRoutes.add("ScanReceiveScreen");
 
+  // The reveal screen names itself from the step it's on (unlock_* first,
+  // then show_* once the password is accepted). Tracking the route on
+  // navigate would count a reveal before the password was checked.
+  excludedRoutes.add("RevealSecretScreen");
+
   // The Earn token picker draws the first-run intro in its place, so it
   // reports its own view (VIEW_EARN_TOKEN_PICKER) once the picker is what
   // shows, as the extension does after its intro.
@@ -704,6 +739,9 @@ export const CUSTOM_ROUTE_MAPPINGS: Record<string, AnalyticsEvent> = {
   ImportWalletScreen: AnalyticsEvent.VIEW_IMPORT_WALLET,
   LockScreen: AnalyticsEvent.VIEW_LOCK_SCREEN,
 
+  // Add wallet override (extension uses a different name)
+  AddAnotherWalletScreen: AnalyticsEvent.VIEW_ADD_WALLET,
+
   // Main tab overrides (extension uses different names)
   Home: AnalyticsEvent.VIEW_HOME,
   History: AnalyticsEvent.VIEW_HISTORY,
@@ -719,7 +757,10 @@ export const CUSTOM_ROUTE_MAPPINGS: Record<string, AnalyticsEvent> = {
   // Settings overrides
   ChangeNetworkScreen: AnalyticsEvent.VIEW_CHANGE_NETWORK,
   ShareFeedbackScreen: AnalyticsEvent.VIEW_SHARE_FEEDBACK,
-  ShowRecoveryPhraseScreen: AnalyticsEvent.VIEW_SHOW_RECOVERY_PHRASE,
+  // The legacy reveal splits across two routes: the password prompt is the
+  // unlock step and the phrase itself is the show step, like Edit account.
+  ShowRecoveryPhraseScreen: AnalyticsEvent.VIEW_UNLOCK_RECOVERY_PHRASE,
+  YourRecoveryPhraseScreen: AnalyticsEvent.VIEW_SHOW_RECOVERY_PHRASE,
 
   // Buy XLM override
   BuyXLMScreen: AnalyticsEvent.VIEW_BUY_XLM,
