@@ -308,7 +308,7 @@ jest.mock("ducks/collectibles", () => ({
 }));
 jest.mock("ducks/prices", () => ({
   usePricesStore: {
-    getState: jest.fn(() => ({ fetchPrices: jest.fn() })),
+    getState: jest.fn(() => ({ fetchPrices: jest.fn(), reset: jest.fn() })),
     setState: jest.fn(),
   },
 }));
