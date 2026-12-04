@@ -597,6 +597,8 @@ jobs:
       github.event.action == 'closed' &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    # This job does not use the Actions cache.
+    cache-mode: none
     timeout-minutes: 5
     permissions:
       contents: write
