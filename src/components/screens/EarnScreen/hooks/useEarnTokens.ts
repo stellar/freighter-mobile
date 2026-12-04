@@ -1,5 +1,6 @@
+import { getCatalogTokenCode } from "components/screens/EarnScreen/helpers/catalogTokenCode";
+import { hasDepositableBalance } from "components/screens/EarnScreen/helpers/depositAmount";
 import { parseCanonicalAsset } from "components/screens/EarnScreen/helpers/earnSwapDestination";
-import { isPoolFrozen } from "components/screens/EarnScreen/helpers/poolStatus";
 import { getBlendPoolId } from "config/blend";
 import { BlendCatalogPool, BlendEarnAssetOption } from "config/blendTypes";
 import {
@@ -13,12 +14,9 @@ import { useAuthenticationStore } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
 import { useEarnStore } from "ducks/earn";
 import { useTransactionSettingsStore } from "ducks/transactionSettings";
-import {
-  calculateSpendableAmount,
-  getBalanceByContractId,
-} from "helpers/balances";
+import { isNativeContract } from "helpers/assetIdentity";
+import { getBalanceByContractId } from "helpers/balances";
 import { getBalanceInWholeUnits } from "helpers/formatAmount";
-import { getNativeContractDetails } from "helpers/soroban";
 import useGetActiveAccount from "hooks/useGetActiveAccount";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getBlendEarnOptions, getBlendPools } from "services/blend";
@@ -69,45 +67,6 @@ export interface EarnTokenOption {
 }
 
 /**
- * The options the picker lists for the pool.
- *
- * earn-options leaves out a pool that takes no deposits, so a frozen pool's
- * come from its enabled reserves in the pools catalog instead, at their own
- * rates, for the picker to list without offering them, as in the extension.
- */
-export const getEarnPoolOptions = ({
-  options,
-  pool,
-  poolId,
-}: {
-  options: BlendEarnAssetOption[];
-  pool: BlendCatalogPool | null;
-  poolId: string;
-}): BlendEarnAssetOption[] => {
-  if (!pool || !isPoolFrozen(pool)) {
-    return options;
-  }
-
-  return pool.reserves
-    .filter((reserve) => reserve.enabled)
-    .map((reserve) => ({
-      assetId: reserve.assetId,
-      symbol: reserve.symbol,
-      name: reserve.name,
-      decimals: reserve.decimals,
-      pools: [
-        {
-          id: poolId,
-          name: pool.name,
-          supplyApy: reserve.supplyApy,
-          emissionsSupplyApr: reserve.emissionsSupplyApr,
-          suppliedUsd: reserve.suppliedUsd,
-        },
-      ],
-    }));
-};
-
-/**
  * Partitions the catalog into held rows, the ones with something to deposit,
  * and the rest.
  *
@@ -140,10 +99,6 @@ export const buildEarnTokenRows = ({
   const held: EarnTokenOption[] = [];
   const supported: EarnTokenOption[] = [];
 
-  const nativeContractId = getNativeContractDetails(
-    networkDetails.network,
-  ).contract;
-
   options.forEach((option) => {
     const offer = option.pools.find((pool) => pool.id === poolId);
     if (!offer) {
@@ -153,17 +108,20 @@ export const buildEarnTokenRows = ({
     const balance = findBalance(option.assetId, balances, networkDetails);
     const total = balance?.total ? getBalanceInWholeUnits(balance) : null;
 
-    // `symbol` is null for native XLM on the live catalog, so it cannot be the
-    // only source of the display code — taking it alone renders the row with no
-    // token code at all. `name` is never shown as is: for classic assets the
-    // catalog returns the canonical there ("USDC:GA5ZSEJY…"), not a friendly
-    // name, so only its code half is a candidate, as in the extension.
-    const balanceCode = balance && "token" in balance ? balance.token.code : "";
-    const code =
-      option.symbol ||
-      balanceCode ||
-      parseCanonicalAsset(option.name)?.code ||
-      `${option.assetId.slice(0, 4)}…`;
+    const isNative = isNativeContract(
+      option.assetId,
+      networkDetails.networkPassphrase,
+    );
+
+    // An unfunded account has no XLM balance to read the code from, so the
+    // native contract names it (see `getCatalogTokenCode`).
+    const code = getCatalogTokenCode({
+      assetId: option.assetId,
+      symbol: option.symbol,
+      heldCode: balance && "token" in balance ? balance.token.code : undefined,
+      canonicalCode: parseCanonicalAsset(option.name)?.code,
+      isNative,
+    });
 
     const row: EarnTokenOption = {
       assetId: option.assetId,
@@ -178,7 +136,7 @@ export const buildEarnTokenRows = ({
       apy: offer.supplyApy,
       poolId: offer.id,
       canonicalId: option.name,
-      isNative: option.assetId === nativeContractId,
+      isNative,
       balance,
     };
 
@@ -186,17 +144,8 @@ export const buildEarnTokenRows = ({
     // XLM counts as held only when some of it is spendable: the amount its
     // row shows and the amount screen offers. Held only as the reserve, it
     // is listed with the tokens the account doesn't hold, whose tap offers
-    // ways to get more.
-    const isHeld =
-      row.isNative && balance
-        ? calculateSpendableAmount({
-            balance,
-            subentryCount,
-            transactionFee,
-          }).gt(0)
-        : !!total && total.gt(0);
-
-    if (isHeld) {
+    // ways to get more. A position's Deposit counts by the same rule.
+    if (hasDepositableBalance({ balance, subentryCount, transactionFee })) {
       held.push(row);
     } else {
       supported.push(row);
@@ -249,12 +198,11 @@ export const useEarnTokens = () => {
         getBlendPools({ networkDetails }),
       ]);
 
-      // The backend's allowlist should already have narrowed this to the Fixed
-      // pool, but pin it to our own constant too: a drifted allowlist would
-      // otherwise silently offer deposits into a pool the flow never vetted.
+      // The Blend clients already keep only the supported pool, but pick it
+      // by its id here too: the flow only ever deposits into this one pool.
       const poolId = getBlendPoolId(networkDetails);
       if (!poolId) {
-        // Defensive only: Home gates the Earn entry point on
+        // Defensive only: every way into Earn is gated on
         // isEarnSupportedNetwork, so this should be unreachable in practice.
         throw new Error("Earn is not supported on this network");
       }
@@ -284,7 +232,7 @@ export const useEarnTokens = () => {
       return { held: [], supported: [] };
     }
     return buildEarnTokenRows({
-      options: getEarnPoolOptions(catalog),
+      options: catalog.options,
       poolId: catalog.poolId,
       balances: pricedBalances,
       networkDetails,
