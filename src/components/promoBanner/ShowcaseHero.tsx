@@ -60,6 +60,9 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: pxValue(DEFAULT_PADDING),
   },
+  fill: {
+    flexGrow: 1,
+  },
   cue: {
     alignItems: "center",
     marginBottom: pxValue(64),
@@ -76,13 +79,16 @@ interface ShowcaseHeroProps {
   bannerText: BannerTextResolver;
   // Time the route takes to fade in, which the entrance waits out.
   entranceDelayMs?: number;
-  onCuePress: () => void;
+  // Fills the room it is given instead of standing one screen tall, for a
+  // layout that pins something under it.
+  fillsParent?: boolean;
+  onCuePress?: () => void;
   /** The cue's y within the hero, which starts the scroll content. */
-  onCueLayout: (y: number) => void;
+  onCueLayout?: (y: number) => void;
 }
 
 /**
- * The showcase page's first screen: the backdrop and the image, the title
+ * A page's first screen: the backdrop and the image, the title
  * and subtitle, and the scroll cue at the bottom. At least one screen tall.
  * A part the payload leaves out is not drawn, and the rest keep their place
  * in the entrance.
@@ -92,6 +98,7 @@ export const ShowcaseHero: React.FC<ShowcaseHeroProps> = ({
   tone,
   bannerText,
   entranceDelayMs,
+  fillsParent = false,
   onCuePress,
   onCueLayout,
 }) => {
@@ -104,7 +111,10 @@ export const ShowcaseHero: React.FC<ShowcaseHeroProps> = ({
   const hasArt = !!hero.backdrop_url || !!hero.image_url;
 
   return (
-    <View testID="promo-banner-hero" style={{ minHeight: windowHeight }}>
+    <View
+      testID="promo-banner-hero"
+      style={fillsParent ? styles.fill : { minHeight: windowHeight }}
+    >
       {hero.backdrop_url !== undefined && (
         <Animated.View
           style={[styles.backdropBox, backdropStyle]}
@@ -168,7 +178,7 @@ export const ShowcaseHero: React.FC<ShowcaseHeroProps> = ({
       <Animated.View
         style={[hero.scroll_cue !== undefined && styles.cue, cueStyle]}
         onLayout={(event: LayoutChangeEvent) =>
-          onCueLayout(event.nativeEvent.layout.y)
+          onCueLayout?.(event.nativeEvent.layout.y)
         }
       >
         {hero.scroll_cue !== undefined && (

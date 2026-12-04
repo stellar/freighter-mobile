@@ -131,7 +131,7 @@ describe("reportRejectedPromoBanners", () => {
   it("does not report a newer schema_version or a flag that is off", () => {
     const { rejectedPromoBanners } = readPromoBannerFlags(
       {
-        promo_banner_future: on({ ...validPayload, schema_version: 3 }),
+        promo_banner_future: on({ ...validPayload, schema_version: 4 }),
         promo_banner_off: { value: "off", payload: brokenPayload },
       },
       FIXTURE_IMAGE_HOSTS,

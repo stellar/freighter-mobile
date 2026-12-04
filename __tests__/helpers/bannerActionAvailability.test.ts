@@ -86,4 +86,41 @@ describe("getBannerActionAvailability", () => {
       "available",
     );
   });
+
+  describe("an action that requires a trustline", () => {
+    const requiring = (screen: string): BannerAction =>
+      ({
+        type: "screen",
+        screen,
+        requires: {
+          trustline:
+            "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+          prompt: { title: "Add USDC", body: "It is needed.", button: "Add" },
+        },
+      }) as BannerAction;
+
+    it("is disabled on an account that is not funded", () => {
+      const unfunded = { ...ready, isFunded: false, hasFunds: false };
+
+      expect(getBannerActionAvailability(requiring("receive"), unfunded)).toBe(
+        "disabled",
+      );
+      expect(getBannerActionAvailability(requiring("discover"), unfunded)).toBe(
+        "disabled",
+      );
+      // Still hidden, as they are without a requirement.
+      expect(
+        getBannerActionAvailability(requiring("add_token"), unfunded),
+      ).toBe("hidden");
+    });
+
+    it("is offered on a funded account", () => {
+      expect(
+        getBannerActionAvailability(requiring("receive"), {
+          ...ready,
+          hasFunds: false,
+        }),
+      ).toBe("available");
+    });
+  });
 });

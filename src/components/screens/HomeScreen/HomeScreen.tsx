@@ -69,6 +69,7 @@ import { PROMO_BANNER_CARD_CTA_ID } from "helpers/promoBannerActions";
 import { isContractId } from "helpers/soroban";
 import useAppTranslation from "hooks/useAppTranslation";
 import { useBannerActionRunner } from "hooks/useBannerActionRunner";
+import { useBannerRequirementGate } from "hooks/useBannerRequirementGate";
 import useColors from "hooks/useColors";
 import { useFilteredCollectibles } from "hooks/useFilteredCollectibles";
 import { useFloatingTabBarClearance } from "hooks/useFloatingTabBarClearance";
@@ -306,6 +307,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     // entrance has it to animate.
     usePrefetchBannerPageArt(promoBanners);
     const runBannerAction = useBannerActionRunner();
+    const { runWhenMet, sheets: bannerRequirementSheets } =
+      useBannerRequirementGate();
     // A tap opens the banner's page. A banner with no page runs its action.
     const handlePromoBannerPress = useCallback(
       (banner: PromoBanner) => {
@@ -314,22 +317,26 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
             bannerId: banner.id,
           });
         } else if (banner.action) {
+          const { action } = banner;
           // Only a tap that did something counts: the runner drops a second
-          // press and an action whose screen the account cannot use.
-          const didRun = runBannerAction(banner.action, {
-            bannerId: banner.id,
-            ctaId: PROMO_BANNER_CARD_CTA_ID,
-          });
-          if (didRun) {
-            trackPromoBannerCtaTapped({
+          // press and an action whose screen the account cannot use. A tap
+          // that stops at a requirement counts once the action runs.
+          runWhenMet(action, banner.id, () => {
+            const didRun = runBannerAction(action, {
               bannerId: banner.id,
               ctaId: PROMO_BANNER_CARD_CTA_ID,
-              action: banner.action,
             });
-          }
+            if (didRun) {
+              trackPromoBannerCtaTapped({
+                bannerId: banner.id,
+                ctaId: PROMO_BANNER_CARD_CTA_ID,
+                action,
+              });
+            }
+          });
         }
       },
-      [navigation, runBannerAction],
+      [navigation, runBannerAction, runWhenMet],
     );
 
     const navigateToBuyXLM = useCallback(() => {
@@ -704,6 +711,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
             onDismiss={handleDebugDismiss}
           />
         )}
+        {bannerRequirementSheets}
         <DebugTrigger onPress={handleDebugPress} />
 
         <PoolFrozenSheet
