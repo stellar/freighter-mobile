@@ -67,6 +67,9 @@ env:
   # MP Collections Addresses (comma-separated list of collection addresses)
   MP_COLLECTIONS_ADDRESSES: ${{ vars.MP_COLLECTIONS_ADDRESSES }}
 
+  # Hosts remote banners may load images from (comma-separated, optional)
+  PROMO_BANNER_IMAGE_HOSTS: ${{ vars.PROMO_BANNER_IMAGE_HOSTS }}
+
   # E2E Test Configuration
   IS_E2E_TEST: "true"
   # Attempts per flow before it is reported as failed. 3 absorbs a couple of

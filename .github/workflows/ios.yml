@@ -90,6 +90,9 @@ env:
   # MP Collections Addresses (comma-separated list of collection addresses)
   MP_COLLECTIONS_ADDRESSES: ${{ vars.MP_COLLECTIONS_ADDRESSES }}
 
+  # Hosts remote banners may load images from (comma-separated, optional)
+  PROMO_BANNER_IMAGE_HOSTS: ${{ vars.PROMO_BANNER_IMAGE_HOSTS }}
+
   # E2E test vars: defined here for consistency with E2E workflow files (ios-e2e, android-e2e).
   # They are shared by gh-ios-env → EnvFileCreator (.env) in both release and E2E workflows.
   IS_E2E_TEST: "false"

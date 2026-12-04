@@ -3,7 +3,7 @@
 module EnvFileCreator
   # Read environment variable names from .env.example file.
   # KEYSTORE keys are excluded (not needed in app .env).
-  # E2E_TEST and PREVIEW keys are optional.
+  # E2E_TEST, PREVIEW and PROMO_BANNER keys are optional.
   def self.load_env_vars_from_example
     example_file = ".env.example"
     return { required: [], optional: [] } unless File.exist?(example_file)
@@ -18,8 +18,10 @@ module EnvFileCreator
     # PREVIEW keys are optional for the same reason as E2E_TEST keys: only the
     # PR Preview workflows set them, and making them required would fail every
     # other build path and every local .env that predates them.
-    required = keys.reject { |k| k.include?("KEYSTORE") || k.include?("E2E_TEST") || k.include?("PREVIEW") }.sort.freeze
-    optional = keys.select { |k| k.include?("E2E_TEST") || k.include?("PREVIEW") }.sort.freeze
+    # PROMO_BANNER keys are optional because a build without them is valid:
+    # it shows no banner that carries an image.
+    optional = keys.select { |k| k.include?("E2E_TEST") || k.include?("PREVIEW") || k.include?("PROMO_BANNER") }.sort.freeze
+    required = keys.reject { |k| k.include?("KEYSTORE") || optional.include?(k) }.sort.freeze
     { required: required, optional: optional }
   end
 

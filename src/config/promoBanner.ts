@@ -1,0 +1,18 @@
+// Settings for remote banners, the `promo_banner_<id>` Amplitude flags.
+// The extension keeps the same values in its own config.
+import Config from "react-native-config";
+
+// Reads the comma separated host list in PROMO_BANNER_IMAGE_HOSTS.
+export const parseImageHosts = (value: string | undefined): string[] =>
+  (value ?? "")
+    .split(",")
+    .map((host) => host.trim().toLowerCase())
+    .filter((host) => host !== "");
+
+// Hosts a banner's images may load from. Every build takes the list from
+// PROMO_BANNER_IMAGE_HOSTS: .env locally, a repository variable in CI. With
+// the variable unset no host is allowed, so a banner that carries an image
+// is rejected and a banner without one still shows.
+export const PROMO_BANNER_IMAGE_HOSTS: readonly string[] = parseImageHosts(
+  Config.PROMO_BANNER_IMAGE_HOSTS,
+);
