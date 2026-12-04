@@ -98,7 +98,7 @@ env:
 jobs:
   build:
     name: Build iOS
-    runs-on: macos-26-xlarge
+    runs-on: xcode-27-xlarge
     timeout-minutes: 60
 
     steps:
