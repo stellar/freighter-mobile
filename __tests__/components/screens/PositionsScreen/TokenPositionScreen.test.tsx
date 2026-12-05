@@ -1,4 +1,10 @@
-import { act, fireEvent, waitFor, within } from "@testing-library/react-native";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react-native";
 import { resetMockSheets } from "__tests__/support/bottomSheetMock";
 import {
   expectFrozenSheetOpened,
@@ -385,6 +391,10 @@ describe("TokenPositionScreen", () => {
     });
 
     afterEach(() => {
+      // Unmount first: this runs before the library's own cleanup, and a
+      // mounted screen would re-render on the restored stores and read the
+      // real History.
+      cleanup();
       usePositionsStore.setState({ fetchPositions, fetchPools });
       useHistoryStore.setState({ fetchAccountHistory, rawHistoryData: null });
     });
