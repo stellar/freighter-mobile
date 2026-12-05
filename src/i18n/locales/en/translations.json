@@ -482,6 +482,15 @@
     },
     "tokenStats": {
       "title": "Token Stats",
+      "marketCap": "Market cap",
+      "marketCapOnStellar": "Market cap on Stellar",
+      "fullyDilutedValue": "Fully diluted value",
+      "fullyDilutedValueOnStellar": "Fully diluted value on Stellar",
+      "dailyVolume": "24h volume",
+      "weeklyVolume": "7d volume",
+      "allTimeHigh": "All-time high",
+      "allTimeLow": "All-time low",
+      "allTimeNote": "All-time high and low use daily volume-weighted prices.",
       "supplyOnStellar": "Supply on Stellar",
       "holders": "Holders"
     },
