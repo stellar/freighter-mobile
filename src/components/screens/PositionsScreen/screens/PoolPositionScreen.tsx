@@ -11,6 +11,7 @@ import {
   formatAccountUsd,
   formatRate,
 } from "components/screens/EarnScreen/helpers";
+import { PositionDepositFooter } from "components/screens/PositionsScreen/components/PositionDepositFooter";
 import {
   PositionFigures,
   PositionSection,
@@ -28,6 +29,8 @@ import {
 import { getPoolPositionSummary } from "components/screens/PositionsScreen/helpers/positionSummaries";
 import { useCatalogPool } from "components/screens/PositionsScreen/hooks/useCatalogPool";
 import { useCloseWhenGone } from "components/screens/PositionsScreen/hooks/useCloseWhenGone";
+import { useIsEarnDepositAvailable } from "components/screens/PositionsScreen/hooks/useEarnAvailability";
+import { useEarnEntry } from "components/screens/PositionsScreen/hooks/useEarnEntry";
 import { usePoolPosition } from "components/screens/PositionsScreen/hooks/usePoolPosition";
 import { Text } from "components/sds/Typography";
 import { isEarnSupportedPool } from "config/blend";
@@ -36,8 +39,9 @@ import { ROOT_NAVIGATOR_ROUTES, RootStackParamList } from "config/routes";
 import { pxValue } from "helpers/dimensions";
 import { formatTokenOrUnknown } from "helpers/formatAmount";
 import useAppTranslation from "hooks/useAppTranslation";
-import React, { useCallback } from "react";
-import { ScrollView, View } from "react-native";
+import React, { useCallback, useState } from "react";
+import { LayoutChangeEvent, ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   POOL_FROZEN_INFO_SOURCE,
   trackEarnPoolDetailsOpened,
@@ -54,10 +58,16 @@ type PoolPositionScreenProps = NativeStackScreenProps<
 /**
  * Everything the account holds in one pool: the pool's total and its gain on
  * principal, then one card per supplied token, each opening that token's
- * position. A frozen pool adds a line under the figures saying deposits are
- * limited, which opens the reason. It reads the live positions, so a refresh
- * updates it in place, and it closes when a refresh drops the pool (fully
- * withdrawn) or Positions go away (the flag, or a network without Earn).
+ * position. A frozen pool adds a line saying deposits are limited, which opens
+ * the reason. It reads the live positions, so a refresh updates it in place,
+ * and it closes when a refresh drops the pool (fully withdrawn) or Positions
+ * go away (the flag, or a network without Earn).
+ *
+ * In the pool Earn offers, with the `earn_deposit` flag on, Deposit is pinned
+ * to the bottom, and opens Earn's token picker for another deposit. Unlike a
+ * token's Deposit it needs no catalog entry: the picker reads its own, as
+ * from Home. While the pool is frozen, Deposit stays in view, disabled, under
+ * the frozen line, which moves down with it.
  */
 export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
   navigation,
@@ -65,8 +75,12 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
 }) => {
   const { poolId } = route.params;
   const { t } = useAppTranslation();
+  const { bottom: bottomInset } = useSafeAreaInsets();
   const { networkDetails, isAvailable, hasLoaded, position, rows } =
     usePoolPosition(poolId);
+  const isEarnDepositAvailable = useIsEarnDepositAvailable();
+  const canDeposit =
+    isEarnDepositAvailable && isEarnSupportedPool(poolId, networkDetails);
 
   // A frozen pool takes no deposits. The notice says so whenever it is, as it
   // explains the card's Frozen badge, Deposit offered or not.
@@ -75,6 +89,20 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
     modalRef: frozenSheetRef,
     open: openFrozenSheet,
   } = usePoolFrozenSheet(useCatalogPool(poolId));
+  const openFrozenReason = useCallback(
+    () => openFrozenSheet(POOL_FROZEN_INFO_SOURCE.POOL_CARD),
+    [openFrozenSheet],
+  );
+
+  const { openEarn } = useEarnEntry(navigation);
+  const handleDepositPress = useCallback(() => {
+    openEarn("pool_card");
+  }, [openEarn]);
+
+  const [ctaHeight, setCtaHeight] = useState(0);
+  const handleCtaLayout = useCallback((event: LayoutChangeEvent) => {
+    setCtaHeight(event.nativeEvent.layout.height);
+  }, []);
 
   // A token screen open over this one closes itself too.
   useCloseWhenGone({
@@ -113,12 +141,18 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
   }
 
   const summary = getPoolPositionSummary(position);
+  const sidePadding = pxValue(DEFAULT_PADDING);
 
   return (
-    <BaseLayout insets={{ top: false, left: false, right: false }}>
+    <BaseLayout
+      insets={{ top: false, bottom: false, left: false, right: false }}
+    >
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: pxValue(DEFAULT_PADDING) }}
+        contentContainerStyle={{
+          paddingHorizontal: sidePadding,
+          paddingBottom: canDeposit ? ctaHeight : bottomInset + sidePadding,
+        }}
         testID="pool-position-screen"
       >
         <View className="gap-[12px]">
@@ -138,11 +172,10 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
           />
         </View>
 
-        {isFrozen ? (
+        {/* With Deposit offered, the line sits above it instead. */}
+        {isFrozen && !canDeposit ? (
           <View className="items-start pt-[24px]">
-            <PoolFrozenNotice
-              onPress={() => openFrozenSheet(POOL_FROZEN_INFO_SOURCE.POOL_CARD)}
-            />
+            <PoolFrozenNotice onPress={openFrozenReason} />
           </View>
         ) : null}
 
@@ -170,6 +203,16 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
           </PositionSection>
         </View>
       </ScrollView>
+
+      {canDeposit ? (
+        <PositionDepositFooter
+          isFrozen={isFrozen}
+          onFrozenNoticePress={openFrozenReason}
+          onDepositPress={handleDepositPress}
+          onLayout={handleCtaLayout}
+          testIDPrefix="pool-position"
+        />
+      ) : null}
       <PoolFrozenSheet modalRef={frozenSheetRef} />
     </BaseLayout>
   );
