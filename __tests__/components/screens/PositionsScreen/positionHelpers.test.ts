@@ -52,6 +52,27 @@ describe("getSupplyRowIdentity", () => {
     });
   });
 
+  // Any contract can name itself after a classic token; only that token's own
+  // SAC takes its issuer, and with it the token's icon.
+  it("keeps a lookalike's own contract as issuer, whatever it calls itself", () => {
+    expect(
+      getSupplyRowIdentity(
+        supplyRow({
+          assetId: FOO_CONTRACT,
+          symbol: "USDC",
+          name: `USDC:${USDC_ISSUER}`,
+          decimals: 7,
+        }),
+        networkDetails,
+      ),
+    ).toEqual({
+      code: "USDC",
+      issuer: FOO_CONTRACT,
+      decimals: 7,
+      isNative: false,
+    });
+  });
+
   it("scales a SAC with no reported decimals by 7, as every SAC is", () => {
     expect(
       getSupplyRowIdentity(supplyRow({ decimals: null }), networkDetails)
@@ -279,9 +300,7 @@ describe("position figures", () => {
 
   // Blend's rounding can leave a fresh deposit a unit or two short.
   it("writes a loss too small to show as none, not -$0.00", () => {
-    expect(formatPositionGain(-0.00000002, -0.00000004)).toBe(
-      "+$0.00 (0.00%)",
-    );
+    expect(formatPositionGain(-0.00000002, -0.00000004)).toBe("+$0.00 (0.00%)");
     expect(formatPositionGain(-0.00000002, null)).toBe("+$0.00");
     expect(formatGainBadge(-0.00000004)).toBe("+0.00%");
   });

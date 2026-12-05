@@ -38,6 +38,10 @@ export interface PositionTokenRow {
  * does:
  * - native XLM arrives with a null symbol AND a null name, so it is known by
  *   its SAC, never by a code the backend might report;
+ * - a classic token's canonical name ("USDC:GA5Z…") counts only from that
+ *   token's own SAC: the name is whatever the contract reports, so a
+ *   lookalike could otherwise take a real token's issuer and icon, as
+ *   History's `resolveSorobanDisplayIdentity` also checks;
  * - the code falls back as the token picker's does (`getCatalogTokenCode`);
  * - a token with no classic asset behind it (SEP-41) that names itself has
  *   its own contract as issuer, as the contract tokens an account holds do;
@@ -51,7 +55,12 @@ export const getSupplyRowIdentity = (
   networkDetails: NetworkDetails,
 ) => {
   const { networkPassphrase } = networkDetails;
-  const classic = parseCanonicalAsset(row.name);
+  const canonical = parseCanonicalAsset(row.name);
+  const classic =
+    canonical &&
+    isSacContractForAsset(row.name ?? "", row.assetId, networkPassphrase)
+      ? canonical
+      : null;
   const isNative = isNativeContract(row.assetId, networkPassphrase);
   const code = getCatalogTokenCode({
     assetId: row.assetId,
@@ -68,12 +77,7 @@ export const getSupplyRowIdentity = (
   const issuer = classic?.issuer || (isContractToken ? row.assetId : undefined);
 
   let decimals: number | null = row.decimals ?? null;
-  if (
-    decimals === null &&
-    (isNative ||
-      (!!classic &&
-        isSacContractForAsset(row.name ?? "", row.assetId, networkPassphrase)))
-  ) {
+  if (decimals === null && (isNative || !!classic)) {
     decimals = DEFAULT_DECIMALS;
   }
 

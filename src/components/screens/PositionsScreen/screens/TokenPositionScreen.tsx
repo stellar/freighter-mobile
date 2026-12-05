@@ -94,8 +94,8 @@ type TokenPositionScreenProps = NativeStackScreenProps<
  * In any other pool the screen shows the position alone, with no tabs: the
  * Overview describes Earn's pool.
  *
- * Pulling it down reads the position, its Activity and the pool's status
- * again (see `usePositionPullRefresh`).
+ * Pulling it down reads the position and its Activity again, and in Earn's
+ * pool the pool's status too (see `usePositionPullRefresh`).
  */
 export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
   navigation,
