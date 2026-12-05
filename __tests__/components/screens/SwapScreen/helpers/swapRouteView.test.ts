@@ -6,36 +6,14 @@ import {
   formatRouteShare,
 } from "components/screens/SwapScreen/helpers/swapRouteView";
 import { DestinationTokenDescriptor } from "components/screens/SwapScreen/helpers/types";
-import {
-  DiscoverProtocol,
-  SwapHop,
-  SwapRoute,
-  TokenTypeWithCustomToken,
-} from "config/types";
+import { SwapHop, SwapRoute, TokenTypeWithCustomToken } from "config/types";
 import type { HeldBalanceItem } from "hooks/useBalancesList";
-
-const ICONS = "https://icons.example/protocol-icons";
 
 const USDC = "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const EURC = "EURC:GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2";
 const CONTRACT = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
 const OTHER_CONTRACT =
   "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
-
-const protocol = (name: string, iconUrl: string): DiscoverProtocol => ({
-  name,
-  iconUrl,
-  description: "",
-  websiteUrl: `https://${name.toLowerCase()}.example`,
-  tags: [],
-  isTrending: false,
-});
-
-const PROTOCOLS = [
-  protocol("Aquarius", "https://icons.example/aquarius.png"),
-  protocol("SushiSwap", "https://icons.example/sushiswap.png"),
-  protocol("Soroswap", "https://icons.example/soroswap.png"),
-];
 
 const hop = (
   venue: string,
@@ -55,7 +33,6 @@ const route = (paths: SwapRoute["paths"], source = "lifi"): SwapRoute => ({
 const build = (r: SwapRoute | null, balanceItems: HeldBalanceItem[] = []) =>
   buildSwapRouteView({
     route: r,
-    protocols: PROTOCOLS,
     balanceItems,
   });
 
@@ -176,17 +153,7 @@ describe("buildSwapRouteView", () => {
     ]);
   });
 
-  it("gives a venue /protocols lists that entry's name and icon, matching case-insensitively", () => {
-    const view = build(
-      route([{ share: "1", hops: [hop(" sushiswap ", "XLM", USDC, "p1")] }]),
-    );
-
-    expect(view?.providers).toEqual([
-      { name: "SushiSwap", iconUrl: "https://icons.example/sushiswap.png" },
-    ]);
-  });
-
-  it("gives an unlisted venue no icon when the hop carries none", () => {
+  it("gives a venue no icon when the hop carries none", () => {
     const view = build(
       route([{ share: "1", hops: [hop("Unknown DEX", "XLM", USDC)] }]),
     );
@@ -195,32 +162,7 @@ describe("buildSwapRouteView", () => {
     expect(view?.providers[0].iconUrl).toBeUndefined();
   });
 
-  it("prefers a listed venue's catalog icon over the hop's", () => {
-    const view = buildSwapRouteView({
-      route: route([
-        {
-          share: "1",
-          hops: [
-            {
-              ...hop("stellarbroker", "XLM", USDC, "p1"),
-              icon: `${ICONS}/stellarbroker.png`,
-            },
-          ],
-        },
-      ]),
-      protocols: [protocol("StellarBroker", `${ICONS}/stellar-broker.png`)],
-      balanceItems: [],
-    });
-
-    expect(view?.providers).toEqual([
-      {
-        name: "StellarBroker",
-        iconUrl: `${ICONS}/stellar-broker.png`,
-      },
-    ]);
-  });
-
-  it("uses the hop's icon for an unlisted venue instead of deriving one", () => {
+  it("uses the hop's icon for a venue", () => {
     const view = build(
       route([
         {
@@ -241,28 +183,6 @@ describe("buildSwapRouteView", () => {
     };
     expect(view?.paths[0].hopVenues).toEqual([curve]);
     expect(view?.providers).toEqual([curve]);
-  });
-
-  it("falls through a listed venue's empty catalog icon to the hop's icon", () => {
-    const view = buildSwapRouteView({
-      route: route([
-        {
-          share: "1",
-          hops: [
-            {
-              ...hop("curve", "XLM", USDC, "p1"),
-              icon: "https://icons.example/hop/curve.png",
-            },
-          ],
-        },
-      ]),
-      protocols: [protocol("Curve", "")],
-      balanceItems: [],
-    });
-
-    expect(view?.providers).toEqual([
-      { name: "Curve", iconUrl: "https://icons.example/hop/curve.png" },
-    ]);
   });
 
   it("keeps the Stellar logo for stellar-dex even if a hop carries an icon", () => {
@@ -367,7 +287,6 @@ describe("buildSwapRouteView", () => {
           ],
         },
       ]),
-      protocols: PROTOCOLS,
       balanceItems: [],
       tokenLists: [
         {
@@ -398,7 +317,6 @@ describe("buildSwapRouteView", () => {
           ],
         },
       ]),
-      protocols: PROTOCOLS,
       balanceItems: [],
       tokenLists: [
         {
@@ -428,7 +346,6 @@ describe("buildSwapRouteView", () => {
           ],
         },
       ]),
-      protocols: PROTOCOLS,
       balanceItems: [],
       tokenLists: [
         {
@@ -447,24 +364,6 @@ describe("buildSwapRouteView", () => {
     );
   });
 
-  it("names a venue after the first /protocols entry that matches it", () => {
-    const view = buildSwapRouteView({
-      route: route([
-        { share: "1", hops: [hop("soroswap", "XLM", USDC, "p1")] },
-      ]),
-      protocols: [
-        protocol("Soroswap", "https://icons.example/first.png"),
-        protocol("soroswap ", "https://icons.example/second.png"),
-      ],
-      balanceItems: [],
-    });
-
-    expect(view!.paths[0].hopVenues[0]).toMatchObject({
-      name: "Soroswap",
-      iconUrl: "https://icons.example/first.png",
-    });
-  });
-
   it("names XLM's own contract as XLM", () => {
     const xlmContract = Asset.native().contractId(Networks.PUBLIC);
     const view = buildSwapRouteView({
@@ -477,7 +376,6 @@ describe("buildSwapRouteView", () => {
           ],
         },
       ]),
-      protocols: PROTOCOLS,
       balanceItems: [],
       networkPassphrase: Networks.PUBLIC,
     });
@@ -498,7 +396,6 @@ describe("buildSwapRouteView", () => {
       route: route([
         { share: "1", hops: [hop("Soroswap", "XLM", OTHER_CONTRACT, "p1")] },
       ]),
-      protocols: PROTOCOLS,
       balanceItems: [],
       destination,
     });

@@ -4,7 +4,6 @@ import BigNumber from "bignumber.js";
 import { DestinationTokenDescriptor } from "components/screens/SwapScreen/helpers/types";
 import { NATIVE_TOKEN_CODE } from "config/constants";
 import {
-  DiscoverProtocol,
   SwapHop,
   SwapRoute,
   Token,
@@ -137,14 +136,12 @@ const resolveToken = (
  */
 export const buildSwapRouteView = ({
   route,
-  protocols,
   balanceItems,
   destination,
   tokenLists = [],
   networkPassphrase,
 }: {
   route: SwapRoute | null | undefined;
-  protocols: DiscoverProtocol[];
   balanceItems: HeldBalanceItem[];
   destination?: DestinationTokenDescriptor | null;
   /** Verified token lists: names and icons for unheld contract tokens. */
@@ -156,22 +153,13 @@ export const buildSwapRouteView = ({
   const paths = (route?.paths ?? []).filter((p) => (p.hops?.length ?? 0) > 0);
   if (paths.length === 0) return null;
 
-  // First entry wins on a duplicate key, as on the extension.
-  const protocolByVenue = new Map(
-    [...protocols].reverse().map((p) => [venueKey(p.name), p]),
-  );
+  // The backend names venues and supplies their icons; only the classic DEX
+  // is drawn from a bundled asset.
   const toVenue = (hop: SwapHop): SwapRouteVenue => {
-    // Not in /protocols: listing it there would show it in Discovery.
     if (venueKey(hop.venue) === STELLAR_DEX_VENUE) {
       return { name: "Stellar DEX", iconSource: logos.stellar };
     }
-    // The protocol list holds the display name, whatever casing routing sends.
-    // Its icon wins over the hop's: it is the one Discover already shows.
-    const listed = protocolByVenue.get(venueKey(hop.venue));
-    return {
-      name: listed?.name ?? hop.venue,
-      iconUrl: listed?.iconUrl || hop.icon || undefined,
-    };
+    return { name: hop.venue, iconUrl: hop.icon || undefined };
   };
   const context = { balanceItems, destination, tokenLists, networkPassphrase };
 
