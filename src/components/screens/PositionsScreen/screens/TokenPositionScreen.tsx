@@ -40,6 +40,7 @@ import {
   useEarnEntry,
 } from "components/screens/PositionsScreen/hooks/useEarnEntry";
 import { usePoolPosition } from "components/screens/PositionsScreen/hooks/usePoolPosition";
+import { usePositionPullRefresh } from "components/screens/PositionsScreen/hooks/usePositionPullRefresh";
 import Icon from "components/sds/Icon";
 import Tabs from "components/sds/Tabs";
 import { isEarnSupportedPool } from "config/blend";
@@ -56,7 +57,12 @@ import {
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
 import React, { useCallback, useState } from "react";
-import { LayoutChangeEvent, ScrollView, View } from "react-native";
+import {
+  LayoutChangeEvent,
+  RefreshControl,
+  ScrollView,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { POOL_FROZEN_INFO_SOURCE } from "services/analytics/earn";
 import { trackEarnPoolDetailsTabSelected } from "services/analytics/positions";
@@ -87,6 +93,9 @@ type TokenPositionScreenProps = NativeStackScreenProps<
  *
  * In any other pool the screen shows the position alone, with no tabs: the
  * Overview describes Earn's pool.
+ *
+ * Pulling it down reads the position, its Activity and the pool's status
+ * again (see `usePositionPullRefresh`).
  */
 export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
   navigation,
@@ -183,6 +192,12 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
     setCtaHeight(event.nativeEvent.layout.height);
   }, []);
 
+  const { isRefreshing, refresh } = usePositionPullRefresh({
+    publicKey: account?.publicKey,
+    network,
+    readsCatalog: isEarnPool,
+  });
+
   if (!position || !row) {
     return <BaseLayout insets={{ top: false }}>{null}</BaseLayout>;
   }
@@ -207,6 +222,14 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
         contentContainerStyle={{
           paddingBottom: canDeposit ? ctaHeight : bottomInset + sidePadding,
         }}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={() => {
+              refresh();
+            }}
+          />
+        }
         testID="token-position-screen"
       >
         <View style={{ paddingHorizontal: sidePadding }}>

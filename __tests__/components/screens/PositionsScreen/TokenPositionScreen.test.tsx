@@ -1,4 +1,4 @@
-import { fireEvent, within } from "@testing-library/react-native";
+import { act, fireEvent, waitFor, within } from "@testing-library/react-native";
 import { resetMockSheets } from "__tests__/support/bottomSheetMock";
 import {
   expectFrozenSheetOpened,
@@ -30,6 +30,7 @@ import { EARN_ROUTES, ROOT_NAVIGATOR_ROUTES } from "config/routes";
 import { useAuthenticationStore } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
 import { useEarnStore } from "ducks/earn";
+import { useHistoryStore } from "ducks/history";
 import { usePositionsStore } from "ducks/positions";
 import { useRemoteConfigStore } from "ducks/remoteConfig";
 import { renderWithProviders } from "helpers/testUtils";
@@ -357,6 +358,121 @@ describe("TokenPositionScreen", () => {
 
       expect(getByTestId("token-position-cta").props.pointerEvents).toBe(
         "box-none",
+      );
+    });
+  });
+
+  describe("pull to refresh", () => {
+    const { fetchPositions, fetchPools } = usePositionsStore.getState();
+    const { fetchAccountHistory } = useHistoryStore.getState();
+    let mockFetchPositions: jest.Mock;
+    let mockFetchPools: jest.Mock;
+    let mockFetchHistory: jest.Mock;
+
+    beforeEach(() => {
+      mockFetchPositions = jest.fn().mockResolvedValue(null);
+      mockFetchPools = jest.fn().mockResolvedValue(undefined);
+      mockFetchHistory = jest.fn().mockResolvedValue(undefined);
+      usePositionsStore.setState({
+        fetchPositions: mockFetchPositions,
+        fetchPools: mockFetchPools,
+      });
+      // History already loaded, so Activity doesn't read it on mount.
+      useHistoryStore.setState({
+        fetchAccountHistory: mockFetchHistory,
+        rawHistoryData: { rawOperations: [] } as never,
+      });
+    });
+
+    afterEach(() => {
+      usePositionsStore.setState({ fetchPositions, fetchPools });
+      useHistoryStore.setState({ fetchAccountHistory, rawHistoryData: null });
+    });
+
+    const refreshControl = (screen: ReturnType<typeof renderScreen>) =>
+      screen.getByTestId("token-position-screen").props.refreshControl.props;
+
+    it("re-reads the positions, History, and the pool's catalog", async () => {
+      const screen = renderScreen();
+
+      await act(async () => {
+        await refreshControl(screen).onRefresh();
+      });
+
+      expect(mockFetchPositions).toHaveBeenCalledWith({
+        publicKey: "GACCOUNT",
+        network: NETWORKS.PUBLIC,
+      });
+      // Activity's source, read in the background as History's poll does.
+      expect(mockFetchHistory).toHaveBeenCalledWith({
+        publicKey: "GACCOUNT",
+        network: NETWORKS.PUBLIC,
+        isBackgroundRefresh: true,
+      });
+      expect(mockFetchPools).toHaveBeenCalledWith(NETWORKS.PUBLIC);
+    });
+
+    it("reads no catalog for a pool Earn doesn't offer", async () => {
+      setLoadedPositions([poolPosition({ poolId: OTHER_POOL_ID })]);
+      const screen = renderScreen(OTHER_POOL_ID);
+
+      await act(async () => {
+        await refreshControl(screen).onRefresh();
+      });
+
+      expect(mockFetchPositions).toHaveBeenCalled();
+      expect(mockFetchHistory).toHaveBeenCalled();
+      expect(mockFetchPools).not.toHaveBeenCalled();
+    });
+
+    // As History's pull: the spinner outlasts the reads by a moment, so a
+    // quick read doesn't flicker it.
+    it("spins until the reads end, and a moment after", async () => {
+      let finishRead: (value: null) => void = () => {};
+      mockFetchPositions.mockReturnValue(
+        new Promise((resolve) => {
+          finishRead = resolve;
+        }),
+      );
+      const screen = renderScreen();
+      expect(refreshControl(screen).refreshing).toBe(false);
+
+      act(() => {
+        refreshControl(screen).onRefresh();
+      });
+      expect(refreshControl(screen).refreshing).toBe(true);
+
+      // The reads end, and everything waiting on them runs.
+      await act(async () => {
+        finishRead(null);
+        await new Promise((resolve) => {
+          setImmediate(resolve);
+        });
+      });
+      expect(refreshControl(screen).refreshing).toBe(true);
+
+      await waitFor(
+        () => expect(refreshControl(screen).refreshing).toBe(false),
+        {
+          timeout: 2500,
+        },
+      );
+    });
+
+    it("stops spinning when a read fails", async () => {
+      mockFetchPositions.mockRejectedValue(new Error("offline"));
+      const screen = renderScreen();
+
+      await act(async () => {
+        await refreshControl(screen).onRefresh();
+      });
+
+      expect(mockFetchHistory).toHaveBeenCalled();
+      await waitFor(
+        () => expect(refreshControl(screen).refreshing).toBe(false),
+        {
+          timeout: 2500,
+        },
       );
     });
   });
