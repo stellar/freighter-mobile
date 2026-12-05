@@ -1,18 +1,17 @@
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { TokenIcon } from "components/TokenIcon";
 import { BaseLayout } from "components/layout/BaseLayout";
-import { FooterFade } from "components/layout/FooterFade";
 import { EarnDetailsCard } from "components/screens/EarnScreen/components/EarnDetailsCard";
 import {
   PoolFrozenSheet,
   usePoolFrozenSheet,
 } from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
-import { PoolFrozenNotice } from "components/screens/EarnScreen/components/PoolFrozenNotice";
 import {
   formatAccountUsd,
   formatRate,
 } from "components/screens/EarnScreen/helpers";
 import { PositionActivityList } from "components/screens/PositionsScreen/components/PositionActivityList";
+import { PositionDepositFooter } from "components/screens/PositionsScreen/components/PositionDepositFooter";
 import { PositionOverview } from "components/screens/PositionsScreen/components/PositionOverview";
 import {
   PositionFigures,
@@ -41,10 +40,10 @@ import {
   useEarnEntry,
 } from "components/screens/PositionsScreen/hooks/useEarnEntry";
 import { usePoolPosition } from "components/screens/PositionsScreen/hooks/usePoolPosition";
-import { Button } from "components/sds/Button";
+import { usePositionPullRefresh } from "components/screens/PositionsScreen/hooks/usePositionPullRefresh";
 import Icon from "components/sds/Icon";
 import Tabs from "components/sds/Tabs";
-import { getBlendPoolId } from "config/blend";
+import { isEarnSupportedPool } from "config/blend";
 import { DEFAULT_PADDING } from "config/constants";
 import { ROOT_NAVIGATOR_ROUTES, RootStackParamList } from "config/routes";
 import { useBalancesStore } from "ducks/balances";
@@ -58,7 +57,12 @@ import {
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
 import React, { useCallback, useState } from "react";
-import { LayoutChangeEvent, ScrollView, View } from "react-native";
+import {
+  LayoutChangeEvent,
+  RefreshControl,
+  ScrollView,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { POOL_FROZEN_INFO_SOURCE } from "services/analytics/earn";
 import { trackEarnPoolDetailsTabSelected } from "services/analytics/positions";
@@ -75,13 +79,6 @@ type TokenPositionScreenProps = NativeStackScreenProps<
 >;
 
 /**
- * How far above the CTA's first line the page color fades in: a frozen
- * pool's notice when there is one, otherwise Deposit, so the notice always
- * reads on the page color.
- */
-const CTA_FADE_HEIGHT = 48;
-
-/**
  * One supplied token's position: what it's worth and has earned, then a
  * "Your position" tab with its deposits, earnings and activity, and an
  * "Overview" tab about the pool. Deposits are principal and earnings are
@@ -93,6 +90,12 @@ const CTA_FADE_HEIGHT = 48;
  * token picker, so it must not open deposits the flow hasn't vetted. While
  * the pool is frozen, Deposit stays in view, disabled, under a line saying
  * why, both pinned to the bottom.
+ *
+ * In any other pool the screen shows the position alone, with no tabs: the
+ * Overview describes Earn's pool.
+ *
+ * Pulling it down reads the position, its Activity and the pool's status
+ * again (see `usePositionPullRefresh`).
  */
 export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
   navigation,
@@ -123,7 +126,9 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
     routeKey: route.key,
   });
 
-  const [tab, setTab] = useState<PositionTab>("your_position");
+  const isEarnPool = isEarnSupportedPool(poolId, networkDetails);
+  const [selectedTab, setTab] = useState<PositionTab>("your_position");
+  const tab = isEarnPool ? selectedTab : "your_position";
   const handleTabChange = useCallback(
     (value: string | number) => {
       const next = value as PositionTab;
@@ -142,10 +147,7 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
     (candidate) => candidate.assetId === assetId,
   );
   const canDeposit =
-    isEarnDepositAvailable &&
-    !!catalogPool &&
-    poolId === getBlendPoolId(networkDetails) &&
-    !!reserve?.enabled;
+    isEarnDepositAvailable && isEarnPool && !!catalogPool && !!reserve?.enabled;
   // A frozen pool takes no deposits: Deposit stays, disabled, under a line
   // that says why. Only where Deposit is offered, since it explains it.
   const {
@@ -190,6 +192,12 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
     setCtaHeight(event.nativeEvent.layout.height);
   }, []);
 
+  const { isRefreshing, refresh } = usePositionPullRefresh({
+    publicKey: account?.publicKey,
+    network,
+    readsCatalog: isEarnPool,
+  });
+
   if (!position || !row) {
     return <BaseLayout insets={{ top: false }}>{null}</BaseLayout>;
   }
@@ -214,6 +222,14 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
         contentContainerStyle={{
           paddingBottom: canDeposit ? ctaHeight : bottomInset + sidePadding,
         }}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={() => {
+              refresh();
+            }}
+          />
+        }
         testID="token-position-screen"
       >
         <View style={{ paddingHorizontal: sidePadding }}>
@@ -232,20 +248,25 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
           className="gap-[24px] pt-[24px]"
           style={{ paddingHorizontal: sidePadding }}
         >
-          <Tabs
-            size="sm"
-            sizing="fill"
-            options={[
-              {
-                label: t("positions.tokenScreen.yourPosition"),
-                value: "your_position",
-              },
-              { label: t("positions.tokenScreen.overview"), value: "overview" },
-            ]}
-            selectedValue={tab}
-            onValueChange={handleTabChange}
-            testID="position-tabs"
-          />
+          {isEarnPool ? (
+            <Tabs
+              size="sm"
+              sizing="fill"
+              options={[
+                {
+                  label: t("positions.tokenScreen.yourPosition"),
+                  value: "your_position",
+                },
+                {
+                  label: t("positions.tokenScreen.overview"),
+                  value: "overview",
+                },
+              ]}
+              selectedValue={tab}
+              onValueChange={handleTabChange}
+              testID="position-tabs"
+            />
+          ) : null}
 
           {tab === "your_position" ? (
             <>
@@ -345,49 +366,15 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
       </ScrollView>
 
       {canDeposit ? (
-        <View
-          className="absolute bottom-0 left-0 right-0"
-          style={{ paddingTop: CTA_FADE_HEIGHT }}
-          // The faded strip above the CTA's first line still scrolls the
-          // content under it.
-          pointerEvents="box-none"
+        <PositionDepositFooter
+          isFrozen={isFrozen}
+          onFrozenNoticePress={() =>
+            openFrozenSheet(POOL_FROZEN_INFO_SOURCE.POSITION_ROW)
+          }
+          onDepositPress={handleDepositPress}
           onLayout={handleCtaLayout}
-          testID="token-position-cta"
-        >
-          <FooterFade
-            color={themeColors.base[0]}
-            fadeHeight={CTA_FADE_HEIGHT}
-          />
-          {/* Takes the taps on the solid backdrop, beside and under Deposit,
-              so they don't reach the content hidden behind it. Not
-              collapsable: a flattened view takes no touches. */}
-          <View
-            className="items-center gap-[12px]"
-            style={{
-              paddingHorizontal: sidePadding,
-              paddingBottom: bottomInset + sidePadding,
-            }}
-            collapsable={false}
-          >
-            {isFrozen ? (
-              <PoolFrozenNotice
-                onPress={() =>
-                  openFrozenSheet(POOL_FROZEN_INFO_SOURCE.POSITION_ROW)
-                }
-              />
-            ) : null}
-            <Button
-              secondary
-              xl
-              isFullWidth
-              disabled={isFrozen}
-              onPress={handleDepositPress}
-              testID="token-position-deposit"
-            >
-              {t("positions.deposit")}
-            </Button>
-          </View>
-        </View>
+          testIDPrefix="token-position"
+        />
       ) : null}
       <PoolFrozenSheet modalRef={frozenSheetRef} />
     </BaseLayout>

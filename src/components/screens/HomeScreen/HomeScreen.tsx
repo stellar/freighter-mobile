@@ -344,7 +344,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     // Home's ways into Earn, each tagged with where it began: the frozen
     // sheet's report and the Earn session carry the same source.
     const openEarnUnlessFrozen = useCallback(
-      (source: Exclude<EarnSource, "position_row">) => {
+      (source: Exclude<EarnSource, "position_row" | "pool_card">) => {
         if (isEarnPoolFrozen) {
           openFrozenSheet(source);
           return;

@@ -1,4 +1,4 @@
-import { fireEvent } from "@testing-library/react-native";
+import { fireEvent, within } from "@testing-library/react-native";
 import { resetMockSheets } from "__tests__/support/bottomSheetMock";
 import {
   expectFrozenSheetOpened,
@@ -6,6 +6,7 @@ import {
 } from "__tests__/support/poolFrozenSheet";
 import {
   NATIVE_SAC,
+  OTHER_POOL_ID,
   POOL_ID,
   catalogPool,
   poolPosition,
@@ -21,8 +22,9 @@ import {
 } from "__tests__/support/positionsStore";
 import { PoolPositionScreen } from "components/screens/PositionsScreen";
 import { NETWORKS } from "config/constants";
-import { ROOT_NAVIGATOR_ROUTES } from "config/routes";
+import { EARN_ROUTES, ROOT_NAVIGATOR_ROUTES } from "config/routes";
 import { useAuthenticationStore } from "ducks/auth";
+import { useEarnStore } from "ducks/earn";
 import { usePositionsStore } from "ducks/positions";
 import { useRemoteConfigStore } from "ducks/remoteConfig";
 import { renderWithProviders } from "helpers/testUtils";
@@ -48,11 +50,11 @@ const navigation = makeStackNavigation();
 /** This screen closing itself, wherever it is in the stack. */
 const closedItself = () => expectClosedItself(navigation, "pool-route");
 
-const renderScreen = () =>
+const renderScreen = (poolId = POOL_ID) =>
   renderWithProviders(
     <PoolPositionScreen
       navigation={navigation as never}
-      route={{ key: "pool-route", params: { poolId: POOL_ID } } as never}
+      route={{ key: "pool-route", params: { poolId } } as never}
     />,
   );
 
@@ -62,9 +64,12 @@ describe("PoolPositionScreen", () => {
     resetMockSheets();
     usePositionsStore.getState().reset();
     useAuthenticationStore.setState({ network: NETWORKS.PUBLIC });
+    useEarnStore.getState().resetEarn();
+    // Deposits off, unless a test turns them on.
     useRemoteConfigStore.setState({
       isInitialized: true,
       positions_enabled: true,
+      earn_deposit: false,
     });
   });
 
@@ -139,6 +144,30 @@ describe("PoolPositionScreen", () => {
     );
   });
 
+  // The token's screen shows a pool's Overview only for Earn's pool.
+  it("reports no pool details for a token in a pool Earn doesn't offer", () => {
+    setLoadedPositions([
+      poolPosition({ poolId: OTHER_POOL_ID, name: "YieldBlox" }),
+    ]);
+
+    const { getByTestId } = renderScreen(OTHER_POOL_ID);
+    fireEvent.press(getByTestId("position-row-USDC"));
+
+    expect(trackPositionsRowSelected).toHaveBeenCalledWith({
+      poolId: OTHER_POOL_ID,
+      protocol: "blend",
+      assetCode: "USDC",
+    });
+    expect(mockTrack).not.toHaveBeenCalledWith(
+      "earn.pool_details_opened",
+      expect.anything(),
+    );
+    expect(navigation.navigate).toHaveBeenCalledWith(
+      ROOT_NAVIGATOR_ROUTES.TOKEN_POSITION_SCREEN,
+      expect.objectContaining({ poolId: OTHER_POOL_ID }),
+    );
+  });
+
   // A frozen pool takes no deposits, but what the account holds there can
   // still be withdrawn, so the warning is one quiet line, explaining the
   // card's Frozen badge.
@@ -180,6 +209,103 @@ describe("PoolPositionScreen", () => {
       fireEvent.press(getByTestId("earn-pool-frozen-sheet-action"));
 
       expect(findFrozenSheet()?.ref.dismiss).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("Deposit", () => {
+    beforeEach(() => {
+      useRemoteConfigStore.setState({ earn_deposit: true });
+      setLoadedPositions();
+    });
+
+    it("opens Earn's token picker, as opened from the pool", () => {
+      const { getByTestId } = renderScreen();
+
+      fireEvent.press(getByTestId("pool-position-deposit"));
+
+      expect(useEarnStore.getState().source).toBe("pool_card");
+      expect(useEarnStore.getState().isPrefilledEntry).toBe(false);
+      expect(navigation.navigate).toHaveBeenCalledWith(
+        ROOT_NAVIGATOR_ROUTES.EARN_STACK,
+        { screen: EARN_ROUTES.EARN_TOKEN_PICKER_SCREEN },
+      );
+    });
+
+    // The supplied tokens scroll under it, and the faded strip above it must
+    // still let them scroll.
+    it("is pinned to the bottom, out of the scrolling content", () => {
+      const { getByTestId } = renderScreen();
+
+      const footer = getByTestId("pool-position-cta");
+      expect(within(footer).getByTestId("pool-position-deposit")).toBeTruthy();
+      expect(footer.props.pointerEvents).toBe("box-none");
+      expect(
+        within(getByTestId("pool-position-screen")).queryByTestId(
+          "pool-position-deposit",
+        ),
+      ).toBeNull();
+    });
+
+    // As Home's ways into Earn: the picker needs no catalog to open.
+    it("is offered before the pool's status is known", () => {
+      const { getByTestId } = renderScreen();
+
+      expect(getByTestId("pool-position-deposit")).not.toBeDisabled();
+    });
+
+    it("isn't offered while deposits are off", () => {
+      useRemoteConfigStore.setState({ earn_deposit: false });
+
+      const { queryByTestId } = renderScreen();
+
+      expect(queryByTestId("pool-position-cta")).toBeNull();
+    });
+
+    it("isn't offered for a pool Earn doesn't offer", () => {
+      setLoadedPositions([poolPosition({ poolId: OTHER_POOL_ID })]);
+
+      const { queryByTestId } = renderScreen(OTHER_POOL_ID);
+
+      expect(queryByTestId("pool-position-cta")).toBeNull();
+    });
+
+    // As on a token's screen: Deposit stays in view, disabled, under the
+    // line that says why, both pinned to the bottom.
+    describe("in a frozen pool", () => {
+      beforeEach(() => {
+        setPoolsCatalog([catalogPool({ status: "FROZEN" })]);
+      });
+
+      it("disables Deposit under the notice, which leaves the content", () => {
+        const { getByTestId } = renderScreen();
+
+        expect(
+          within(getByTestId("pool-position-cta")).getByTestId(
+            "earn-pool-frozen-notice",
+          ),
+        ).toBeTruthy();
+        expect(
+          within(getByTestId("pool-position-screen")).queryByTestId(
+            "earn-pool-frozen-notice",
+          ),
+        ).toBeNull();
+        expect(getByTestId("pool-position-deposit")).toBeDisabled();
+
+        fireEvent.press(getByTestId("pool-position-deposit"));
+        expect(navigation.navigate).not.toHaveBeenCalled();
+      });
+
+      it("explains why in a sheet, as opened from the pool", () => {
+        const { getByTestId } = renderScreen();
+
+        fireEvent.press(getByTestId("earn-pool-frozen-notice"));
+
+        expectFrozenSheetOpened({
+          poolId: POOL_ID,
+          poolStatus: "FROZEN",
+          source: "pool_card",
+        });
+      });
     });
   });
 
