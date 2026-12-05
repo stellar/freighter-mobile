@@ -6,9 +6,11 @@ import { NETWORKS, NetworkDetails } from "config/constants";
  * pools they replace, so the request encoding and the `submit` call are
  * unchanged.
  *
- * These mirror the allowlist in freighter-backend-v2 `configs/earn-pools.json`,
- * which is what filters the `/protocols/blend/earn-options` response. Keep the
- * two in sync.
+ * This is the client's pool allowlist: the Blend clients in `services/blend`
+ * drop every other pool from the earn options, the pool catalog and the
+ * account's positions, whatever the backend returns (see
+ * `isEarnSupportedPool`). It mirrors the allowlist in freighter-backend-v2
+ * `configs/earn-pools.json`; keep the two in sync.
  *
  * Networks absent from this map do not support Earn — see `isEarnSupportedNetwork`.
  */
@@ -28,6 +30,12 @@ export const getBlendPoolId = (networkDetails: NetworkDetails) =>
  */
 export const isEarnSupportedNetwork = (networkDetails: NetworkDetails) =>
   Boolean(getBlendPoolId(networkDetails));
+
+/** Whether a pool is one Freighter supports on this network: the allowlist above. */
+export const isEarnSupportedPool = (
+  poolId: string,
+  networkDetails: NetworkDetails,
+) => poolId === getBlendPoolId(networkDetails);
 
 /**
  * Blend's app, per network. The token picker's pool chip and the pool

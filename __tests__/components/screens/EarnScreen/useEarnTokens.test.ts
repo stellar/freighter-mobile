@@ -1,16 +1,17 @@
 import BigNumber from "bignumber.js";
-import {
-  buildEarnTokenRows,
-  getEarnPoolOptions,
-} from "components/screens/EarnScreen/hooks/useEarnTokens";
+import { buildEarnTokenRows } from "components/screens/EarnScreen/hooks/useEarnTokens";
 import { BLEND_FIXED_POOL_IDS } from "config/blend";
-import { NETWORKS } from "config/constants";
+import {
+  NETWORKS,
+  PUBLIC_NETWORK_DETAILS,
+  TESTNET_NETWORK_DETAILS,
+} from "config/constants";
 
 const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
 const USDC_SAC = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
 
 describe("buildEarnTokenRows", () => {
-  const networkDetails = { network: NETWORKS.PUBLIC } as never;
+  const networkDetails = PUBLIC_NETWORK_DETAILS;
 
   const option = (overrides = {}) => ({
     assetId: USDC_SAC,
@@ -131,7 +132,8 @@ describe("buildEarnTokenRows", () => {
 
   it("falls back through symbol, then balance code, then a truncated id", () => {
     // The live catalog returns symbol AND name null for native XLM, so symbol
-    // cannot be the only source of the display code.
+    // cannot be the only source of the display code. A reserve that isn't
+    // native and has neither ends at a truncated id.
     const { supported } = buildEarnTokenRows({
       options: [option({ symbol: null, name: null })],
       poolId: POOL_ID,
@@ -211,11 +213,34 @@ describe("buildEarnTokenRows", () => {
       ],
       poolId: POOL_ID,
       balances: {} as never,
-      networkDetails: { network: NETWORKS.TESTNET } as never,
+      networkDetails: TESTNET_NETWORK_DETAILS,
       findBalance: () => undefined,
     });
 
     expect(supported[0].isNative).toBe(true);
+  });
+
+  // The catalog reports native XLM with no symbol and no name, and an
+  // unfunded account holds no XLM to read the code from, so the native
+  // contract itself has to name it, as the extension does. A truncated id
+  // ("CDLZ…") would also reach the "Not enough" sheet, its Buy check and the
+  // analytics.
+  it("names native XLM by its contract when the account holds none", () => {
+    const { supported } = buildEarnTokenRows({
+      options: [
+        option({
+          assetId: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+          symbol: null,
+          name: null,
+        }),
+      ],
+      poolId: POOL_ID,
+      balances: {} as never,
+      networkDetails: TESTNET_NETWORK_DETAILS,
+      findBalance: () => undefined,
+    });
+
+    expect(supported[0].code).toBe("XLM");
   });
 
   // XLM's total includes the minimum balance, which can't be deposited.
@@ -235,7 +260,7 @@ describe("buildEarnTokenRows", () => {
         ],
         poolId: POOL_ID,
         balances: {} as never,
-        networkDetails: { network: NETWORKS.TESTNET } as never,
+        networkDetails: TESTNET_NETWORK_DETAILS,
         subentryCount: 1,
         transactionFee: "0.00001",
         findBalance: () => balance,
@@ -269,96 +294,5 @@ describe("buildEarnTokenRows", () => {
     });
 
     expect(supported[0].isNative).toBe(false);
-  });
-});
-
-// earn-options leaves out a pool that takes no deposits, so a frozen pool's
-// tokens come from its enabled reserves in the pools catalog, to be listed
-// without being offered.
-describe("getEarnPoolOptions", () => {
-  const EURC_SAC = "CDTKPWPLOURQA2SGTKTUQOWRCBZEORB4BWBOMJ3D3ZTQQSGE5F6JBQLV";
-  const earnOption = {
-    assetId: USDC_SAC,
-    symbol: "USDC",
-    name: null,
-    decimals: 7,
-    pools: [
-      {
-        id: POOL_ID,
-        name: "Fixed",
-        supplyApy: 0.05,
-        emissionsSupplyApr: null,
-        suppliedUsd: 0,
-      },
-    ],
-  };
-  const reserve = (assetId: string, overrides = {}) => ({
-    assetId,
-    symbol: null,
-    name: null,
-    decimals: 7,
-    enabled: true,
-    utilization: null,
-    supplyApy: 0.1,
-    borrowApy: null,
-    emissionsSupplyApr: 0.02,
-    suppliedUsd: 100,
-    borrowedUsd: null,
-    priceUsd: null,
-    ...overrides,
-  });
-  const pool = (status: string | null) =>
-    ({
-      id: POOL_ID,
-      name: "Fixed",
-      status,
-      reserves: [
-        reserve(USDC_SAC, { symbol: "USDC", supplyApy: 0.0612 }),
-        reserve(EURC_SAC, {
-          name: "EURC:GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2",
-        }),
-        reserve("CDISABLED", { enabled: false }),
-      ],
-    }) as never;
-
-  it("keeps earn-options for a pool that takes deposits", () => {
-    const options = [earnOption];
-
-    expect(
-      getEarnPoolOptions({ options, pool: pool("ACTIVE"), poolId: POOL_ID }),
-    ).toBe(options);
-    // No catalog entry for the pool: nothing says it's frozen.
-    expect(getEarnPoolOptions({ options, pool: null, poolId: POOL_ID })).toBe(
-      options,
-    );
-  });
-
-  it("lists a frozen pool's enabled reserves, at their own rates", () => {
-    const options = getEarnPoolOptions({
-      options: [],
-      pool: pool("FROZEN"),
-      poolId: POOL_ID,
-    });
-
-    expect(options.map((option) => option.assetId)).toEqual([
-      USDC_SAC,
-      EURC_SAC,
-    ]);
-
-    const { supported } = buildEarnTokenRows({
-      options,
-      poolId: POOL_ID,
-      balances: {} as never,
-      networkDetails: { network: NETWORKS.PUBLIC } as never,
-      findBalance: () => undefined,
-    });
-
-    expect(supported.map((row) => [row.code, row.apy])).toEqual([
-      ["USDC", 0.0612],
-      ["EURC", 0.1],
-    ]);
-    expect(supported[1].canonicalId).toBe(
-      "EURC:GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2",
-    );
   });
 });

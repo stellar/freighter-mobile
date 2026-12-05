@@ -2,14 +2,16 @@ import BigNumber from "bignumber.js";
 import {
   NotEnoughVariant,
   UNKNOWN_RESOURCE_FEE_FLOOR_XLM,
+  formatAccountUsd,
   formatCompactUsd,
-  formatProjection,
   formatRate,
   getEarnCtaState,
   getNotEnoughVariant,
   getDepositDecimals,
   getPercentageAmount,
+  getCatalogTokenCode,
   getXlmFeeShortfall,
+  hasDepositableBalance,
   hasSwappableBalance,
   isInsufficientBalanceFailure,
   isOnrampableAsset,
@@ -18,6 +20,7 @@ import {
   getPoolDisplayName,
 } from "components/screens/EarnScreen/helpers";
 import { NETWORKS } from "config/constants";
+import { formatFiatOrUnknown } from "helpers/formatAmount";
 import * as ReactNativeLocalize from "react-native-localize";
 
 describe("getEarnCtaState", () => {
@@ -291,8 +294,33 @@ describe("projectEarnings", () => {
   });
 
   it("renders an unknown projection as --", () => {
-    expect(formatProjection(null)).toBe("--");
-    expect(formatProjection("120.00")).toBe("$120.00");
+    expect(formatFiatOrUnknown(null)).toBe("--");
+    expect(formatFiatOrUnknown("120.00")).toBe("$120.00");
+  });
+});
+
+// Positions' balances, deposits and gains: truncated to the cent, as the
+// extension's `formatAccountUsd`, so both apps show the same figure.
+describe("formatAccountUsd", () => {
+  it("truncates to the cent rather than rounding", () => {
+    expect(formatAccountUsd(1.239)).toBe("$1.23");
+    expect(formatAccountUsd(0.019)).toBe("$0.01");
+    expect(formatAccountUsd("2.999")).toBe("$2.99");
+    expect(formatAccountUsd(new BigNumber("1.485"))).toBe("$1.48");
+  });
+
+  it("keeps exact cents, which float math would floor", () => {
+    expect(formatAccountUsd(1.15)).toBe("$1.15");
+    expect(formatAccountUsd(0.29)).toBe("$0.29");
+  });
+
+  it("never goes compact for an account's money", () => {
+    expect(formatAccountUsd(1500)).toBe("$1,500.00");
+  });
+
+  it("distinguishes unavailable from zero", () => {
+    expect(formatAccountUsd(null)).toBe("--");
+    expect(formatAccountUsd(0)).toBe("$0.00");
   });
 });
 
@@ -338,13 +366,13 @@ describe("Earn figures on a Portuguese (pt-BR) device", () => {
     expect(formatRate(0.1694)).toBe("16,94%");
     expect(formatCompactUsd(50050000)).toBe("$50,05M");
     expect(formatCompactUsd(0)).toBe("$0,00");
-    expect(formatProjection("1234.5")).toBe("$1.234,50");
+    expect(formatFiatOrUnknown("1234.5")).toBe("$1.234,50");
   });
 
   it("still renders unknown values as --", () => {
     expect(formatRate(null)).toBe("--");
     expect(formatCompactUsd(null)).toBe("--");
-    expect(formatProjection(null)).toBe("--");
+    expect(formatFiatOrUnknown(null)).toBe("--");
   });
 });
 
@@ -367,6 +395,67 @@ describe("isOnrampableAsset", () => {
     // Add Funds hides Coinbase then, so Buy would lead nowhere.
     expect(isOnrampableAsset("XLM", mainnet, false)).toBe(false);
     expect(isOnrampableAsset("USDC", mainnet, false)).toBe(false);
+  });
+});
+
+describe("getCatalogTokenCode", () => {
+  const code = (
+    overrides: Partial<Parameters<typeof getCatalogTokenCode>[0]>,
+  ) =>
+    getCatalogTokenCode({
+      assetId: "CABCDEF",
+      symbol: null,
+      canonicalCode: undefined,
+      isNative: false,
+      ...overrides,
+    });
+
+  it("falls back through the symbol, the held code, the canonical's code, XLM, then the contract", () => {
+    expect(
+      code({ symbol: "USDC", heldCode: "USDX", canonicalCode: "USDY" }),
+    ).toBe("USDC");
+    expect(code({ heldCode: "USDX", canonicalCode: "USDY" })).toBe("USDX");
+    expect(code({ canonicalCode: "USDY" })).toBe("USDY");
+    expect(code({ isNative: true })).toBe("XLM");
+    expect(code({})).toBe("CABC…");
+  });
+});
+
+// One rule for "the wallet has some of this token to deposit": the picker's
+// held section and a position's Deposit both use it, as in the extension.
+describe("hasDepositableBalance", () => {
+  const native = (total: string, minimumBalance: string) =>
+    ({
+      total: new BigNumber(total),
+      minimumBalance: new BigNumber(minimumBalance),
+      token: { type: "native", code: "XLM" },
+    }) as never;
+  const classic = (total: string, available: string) =>
+    ({
+      total: new BigNumber(total),
+      available: new BigNumber(available),
+      token: { code: "USDC", issuer: { key: "GISSUER" } },
+    }) as never;
+  const check = (balance?: never) =>
+    hasDepositableBalance({
+      balance,
+      subentryCount: 0,
+      transactionFee: "0.00001",
+    });
+
+  it("counts XLM only above its minimum balance and the fee", () => {
+    expect(check(native("1.00001", "1"))).toBe(false);
+    expect(check(native("1.5", "1"))).toBe(true);
+  });
+
+  it("counts any other token by its whole balance, as the extension's picker does", () => {
+    // All of it locked in open sell offers still counts.
+    expect(check(classic("25", "0"))).toBe(true);
+    expect(check(classic("0", "0"))).toBe(false);
+  });
+
+  it("counts nothing without a balance", () => {
+    expect(check(undefined)).toBe(false);
   });
 });
 
