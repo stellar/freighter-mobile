@@ -21,14 +21,16 @@ import {
   setPoolsCatalog,
 } from "__tests__/support/positionsStore";
 import { PoolPositionScreen } from "components/screens/PositionsScreen";
-import { NETWORKS } from "config/constants";
+import { DEFAULT_PADDING, NETWORKS } from "config/constants";
 import { EARN_ROUTES, ROOT_NAVIGATOR_ROUTES } from "config/routes";
 import { useAuthenticationStore } from "ducks/auth";
 import { useEarnStore } from "ducks/earn";
 import { usePositionsStore } from "ducks/positions";
 import { useRemoteConfigStore } from "ducks/remoteConfig";
+import { pxValue } from "helpers/dimensions";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { trackPositionsRowSelected } from "services/analytics/positions";
 
 jest.mock("hooks/useGetActiveAccount", () => ({
@@ -306,6 +308,47 @@ describe("PoolPositionScreen", () => {
           source: "pool_card",
         });
       });
+    });
+  });
+
+  // The screen leaves the bottom inset to its content, so the last token ends
+  // above the pinned Deposit, or above the home indicator without it.
+  describe("bottom padding", () => {
+    const noInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+    beforeEach(() => {
+      jest.mocked(useSafeAreaInsets).mockReturnValue({
+        ...noInsets,
+        bottom: 34,
+      });
+      setLoadedPositions();
+    });
+
+    afterEach(() => {
+      jest.mocked(useSafeAreaInsets).mockReturnValue(noInsets);
+    });
+
+    const paddingBottom = (screen: ReturnType<typeof renderScreen>) =>
+      screen.getByTestId("pool-position-screen").props.contentContainerStyle
+        .paddingBottom;
+
+    // The footer pads itself past the home indicator, and grows with the
+    // frozen line or larger text.
+    it("makes room for Deposit's footer, as tall as it measures", () => {
+      useRemoteConfigStore.setState({ earn_deposit: true });
+      const screen = renderScreen();
+
+      fireEvent(screen.getByTestId("pool-position-cta"), "layout", {
+        nativeEvent: { layout: { height: 150 } },
+      });
+
+      expect(paddingBottom(screen)).toBe(150);
+    });
+
+    it("clears the home indicator without Deposit", () => {
+      const screen = renderScreen();
+
+      expect(paddingBottom(screen)).toBe(34 + pxValue(DEFAULT_PADDING));
     });
   });
 
