@@ -6,6 +6,7 @@ import {
 } from "__tests__/support/poolFrozenSheet";
 import {
   NATIVE_SAC,
+  OTHER_POOL_ID,
   POOL_ID,
   catalogPool,
   poolPosition,
@@ -48,11 +49,11 @@ const navigation = makeStackNavigation();
 /** This screen closing itself, wherever it is in the stack. */
 const closedItself = () => expectClosedItself(navigation, "pool-route");
 
-const renderScreen = () =>
+const renderScreen = (poolId = POOL_ID) =>
   renderWithProviders(
     <PoolPositionScreen
       navigation={navigation as never}
-      route={{ key: "pool-route", params: { poolId: POOL_ID } } as never}
+      route={{ key: "pool-route", params: { poolId } } as never}
     />,
   );
 
@@ -136,6 +137,30 @@ describe("PoolPositionScreen", () => {
         assetId: poolPosition().supply![0].assetId,
         tokenCode: "USDC",
       },
+    );
+  });
+
+  // The token's screen shows a pool's Overview only for Earn's pool.
+  it("reports no pool details for a token in a pool Earn doesn't offer", () => {
+    setLoadedPositions([
+      poolPosition({ poolId: OTHER_POOL_ID, name: "YieldBlox" }),
+    ]);
+
+    const { getByTestId } = renderScreen(OTHER_POOL_ID);
+    fireEvent.press(getByTestId("position-row-USDC"));
+
+    expect(trackPositionsRowSelected).toHaveBeenCalledWith({
+      poolId: OTHER_POOL_ID,
+      protocol: "blend",
+      assetCode: "USDC",
+    });
+    expect(mockTrack).not.toHaveBeenCalledWith(
+      "earn.pool_details_opened",
+      expect.anything(),
+    );
+    expect(navigation.navigate).toHaveBeenCalledWith(
+      ROOT_NAVIGATOR_ROUTES.TOKEN_POSITION_SCREEN,
+      expect.objectContaining({ poolId: OTHER_POOL_ID }),
     );
   });
 

@@ -44,7 +44,7 @@ import { usePoolPosition } from "components/screens/PositionsScreen/hooks/usePoo
 import { Button } from "components/sds/Button";
 import Icon from "components/sds/Icon";
 import Tabs from "components/sds/Tabs";
-import { getBlendPoolId } from "config/blend";
+import { isEarnSupportedPool } from "config/blend";
 import { DEFAULT_PADDING } from "config/constants";
 import { ROOT_NAVIGATOR_ROUTES, RootStackParamList } from "config/routes";
 import { useBalancesStore } from "ducks/balances";
@@ -93,6 +93,9 @@ const CTA_FADE_HEIGHT = 48;
  * token picker, so it must not open deposits the flow hasn't vetted. While
  * the pool is frozen, Deposit stays in view, disabled, under a line saying
  * why, both pinned to the bottom.
+ *
+ * In any other pool the screen shows the position alone, with no tabs: the
+ * Overview describes Earn's pool.
  */
 export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
   navigation,
@@ -123,7 +126,9 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
     routeKey: route.key,
   });
 
-  const [tab, setTab] = useState<PositionTab>("your_position");
+  const isEarnPool = isEarnSupportedPool(poolId, networkDetails);
+  const [selectedTab, setTab] = useState<PositionTab>("your_position");
+  const tab = isEarnPool ? selectedTab : "your_position";
   const handleTabChange = useCallback(
     (value: string | number) => {
       const next = value as PositionTab;
@@ -142,10 +147,7 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
     (candidate) => candidate.assetId === assetId,
   );
   const canDeposit =
-    isEarnDepositAvailable &&
-    !!catalogPool &&
-    poolId === getBlendPoolId(networkDetails) &&
-    !!reserve?.enabled;
+    isEarnDepositAvailable && isEarnPool && !!catalogPool && !!reserve?.enabled;
   // A frozen pool takes no deposits: Deposit stays, disabled, under a line
   // that says why. Only where Deposit is offered, since it explains it.
   const {
@@ -232,20 +234,25 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
           className="gap-[24px] pt-[24px]"
           style={{ paddingHorizontal: sidePadding }}
         >
-          <Tabs
-            size="sm"
-            sizing="fill"
-            options={[
-              {
-                label: t("positions.tokenScreen.yourPosition"),
-                value: "your_position",
-              },
-              { label: t("positions.tokenScreen.overview"), value: "overview" },
-            ]}
-            selectedValue={tab}
-            onValueChange={handleTabChange}
-            testID="position-tabs"
-          />
+          {isEarnPool ? (
+            <Tabs
+              size="sm"
+              sizing="fill"
+              options={[
+                {
+                  label: t("positions.tokenScreen.yourPosition"),
+                  value: "your_position",
+                },
+                {
+                  label: t("positions.tokenScreen.overview"),
+                  value: "overview",
+                },
+              ]}
+              selectedValue={tab}
+              onValueChange={handleTabChange}
+              testID="position-tabs"
+            />
+          ) : null}
 
           {tab === "your_position" ? (
             <>

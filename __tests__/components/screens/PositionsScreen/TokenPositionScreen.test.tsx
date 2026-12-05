@@ -163,6 +163,21 @@ describe("TokenPositionScreen", () => {
 
       expect(trackEarnPoolDetailsTabSelected).not.toHaveBeenCalled();
     });
+
+    // The Overview describes Earn's pool, so another pool's token shows only
+    // its position.
+    it("shows only the position in a pool Earn doesn't offer", () => {
+      setLoadedPositions([poolPosition({ poolId: OTHER_POOL_ID })]);
+
+      const { getByTestId, queryByTestId } = renderScreen(OTHER_POOL_ID);
+
+      expect(queryByTestId("position-tabs")).toBeNull();
+      expect(queryByTestId("token-position-overview")).toBeNull();
+      expect(getByTestId("token-position-deposits-value")).toHaveTextContent(
+        "$500.00",
+      );
+      expect(getByTestId("token-position-earnings-line-value")).toBeTruthy();
+    });
   });
 
   describe("Deposit", () => {

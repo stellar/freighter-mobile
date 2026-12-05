@@ -30,6 +30,7 @@ import { useCatalogPool } from "components/screens/PositionsScreen/hooks/useCata
 import { useCloseWhenGone } from "components/screens/PositionsScreen/hooks/useCloseWhenGone";
 import { usePoolPosition } from "components/screens/PositionsScreen/hooks/usePoolPosition";
 import { Text } from "components/sds/Typography";
+import { isEarnSupportedPool } from "config/blend";
 import { DEFAULT_PADDING } from "config/constants";
 import { ROOT_NAVIGATOR_ROUTES, RootStackParamList } from "config/routes";
 import { pxValue } from "helpers/dimensions";
@@ -64,7 +65,8 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
 }) => {
   const { poolId } = route.params;
   const { t } = useAppTranslation();
-  const { isAvailable, hasLoaded, position, rows } = usePoolPosition(poolId);
+  const { networkDetails, isAvailable, hasLoaded, position, rows } =
+    usePoolPosition(poolId);
 
   // A frozen pool takes no deposits. The notice says so whenever it is, as it
   // explains the card's Frozen badge, Deposit offered or not.
@@ -88,19 +90,22 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
         protocol: row.protocol,
         assetCode: row.code,
       });
-      // The token's screen carries the pool's Overview, so opening it counts
-      // as opening the pool's details, as in the extension.
-      trackEarnPoolDetailsOpened({
-        poolId: row.poolId,
-        source: "position_row",
-      });
+      // In Earn's pool the token's screen carries the pool's Overview, so
+      // opening it counts as opening the pool's details, as in the extension.
+      // Another pool's token screen has no Overview.
+      if (isEarnSupportedPool(row.poolId, networkDetails)) {
+        trackEarnPoolDetailsOpened({
+          poolId: row.poolId,
+          source: "position_row",
+        });
+      }
       navigation.navigate(ROOT_NAVIGATOR_ROUTES.TOKEN_POSITION_SCREEN, {
         poolId: row.poolId,
         assetId: row.assetId,
         tokenCode: row.code,
       });
     },
-    [navigation],
+    [navigation, networkDetails],
   );
 
   if (!position) {
