@@ -304,9 +304,7 @@
     "receive": "Receive {{code}}",
     "learnMore": "Learn more about Ethena"
   },
-  "ethenaLaunchBanner": {
-    "title": "Meet Ethena on Stellar",
-    "subtitle": "USDe and sUSDe are now available.",
+  "promoBanner": {
     "dismissAccessibilityLabel": "Dismiss banner"
   },
   "lockScreen": {

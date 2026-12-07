@@ -20,8 +20,6 @@ export const ETHENA_LAUNCH_PROMO_STATUS = {
 export type EthenaLaunchPromoStatus =
   (typeof ETHENA_LAUNCH_PROMO_STATUS)[keyof typeof ETHENA_LAUNCH_PROMO_STATUS];
 
-const BANNER_DISMISSED = "true";
-
 /**
  * Decides eligibility once per install. Must run at launch, before any wallet
  * can be created or imported; later launches leave the stored answer alone.
@@ -82,35 +80,5 @@ export const markEthenaLaunchPromoSeen = async (): Promise<void> => {
     );
   } catch (error) {
     logger.error(LOG_TAG, "Failed to mark promo as seen", error);
-  }
-};
-
-/**
- * Whether the Home banner was dismissed. A failed read counts as dismissed, so
- * a banner the user closed never comes back because storage hiccuped.
- */
-export const isEthenaLaunchBannerDismissed = async (): Promise<boolean> => {
-  try {
-    const dismissed = await dataStorage.getItem(
-      STORAGE_KEYS.ETHENA_LAUNCH_BANNER_DISMISSED,
-    );
-
-    return dismissed === BANNER_DISMISSED;
-  } catch (error) {
-    logger.error(LOG_TAG, "Failed to read banner dismissal", error);
-
-    return true;
-  }
-};
-
-/** Remembers that the Home banner was dismissed. */
-export const dismissEthenaLaunchBanner = async (): Promise<void> => {
-  try {
-    await dataStorage.setItem(
-      STORAGE_KEYS.ETHENA_LAUNCH_BANNER_DISMISSED,
-      BANNER_DISMISSED,
-    );
-  } catch (error) {
-    logger.error(LOG_TAG, "Failed to save banner dismissal", error);
   }
 };

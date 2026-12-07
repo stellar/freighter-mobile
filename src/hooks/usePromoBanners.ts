@@ -1,9 +1,7 @@
 import { useAuthenticationStore } from "ducks/auth";
-import {
-  selectPromoBannersForNetwork,
-  useRemoteConfigStore,
-} from "ducks/remoteConfig";
+import { useRemoteConfigStore } from "ducks/remoteConfig";
 import { PromoBanner } from "helpers/promoBanner";
+import { selectPromoBannersForNetwork } from "helpers/promoBannerFlags";
 import { useMemo } from "react";
 
 /**
@@ -15,7 +13,7 @@ export const usePromoBanners = (): PromoBanner[] => {
   const promoBanners = useRemoteConfigStore((state) => state.promoBanners);
 
   return useMemo(
-    () => selectPromoBannersForNetwork(promoBanners, network),
+    () => selectPromoBannersForNetwork(promoBanners ?? [], network),
     [promoBanners, network],
   );
 };

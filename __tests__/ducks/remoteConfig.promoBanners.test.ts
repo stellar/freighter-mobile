@@ -1,15 +1,15 @@
 /* eslint-disable @fnando/consistent-import/consistent-import */
 import { NETWORKS } from "config/constants";
-import {
-  readPromoBannerFlags,
-  selectPromoBannersForNetwork,
-  useRemoteConfigStore,
-} from "ducks/remoteConfig";
+import { useRemoteConfigStore } from "ducks/remoteConfig";
 import { PromoBanner } from "helpers/promoBanner";
 import {
   FIXTURE_IMAGE_HOSTS,
   validPayload,
 } from "helpers/promoBanner/fixtures";
+import {
+  readPromoBannerFlags,
+  selectPromoBannersForNetwork,
+} from "helpers/promoBannerFlags";
 import { getExperimentClient } from "services/analytics/core";
 
 import { createMockExperimentClient } from "../../__mocks__/experimentClient";

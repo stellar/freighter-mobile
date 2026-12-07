@@ -392,8 +392,6 @@ export const mapNetworkToNetworkDetails = (network: NETWORKS) => {
  * ETHENA_LAUNCH_PROMO_STATUS Gate for the one-time Ethena launch promo: "pending" for wallets that existed
  * when the launch version first ran, "seen" otherwise or once shown. Survives wallet wipes. @see helpers/ethenaLaunchPromo
  *
- * ETHENA_LAUNCH_BANNER_DISMISSED "true" once the Ethena launch banner on Home has been dismissed. A wallet wipe clears it.
- *
  * DISMISSED_PROMO_BANNER_IDS A JSON array with the id of every remote banner the user closed. Shared by every
  * account and network. Survives wallet wipes. @see helpers/promoBannerDismissal
  *
@@ -423,7 +421,6 @@ export enum STORAGE_KEYS {
   HAS_SEEN_DISCOVER_WELCOME = "hasSeenDiscoverWelcome",
   REBRAND_ANNOUNCEMENT_STATUS = "rebrandAnnouncementStatus",
   ETHENA_LAUNCH_PROMO_STATUS = "ethenaLaunchPromoStatus",
-  ETHENA_LAUNCH_BANNER_DISMISSED = "ethenaLaunchBannerDismissed",
   // A JSON array with the id of every remote banner the user closed.
   DISMISSED_PROMO_BANNER_IDS = "dismissedPromoBannerIds",
   APP_UPDATE_DISMISSED_REQUIRED_VERSION = "appUpdateDismissedRequiredVersion",
