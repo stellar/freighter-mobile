@@ -106,4 +106,31 @@ describe("PromoBannerCarousel", () => {
     expect(onActiveIndexChange).toHaveBeenLastCalledWith(0);
     expect(screen.getByText("Banner a")).toBeTruthy();
   });
+
+  it("starts at the first banner again after dropping to one", () => {
+    const banners = [makeBanner("a"), makeBanner("b")];
+    const carousel = (shown: PromoBanner[]) => (
+      <PromoBannerCarousel
+        banners={shown}
+        onPress={onPress}
+        onDismiss={onDismiss}
+        onActiveIndexChange={onActiveIndexChange}
+      />
+    );
+    const { rerender } = renderCarousel(banners);
+
+    fireEvent(screen.getByTestId("promo-banner-carousel"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 72 } },
+    });
+    fireEvent.scroll(screen.getByTestId("promo-banner-carousel-scroll"), {
+      nativeEvent: { contentOffset: { x: 300, y: 0 } },
+    });
+    expect(onActiveIndexChange).toHaveBeenLastCalledWith(1);
+
+    // One banner has no scroll view. The next one mounts at the first card.
+    rerender(carousel([banners[0]]));
+    rerender(carousel(banners));
+
+    expect(onActiveIndexChange).toHaveBeenLastCalledWith(0);
+  });
 });

@@ -56,6 +56,16 @@ export const PromoBannerCarousel: React.FC<PromoBannerCarouselProps> = ({
   // A dismissal can leave the index past the end.
   const shownIndex = Math.min(activeIndex, Math.max(lastIndex, 0));
 
+  const hasPages = banners.length > 1;
+
+  // Without pages the scroll view unmounts, and the next one starts at the
+  // first card.
+  useEffect(() => {
+    if (!hasPages) {
+      setActiveIndex(0);
+    }
+  }, [hasPages]);
+
   useEffect(() => {
     onActiveIndexChange?.(shownIndex);
   }, [shownIndex, onActiveIndexChange]);
