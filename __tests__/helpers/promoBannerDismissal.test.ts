@@ -59,6 +59,15 @@ describe("promoBannerDismissal", () => {
     expect(mockStorage.setItem).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps both banners when two are dismissed together", async () => {
+    await Promise.all([
+      dismissPromoBanner("ethena"),
+      dismissPromoBanner("earn"),
+    ]);
+
+    expect(await getDismissedPromoBannerIds()).toEqual(["ethena", "earn"]);
+  });
+
   it("returns null when storage cannot be read", async () => {
     mockStorage.getItem.mockRejectedValueOnce(new Error("boom"));
     expect(await getDismissedPromoBannerIds()).toBeNull();
