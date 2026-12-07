@@ -1,0 +1,397 @@
+import { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { TokenIcon } from "components/TokenIcon";
+import { BaseLayout } from "components/layout/BaseLayout";
+import { FooterFade } from "components/layout/FooterFade";
+import { EarnDetailsCard } from "components/screens/EarnScreen/components/EarnDetailsCard";
+import {
+  PoolFrozenSheet,
+  usePoolFrozenSheet,
+} from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
+import { PoolFrozenNotice } from "components/screens/EarnScreen/components/PoolFrozenNotice";
+import {
+  formatAccountUsd,
+  formatRate,
+} from "components/screens/EarnScreen/helpers";
+import { PositionActivityList } from "components/screens/PositionsScreen/components/PositionActivityList";
+import { PositionOverview } from "components/screens/PositionsScreen/components/PositionOverview";
+import {
+  PositionFigures,
+  PositionSection,
+  PositionTokenLine,
+  useGainColor,
+} from "components/screens/PositionsScreen/components/PositionParts";
+import {
+  formatPositionGain,
+  getGainTone,
+  getPositionPoolName,
+} from "components/screens/PositionsScreen/helpers/positionFigures";
+import {
+  getPositionRowName,
+  getPositionRowToken,
+} from "components/screens/PositionsScreen/helpers/positionRows";
+import {
+  getGainPercent,
+  getPositionSummary,
+} from "components/screens/PositionsScreen/helpers/positionSummaries";
+import { useCatalogPool } from "components/screens/PositionsScreen/hooks/useCatalogPool";
+import { useCloseWhenGone } from "components/screens/PositionsScreen/hooks/useCloseWhenGone";
+import { useIsEarnDepositAvailable } from "components/screens/PositionsScreen/hooks/useEarnAvailability";
+import {
+  holdsTokenToDeposit,
+  useEarnEntry,
+} from "components/screens/PositionsScreen/hooks/useEarnEntry";
+import { usePoolPosition } from "components/screens/PositionsScreen/hooks/usePoolPosition";
+import { Button } from "components/sds/Button";
+import Icon from "components/sds/Icon";
+import Tabs from "components/sds/Tabs";
+import { getBlendPoolId } from "config/blend";
+import { DEFAULT_PADDING } from "config/constants";
+import { ROOT_NAVIGATOR_ROUTES, RootStackParamList } from "config/routes";
+import { useBalancesStore } from "ducks/balances";
+import { useTransactionSettingsStore } from "ducks/transactionSettings";
+import { pxValue } from "helpers/dimensions";
+import {
+  NO_FIAT_VALUE,
+  formatFiatOrUnknown,
+  formatTokenOrUnknown,
+} from "helpers/formatAmount";
+import useAppTranslation from "hooks/useAppTranslation";
+import useColors from "hooks/useColors";
+import React, { useCallback, useState } from "react";
+import { LayoutChangeEvent, ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { POOL_FROZEN_INFO_SOURCE } from "services/analytics/earn";
+import { trackEarnPoolDetailsTabSelected } from "services/analytics/positions";
+
+type PositionTab = "your_position" | "overview";
+
+const TOKEN_ICON_SIZE = 40;
+const EARN_BADGE_SIZE = 20;
+const EARN_BADGE_ICON_SIZE = 12;
+
+type TokenPositionScreenProps = NativeStackScreenProps<
+  RootStackParamList,
+  typeof ROOT_NAVIGATOR_ROUTES.TOKEN_POSITION_SCREEN
+>;
+
+/**
+ * How far above the CTA's first line the page color fades in: a frozen
+ * pool's notice when there is one, otherwise Deposit, so the notice always
+ * reads on the page color.
+ */
+const CTA_FADE_HEIGHT = 48;
+
+/**
+ * One supplied token's position: what it's worth and has earned, then a
+ * "Your position" tab with its deposits, earnings and activity, and an
+ * "Overview" tab about the pool. Deposits are principal and earnings are
+ * interest, so the two add up to the balance at the top. Withdraw is not
+ * offered yet, so Deposit takes the whole width.
+ *
+ * Deposit is offered for the pool Earn offers alone, with its catalog entry
+ * listing the token, and the `earn_deposit` flag on: this entry skips the
+ * token picker, so it must not open deposits the flow hasn't vetted. While
+ * the pool is frozen, Deposit stays in view, disabled, under a line saying
+ * why, both pinned to the bottom.
+ */
+export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
+  navigation,
+  route,
+}) => {
+  const { poolId, assetId } = route.params;
+  const { t } = useAppTranslation();
+  const { themeColors } = useColors();
+  const gainColor = useGainColor();
+  const { bottom: bottomInset } = useSafeAreaInsets();
+  const {
+    account,
+    network,
+    networkDetails,
+    isAvailable,
+    hasLoaded,
+    position,
+    rows,
+  } = usePoolPosition(poolId);
+  const isEarnDepositAvailable = useIsEarnDepositAvailable();
+  const row = rows.find((candidate) => candidate.assetId === assetId) ?? null;
+
+  // A drained token, its pool gone, or Positions going away close this
+  // screen, and the pool screen under it closes itself when it's the pool.
+  useCloseWhenGone({
+    isGone: !isAvailable || (hasLoaded && !row),
+    navigation,
+    routeKey: route.key,
+  });
+
+  const [tab, setTab] = useState<PositionTab>("your_position");
+  const handleTabChange = useCallback(
+    (value: string | number) => {
+      const next = value as PositionTab;
+      // A tap on the tab already open is not a change.
+      if (next === tab) {
+        return;
+      }
+      setTab(next);
+      trackEarnPoolDetailsTabSelected({ poolId, tab: next });
+    },
+    [tab, poolId],
+  );
+
+  const catalogPool = useCatalogPool(poolId);
+  const reserve = catalogPool?.reserves.find(
+    (candidate) => candidate.assetId === assetId,
+  );
+  const canDeposit =
+    isEarnDepositAvailable &&
+    !!catalogPool &&
+    poolId === getBlendPoolId(networkDetails) &&
+    !!reserve?.enabled;
+  // A frozen pool takes no deposits: Deposit stays, disabled, under a line
+  // that says why. Only where Deposit is offered, since it explains it.
+  const {
+    isFrozen: isPoolFrozen,
+    modalRef: frozenSheetRef,
+    open: openFrozenSheet,
+  } = usePoolFrozenSheet(catalogPool);
+  const isFrozen = canDeposit && isPoolFrozen;
+
+  const pricedBalances = useBalancesStore((state) => state.pricedBalances);
+  const transactionFee = useTransactionSettingsStore(
+    (state) => state.transactionFee,
+  );
+  const { depositFromPosition } = useEarnEntry(navigation);
+  const handleDepositPress = useCallback(() => {
+    if (!row || !catalogPool) {
+      return;
+    }
+    depositFromPosition({
+      row,
+      pool: catalogPool,
+      canPrefill: holdsTokenToDeposit({
+        assetId: row.assetId,
+        pricedBalances,
+        network,
+        subentryCount: account?.subentryCount ?? 0,
+        transactionFee,
+      }),
+    });
+  }, [
+    row,
+    catalogPool,
+    depositFromPosition,
+    pricedBalances,
+    network,
+    account?.subentryCount,
+    transactionFee,
+  ]);
+
+  const [ctaHeight, setCtaHeight] = useState(0);
+  const handleCtaLayout = useCallback((event: LayoutChangeEvent) => {
+    setCtaHeight(event.nativeEvent.layout.height);
+  }, []);
+
+  if (!position || !row) {
+    return <BaseLayout insets={{ top: false }}>{null}</BaseLayout>;
+  }
+
+  const summary = getPositionSummary({
+    position,
+    focusedAssetId: assetId,
+    networkDetails,
+  });
+  const interestUsd = summary.earnings?.usd ?? null;
+  const earningGain = formatPositionGain(interestUsd, null);
+  const token = getPositionRowToken(row);
+  const tokenName = getPositionRowName(row);
+  const sidePadding = pxValue(DEFAULT_PADDING);
+
+  return (
+    <BaseLayout
+      insets={{ top: false, bottom: false, left: false, right: false }}
+    >
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{
+          paddingBottom: canDeposit ? ctaHeight : bottomInset + sidePadding,
+        }}
+        testID="token-position-screen"
+      >
+        <View style={{ paddingHorizontal: sidePadding }}>
+          <PositionFigures
+            mark={<TokenIcon token={token} />}
+            total={formatAccountUsd(summary.currentBalanceUsd)}
+            gain={formatPositionGain(
+              interestUsd,
+              getGainPercent(summary.currentBalanceUsd, interestUsd),
+            )}
+            testIDPrefix="token-position"
+          />
+        </View>
+
+        <View
+          className="gap-[24px] pt-[24px]"
+          style={{ paddingHorizontal: sidePadding }}
+        >
+          <Tabs
+            size="sm"
+            sizing="fill"
+            options={[
+              {
+                label: t("positions.tokenScreen.yourPosition"),
+                value: "your_position",
+              },
+              { label: t("positions.tokenScreen.overview"), value: "overview" },
+            ]}
+            selectedValue={tab}
+            onValueChange={handleTabChange}
+            testID="position-tabs"
+          />
+
+          {tab === "your_position" ? (
+            <>
+              <PositionSection title={t("positions.tokenScreen.yourDeposits")}>
+                <PositionTokenLine
+                  icon={<TokenIcon token={token} />}
+                  name={tokenName}
+                  value={formatAccountUsd(summary.deposits?.usd ?? null)}
+                  amount={formatTokenOrUnknown(
+                    summary.deposits ? summary.deposits.tokens : "0",
+                    row.code,
+                  )}
+                  testID="token-position-deposits"
+                />
+              </PositionSection>
+
+              <PositionSection title={t("positions.tokenScreen.yourEarnings")}>
+                <EarnDetailsCard
+                  testID="token-position-earnings"
+                  rows={[
+                    {
+                      key: "monthly",
+                      label: t("positions.tokenScreen.estMonthlyEarnings"),
+                      value: formatFiatOrUnknown(summary.estMonthlyUsd),
+                      testID: "token-position-est-monthly",
+                    },
+                    {
+                      key: "yearly",
+                      label: t("positions.tokenScreen.estYearlyEarnings"),
+                      value: formatFiatOrUnknown(summary.estYearlyUsd),
+                      testID: "token-position-est-yearly",
+                    },
+                  ]}
+                  header={
+                    <PositionTokenLine
+                      isCard={false}
+                      icon={
+                        <View
+                          style={{
+                            width: TOKEN_ICON_SIZE,
+                            height: TOKEN_ICON_SIZE,
+                          }}
+                        >
+                          <TokenIcon token={token} />
+                          <View
+                            className="absolute items-center justify-center rounded-full"
+                            style={{
+                              left: 26,
+                              top: 24,
+                              width: EARN_BADGE_SIZE,
+                              height: EARN_BADGE_SIZE,
+                              backgroundColor: themeColors.lilac[3],
+                              // Over the token, whose image the SDS Token
+                              // raises with zIndex 1.
+                              zIndex: 2,
+                            }}
+                          >
+                            <Icon.Earn
+                              size={EARN_BADGE_ICON_SIZE}
+                              color={themeColors.lilac[9]}
+                            />
+                          </View>
+                        </View>
+                      }
+                      name={tokenName}
+                      subtitle={t("positions.tokenScreen.depositApy", {
+                        rate: formatRate(summary.apy),
+                      })}
+                      value={earningGain ?? NO_FIAT_VALUE}
+                      valueColor={gainColor(getGainTone(earningGain))}
+                      isValueEmphasized
+                      amount={formatTokenOrUnknown(
+                        summary.earnings ? summary.earnings.tokens : "0",
+                        row.code,
+                      )}
+                      testID="token-position-earnings-line"
+                    />
+                  }
+                />
+              </PositionSection>
+
+              {account?.publicKey ? (
+                <PositionActivityList
+                  row={row}
+                  publicKey={account.publicKey}
+                  networkDetails={networkDetails}
+                />
+              ) : null}
+            </>
+          ) : (
+            <PositionOverview
+              poolId={poolId}
+              poolName={getPositionPoolName(position.name, t)}
+            />
+          )}
+        </View>
+      </ScrollView>
+
+      {canDeposit ? (
+        <View
+          className="absolute bottom-0 left-0 right-0"
+          style={{ paddingTop: CTA_FADE_HEIGHT }}
+          // The faded strip above the CTA's first line still scrolls the
+          // content under it.
+          pointerEvents="box-none"
+          onLayout={handleCtaLayout}
+          testID="token-position-cta"
+        >
+          <FooterFade
+            color={themeColors.base[0]}
+            fadeHeight={CTA_FADE_HEIGHT}
+          />
+          {/* Takes the taps on the solid backdrop, beside and under Deposit,
+              so they don't reach the content hidden behind it. Not
+              collapsable: a flattened view takes no touches. */}
+          <View
+            className="items-center gap-[12px]"
+            style={{
+              paddingHorizontal: sidePadding,
+              paddingBottom: bottomInset + sidePadding,
+            }}
+            collapsable={false}
+          >
+            {isFrozen ? (
+              <PoolFrozenNotice
+                onPress={() =>
+                  openFrozenSheet(POOL_FROZEN_INFO_SOURCE.POSITION_ROW)
+                }
+              />
+            ) : null}
+            <Button
+              secondary
+              xl
+              isFullWidth
+              disabled={isFrozen}
+              onPress={handleDepositPress}
+              testID="token-position-deposit"
+            >
+              {t("positions.deposit")}
+            </Button>
+          </View>
+        </View>
+      ) : null}
+      <PoolFrozenSheet modalRef={frozenSheetRef} />
+    </BaseLayout>
+  );
+};
+
+export default TokenPositionScreen;

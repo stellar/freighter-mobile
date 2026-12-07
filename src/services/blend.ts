@@ -1,3 +1,4 @@
+import { isEarnSupportedPool } from "config/blend";
 import {
   ApiAccountPositions,
   ApiBlendCatalogPool,
@@ -6,10 +7,15 @@ import {
   ApiBlendEarnOptionsCatalog,
   ApiBlendEarnPool,
   ApiBlendPoolsCatalog,
+  ApiBlendSupplyRow,
+  ApiPoolPosition,
+  BlendAccountPositions,
   BlendCatalogPool,
   BlendCatalogReserve,
   BlendEarnAssetOption,
   BlendEarnPool,
+  BlendPoolPosition,
+  BlendSupplyPosition,
 } from "config/blendTypes";
 import { NetworkDetails } from "config/constants";
 import { logger } from "config/logger";
@@ -22,6 +28,9 @@ import { freighterBackendV2 } from "services/backend";
  * enum), which is what the handler validates against. Networks outside those two
  * are rejected with a 400 — callers should gate on `isEarnSupportedNetwork`
  * rather than relying on the error.
+ *
+ * Each client keeps only the pools Freighter supports (`isEarnSupportedPool`,
+ * the Fixed pool today), so no caller sees a pool it can't deposit into.
  */
 
 const mapEarnPool = (pool: ApiBlendEarnPool): BlendEarnPool => ({
@@ -75,7 +84,9 @@ const mapCatalogPool = (pool: ApiBlendCatalogPool): BlendCatalogPool => ({
 
 /**
  * Assets that can be deposited into a Blend pool, with each pool's headline
- * rate. Already filtered by the backend's operator-curated allowlist.
+ * rate. Only the supported pool's offers are kept, and an asset with no offer
+ * left is dropped, so the token picker and the empty Positions tab's "Earn up
+ * to" only count rates Freighter can deposit at.
  *
  * Auth-signing note: this call passes `network` via axios's `params` option
  * rather than folding it into the URL string (as the browser-extension
@@ -108,12 +119,21 @@ export const getBlendEarnOptions = async ({
     throw new Error("Failed to fetch Blend earn options");
   }
 
-  return (data.data.options || []).map(mapEarnAssetOption);
+  return (data.data.options || [])
+    .map(mapEarnAssetOption)
+    .map((option) => ({
+      ...option,
+      pools: option.pools.filter((pool) =>
+        isEarnSupportedPool(pool.id, networkDetails),
+      ),
+    }))
+    .filter((option) => option.pools.length > 0);
 };
 
 /**
- * The full pool catalog — unfiltered by the earn allowlist. Powers the pool
- * details sheet's Lending Interest / Current Net APY / Supplied / Borrowed rows.
+ * The pool catalog, narrowed to the supported pool: its status, rates and
+ * reserves, for the pool details sheet, a position's Deposit and whether the
+ * pool is frozen.
  */
 export const getBlendPools = async ({
   networkDetails,
@@ -131,16 +151,95 @@ export const getBlendPools = async ({
     throw new Error("Failed to fetch Blend pools");
   }
 
-  return (data.data.pools || []).map(mapCatalogPool);
+  return (data.data.pools || [])
+    .map(mapCatalogPool)
+    .filter((pool) => isEarnSupportedPool(pool.id, networkDetails));
+};
+
+const mapSupplyPosition = (row: ApiBlendSupplyRow): BlendSupplyPosition => ({
+  assetId: row.asset_id,
+  symbol: row.symbol,
+  name: row.name,
+  decimals: row.decimals,
+  // Plain supply plus collateral: deposits use SupplyCollateral, so the
+  // balance lands in `collateral_tokens` and `supplied_tokens` reads zero.
+  totalTokens: row.total_tokens || "0",
+  usdValue: row.usd_value,
+  apy: row.apy,
+  emissionsApr: row.emissions_apr,
+  interestEarned: row.interest_earned || "0",
+  interestEarnedUsd: row.interest_earned_usd,
+  priceUsd: row.price_usd,
+});
+
+const mapPoolPosition = (position: ApiPoolPosition): BlendPoolPosition => ({
+  protocol: position.protocol,
+  poolId: position.id,
+  name: position.name ?? null,
+  netUsd: position.net_usd ?? null,
+  suppliedUsd: position.supplied_usd ?? null,
+  netApy: position.net_apy ?? null,
+  supply: position.blend
+    ? (position.blend.supply || []).map(mapSupplyPosition)
+    : null,
+});
+
+/**
+ * A pool the account has fully left: the backend still lists it, with
+ * nothing supplied and nothing borrowed. A pool with no detail at all stays,
+ * since its holdings are unknown rather than empty.
+ */
+const isFullyLeft = (position: ApiPoolPosition) =>
+  !!position.blend &&
+  !position.blend.supply?.length &&
+  !position.blend.borrow?.length;
+
+/**
+ * The account's position in the supported pool, with its supplied tokens,
+ * left out once the account has fully left it. Positions in other pools are
+ * dropped; the account-level `totalValueUsd` still covers every pool the
+ * indexer tracks, and nothing reads it. An account with no position, or one
+ * the indexer doesn't know, gets an empty list: the endpoint can't tell the
+ * two apart.
+ */
+export const getBlendPositions = async ({
+  publicKey,
+  networkDetails,
+}: {
+  publicKey: string;
+  networkDetails: NetworkDetails;
+}): Promise<BlendAccountPositions> => {
+  const { data } = await freighterBackendV2.post<{
+    data?: ApiAccountPositions[];
+  }>(
+    "/accounts/positions",
+    { addresses: [publicKey] },
+    { params: { network: networkDetails.network } },
+  );
+
+  if (!data?.data) {
+    logger.warn("getBlendPositions", "Missing data envelope");
+    throw new Error("Failed to fetch Blend positions");
+  }
+
+  // The endpoint is a batch: `data` holds one entry per requested address,
+  // so unwrap the single one asked for.
+  const account = data.data[0];
+  return {
+    totalValueUsd: account?.total_value_usd ?? null,
+    positions: (account?.positions || [])
+      .filter(
+        (position) =>
+          isEarnSupportedPool(position.id, networkDetails) &&
+          !isFullyLeft(position),
+      )
+      .map(mapPoolPosition),
+  };
 };
 
 /**
  * The account's existing supplied balance for one (pool, asset), in raw token
  * units. This is the "before" side of the Review screen's `0.00 -> 500.00`.
- *
- * Reads `total_tokens` — the sum of the plain-supply and collateral buckets.
- * Deposits use SupplyCollateral, so the balance lands in `collateral_tokens` and
- * reading `supplied_tokens` would always report zero.
  *
  * Returns "0" for an account with no position, which is indistinguishable by
  * design from an account unknown to the indexer.
@@ -159,24 +258,11 @@ export const getBlendSuppliedTokens = async ({
   assetId: string;
   networkDetails: NetworkDetails;
 }): Promise<string> => {
-  const { data } = await freighterBackendV2.post<{
-    data?: ApiAccountPositions[];
-  }>(
-    "/accounts/positions",
-    { addresses: [publicKey] },
-    { params: { network: networkDetails.network } },
-  );
+  const { positions } = await getBlendPositions({ publicKey, networkDetails });
 
-  if (!data?.data) {
-    logger.warn("getBlendSuppliedTokens", "Missing data envelope");
-    throw new Error("Failed to fetch Blend positions");
-  }
+  const supplied = positions
+    .find((position) => position.poolId === poolId)
+    ?.supply?.find((row) => row.assetId === assetId);
 
-  // The endpoint is a batch: `data` is an array with one entry per requested
-  // address, so unwrap the single element we asked for.
-  const supplyRow = data.data[0]?.positions
-    ?.find((position) => position.id === poolId)
-    ?.blend?.supply?.find((row) => row.asset_id === assetId);
-
-  return supplyRow?.total_tokens || "0";
+  return supplied?.totalTokens || "0";
 };

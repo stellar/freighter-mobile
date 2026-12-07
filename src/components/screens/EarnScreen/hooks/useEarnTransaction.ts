@@ -1,9 +1,13 @@
 import BigNumber from "bignumber.js";
+import { buildAwaitedDeposit } from "components/screens/PositionsScreen/helpers/awaitedDeposit";
 import { NETWORKS, mapNetworkToNetworkDetails } from "config/constants";
+import { logger } from "config/logger";
 import { PricedBalance } from "config/types";
-import { ActiveAccount } from "ducks/auth";
+import { ActiveAccount, useAuthenticationStore } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
 import { useEarnStore } from "ducks/earn";
+import { useHistoryStore } from "ducks/history";
+import { usePositionsStore } from "ducks/positions";
 import { useTransactionBuilderStore } from "ducks/transactionBuilder";
 import { formatTokenIdentifier, getTokenIdentifier } from "helpers/balances";
 import { startConfirmationPriceSnapshot } from "helpers/confirmationPriceSnapshot";
@@ -207,11 +211,20 @@ export const useEarnTransaction = ({
       // The outcome is reported even when the user closes before it settles,
       // and leaving Earn resets the earn duck, so read what the deposit is
       // about now.
-      const { pool, selectedAssetCode, selectedAssetApy, didSwapInFlow } =
-        useEarnStore.getState();
+      const {
+        pool,
+        selectedAssetId,
+        selectedAssetCode,
+        selectedAssetApy,
+        selectedAssetDecimals,
+        currentPositionTokens,
+        didSwapInFlow,
+        source,
+      } = useEarnStore.getState();
       const depositIdentifiers = {
         assetCode: selectedAssetCode,
         poolId: pool?.id,
+        source,
       };
 
       setStatus("submitting");
@@ -298,6 +311,53 @@ export const useEarnTransaction = ({
           viaSwap: didSwapInFlow,
           volume,
         });
+
+        // The positions indexer can lag a landed deposit, so Home's Positions
+        // re-reads until the row shows it or the wait expires (see
+        // AwaitedDeposit). Recorded even when the user closed away, which is
+        // when Home needs it most, and never allowed to turn a landed deposit
+        // into a failure.
+        if (pool) {
+          try {
+            usePositionsStore.getState().setAwaitedDeposit(
+              buildAwaitedDeposit({
+                publicKey: account.publicKey,
+                network,
+                poolId: pool.id,
+                assetId: selectedAssetId,
+                beforeTokens: currentPositionTokens,
+                decimals: selectedAssetDecimals,
+                amount: submission.amount,
+              }),
+            );
+          } catch (awaitError) {
+            logger.error(
+              "useEarnTransaction",
+              "Failed to record the awaited deposit",
+              awaitError,
+            );
+          }
+        }
+
+        // Horizon answers a submit once the transaction is in a ledger, so
+        // History already has the deposit: read it now, as Send and Swap do
+        // when they finish, so a position's Activity lists it without waiting
+        // for History's 30-second poll. Also when the user closed away, but
+        // only while this account and network are still the active ones:
+        // History holds one account's records, and the user may have
+        // switched since. The store handles its own failures.
+        const active = useAuthenticationStore.getState();
+        if (
+          active.account?.publicKey === account.publicKey &&
+          active.network === network
+        ) {
+          useHistoryStore.getState().fetchAccountHistory({
+            publicKey: account.publicKey,
+            network,
+            isBackgroundRefresh: true,
+            hasRecentTransaction: true,
+          });
+        }
 
         // The `await` above is the abandonment window: the user may have
         // closed away from this submit (or, in principle, started another)

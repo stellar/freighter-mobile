@@ -1,14 +1,46 @@
 import { HeaderHeightContext } from "@react-navigation/elements";
 import { fireEvent, act, within } from "@testing-library/react-native";
+import { resetMockSheets } from "__tests__/support/bottomSheetMock";
+import {
+  expectFrozenSheetOpened,
+  findFrozenSheet,
+} from "__tests__/support/poolFrozenSheet";
+import {
+  POOL_ID,
+  catalogPool,
+  poolPosition,
+} from "__tests__/support/positionFixtures";
+import {
+  setLoadedPositions,
+  setPoolsCatalog,
+} from "__tests__/support/positionsStore";
+import BigNumber from "bignumber.js";
 import { getFloatingTabBarClearance } from "components/FloatingTabBar/geometry";
 import { getNavigationHeaderHeight } from "components/layout/CustomNavigationHeader";
 import HomeScreen from "components/screens/HomeScreen";
-import { MANAGE_TOKENS_ROUTES, ROOT_NAVIGATOR_ROUTES } from "config/routes";
+import { usePoolsCatalog } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
+import { BLEND_FIXED_POOL_IDS } from "config/blend";
+import { NETWORKS } from "config/constants";
+import {
+  EARN_ROUTES,
+  MANAGE_TOKENS_ROUTES,
+  ROOT_NAVIGATOR_ROUTES,
+} from "config/routes";
+import { useEarnStore } from "ducks/earn";
+import { TabType, useHomeTabsStore } from "ducks/homeTabs";
+import { usePositionsStore } from "ducks/positions";
 import { hostParentOf, renderWithProviders } from "helpers/testUtils";
 import React from "react";
 import * as RN from "react-native";
 import { StyleSheet } from "react-native";
 import { ReactTestInstance } from "react-test-renderer";
+import {
+  trackPositionsEmptyCtaSelected,
+  trackPositionsPoolSelected,
+} from "services/analytics/positions";
+
+/** The pool Earn offers on TESTNET, Home's network in these tests. */
+const TESTNET_POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.TESTNET]!;
 
 // Mutable so a test can give the screen a home indicator's inset.
 let mockBottomInset = 0;
@@ -130,10 +162,13 @@ let mockIsLoadingBalances = false;
 // Drives the tokens tab's empty state, which decides both tabs' button style.
 let mockIsFunded = true;
 
+// Empty by default; a test that needs Send, Swap or Earn enabled holds some.
+let mockBalances: Record<string, unknown> = {};
+
 jest.mock("ducks/balances", () => ({
   useBalancesStore: jest.fn((selector) => {
     const mockState = {
-      balances: {},
+      balances: mockBalances,
       pricedBalances: {},
       isLoading: mockIsLoadingBalances,
       isFunded: mockIsFunded,
@@ -324,6 +359,16 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
   setItem: jest.fn().mockResolvedValue(undefined),
 }));
 
+// Positions and the pool catalog refresh on focus, which needs a navigator;
+// usePositionsRefresh.test covers both.
+jest.mock("components/screens/PositionsScreen/hooks/usePositionsRefresh");
+
+jest.mock("components/BottomSheet", () =>
+  jest.requireActual("__tests__/support/bottomSheetMock"),
+);
+
+jest.mock("services/analytics/positions");
+
 // NativeWind doesn't turn classes into styles in tests, so a view's classes
 // are read off its `className`. They are arbitrary values on purpose: with its
 // rem at 14, `px-6` comes out at 21pt, not Figma's 24.
@@ -354,6 +399,9 @@ describe("HomeScreen", () => {
     mockIsCollectiblesLoading = false;
     mockBottomInset = 0;
     mockRemoteConfig = defaultMockRemoteConfig();
+    mockBalances = {};
+    // Home's open tab outlives Home, so a test must not inherit the last's.
+    useHomeTabsStore.setState({ activeTab: TabType.TOKENS });
   });
 
   const buildProps = () => ({
@@ -958,6 +1006,252 @@ describe("HomeScreen", () => {
       expect(
         getByTestId("home-add-collectible-button").props.accessibilityState,
       ).toEqual(expect.objectContaining({ disabled: false }));
+    });
+  });
+  describe("Positions", () => {
+    const positionsConfig = () => ({
+      ...defaultMockRemoteConfig(),
+      positions_enabled: true,
+    });
+
+    const loadPositions = (positions = [poolPosition()]) =>
+      setLoadedPositions(positions, {
+        publicKey: "test-public-key",
+        network: mockNetwork as never,
+      });
+
+    beforeEach(() => {
+      usePositionsStore.getState().reset();
+      useEarnStore.getState().resetEarn();
+    });
+
+    it("shows the tab once its flag is on", () => {
+      const { queryByTestId, rerender } = renderHomeScreen();
+      expect(queryByTestId("tab-positions")).toBeNull();
+
+      mockRemoteConfig = positionsConfig();
+      rerender(<HomeScreen {...buildProps()} />);
+
+      expect(queryByTestId("tab-positions")).toBeTruthy();
+    });
+
+    it("opens a pool's position from its card, reporting it", () => {
+      mockRemoteConfig = positionsConfig();
+      loadPositions();
+      useHomeTabsStore.setState({ activeTab: TabType.POSITIONS });
+      const props = buildProps();
+
+      const { getByTestId } = renderWithProviders(<HomeScreen {...props} />);
+      fireEvent.press(getByTestId(`pool-card-${POOL_ID}`));
+
+      expect(trackPositionsPoolSelected).toHaveBeenCalledWith({
+        poolId: POOL_ID,
+        protocol: "blend",
+      });
+      expect(
+        (props.navigation as unknown as { navigate: jest.Mock }).navigate,
+      ).toHaveBeenCalledWith(ROOT_NAVIGATOR_ROUTES.POOL_POSITION_SCREEN, {
+        poolId: POOL_ID,
+      });
+    });
+
+    it("starts Earn from the empty tab, tagged as such and reported", () => {
+      mockRemoteConfig = positionsConfig();
+      loadPositions([]);
+      useHomeTabsStore.setState({ activeTab: TabType.POSITIONS });
+      const props = buildProps();
+
+      const { getByTestId } = renderWithProviders(<HomeScreen {...props} />);
+      fireEvent.press(getByTestId("positions-start-earning-button"));
+
+      expect(trackPositionsEmptyCtaSelected).toHaveBeenCalled();
+      expect(useEarnStore.getState().source).toBe("positions_empty");
+      expect(
+        (props.navigation as unknown as { navigate: jest.Mock }).navigate,
+      ).toHaveBeenCalledWith(ROOT_NAVIGATOR_ROUTES.EARN_STACK, {
+        screen: EARN_ROUTES.EARN_TOKEN_PICKER_SCREEN,
+      });
+    });
+
+    it("tags the tab's Deposit button's Earn session", () => {
+      mockRemoteConfig = positionsConfig();
+      loadPositions();
+      useHomeTabsStore.setState({ activeTab: TabType.POSITIONS });
+
+      const { getByTestId } = renderHomeScreen();
+      fireEvent.press(getByTestId("positions-deposit-button"));
+
+      expect(useEarnStore.getState().source).toBe("positions_pill");
+    });
+
+    it("tags the Earn button's session as Home's", () => {
+      mockBalances = { XLM: { total: new BigNumber(10) } };
+      useEarnStore.getState().setSource("positions_pill");
+
+      const { getByTestId } = renderHomeScreen();
+      fireEvent.press(getByTestId("icon-button-earn"));
+
+      expect(useEarnStore.getState().source).toBe("home");
+    });
+
+    it("goes back to Tokens when Positions go away", () => {
+      useHomeTabsStore.setState({ activeTab: TabType.POSITIONS });
+
+      renderHomeScreen();
+
+      expect(useHomeTabsStore.getState().activeTab).toBe(TabType.TOKENS);
+    });
+
+    it("reads the pool catalog wherever Earn takes deposits, Positions on or off", () => {
+      renderHomeScreen();
+
+      expect(usePoolsCatalog).toHaveBeenLastCalledWith({
+        network: "TESTNET",
+        isNeeded: true,
+      });
+
+      mockRemoteConfig = {
+        ...defaultMockRemoteConfig(),
+        earn_deposit: false,
+        positions_enabled: false,
+      };
+      renderHomeScreen();
+
+      expect(usePoolsCatalog).toHaveBeenLastCalledWith({
+        network: "TESTNET",
+        isNeeded: false,
+      });
+
+      mockRemoteConfig = { ...positionsConfig(), earn_deposit: false };
+      renderHomeScreen();
+
+      expect(usePoolsCatalog).toHaveBeenLastCalledWith({
+        network: "TESTNET",
+        isNeeded: true,
+      });
+    });
+
+    // A frozen pool takes no deposits, so Home's ways into Earn say so in a
+    // sheet over Home instead of opening a picker with nothing to offer.
+    describe("while Earn's pool is frozen", () => {
+      const expectTurnedAway = (
+        navigate: jest.Mock,
+        source: "home" | "positions_pill" | "positions_empty",
+      ) => {
+        expect(navigate).not.toHaveBeenCalledWith(
+          ROOT_NAVIGATOR_ROUTES.EARN_STACK,
+          expect.anything(),
+        );
+        expectFrozenSheetOpened({
+          poolId: TESTNET_POOL_ID,
+          poolStatus: "FROZEN",
+          source,
+        });
+      };
+
+      beforeEach(() => {
+        resetMockSheets();
+        mockRemoteConfig = positionsConfig();
+        mockBalances = { XLM: { total: new BigNumber(10) } };
+        setPoolsCatalog(
+          [catalogPool({ id: TESTNET_POOL_ID, status: "FROZEN" })],
+          NETWORKS.TESTNET,
+        );
+      });
+
+      it("answers the Earn button with a sheet that says deposits are limited", () => {
+        // No Earn session starts, so its tag stays as it was.
+        useEarnStore.getState().setSource("positions_pill");
+        const props = buildProps();
+        const { getByTestId, getByText } = renderWithProviders(
+          <HomeScreen {...props} />,
+        );
+
+        fireEvent.press(getByTestId("icon-button-earn"));
+
+        expectTurnedAway(
+          (props.navigation as unknown as { navigate: jest.Mock }).navigate,
+          "home",
+        );
+        expect(getByText("earnPoolFrozen.limited")).toBeTruthy();
+        expect(useEarnStore.getState().source).toBe("positions_pill");
+      });
+
+      it("answers the Positions tab's Deposit the same way", () => {
+        loadPositions();
+        useHomeTabsStore.setState({ activeTab: TabType.POSITIONS });
+        const props = buildProps();
+        const { getByTestId } = renderWithProviders(<HomeScreen {...props} />);
+
+        fireEvent.press(getByTestId("positions-deposit-button"));
+
+        expectTurnedAway(
+          (props.navigation as unknown as { navigate: jest.Mock }).navigate,
+          "positions_pill",
+        );
+      });
+
+      it("answers the empty tab's Start Earning the same way, still reporting the tap", () => {
+        loadPositions([]);
+        useHomeTabsStore.setState({ activeTab: TabType.POSITIONS });
+        const props = buildProps();
+        const { getByTestId } = renderWithProviders(<HomeScreen {...props} />);
+
+        fireEvent.press(getByTestId("positions-start-earning-button"));
+
+        expect(trackPositionsEmptyCtaSelected).toHaveBeenCalled();
+        expectTurnedAway(
+          (props.navigation as unknown as { navigate: jest.Mock }).navigate,
+          "positions_empty",
+        );
+      });
+
+      it("opens Earn as usual until the pool's status is known", () => {
+        usePositionsStore.setState({ pools: null, poolsNetwork: null });
+        const props = buildProps();
+        const { getByTestId } = renderWithProviders(<HomeScreen {...props} />);
+
+        fireEvent.press(getByTestId("icon-button-earn"));
+
+        expect(
+          (props.navigation as unknown as { navigate: jest.Mock }).navigate,
+        ).toHaveBeenCalledWith(ROOT_NAVIGATOR_ROUTES.EARN_STACK, {
+          screen: EARN_ROUTES.EARN_TOKEN_PICKER_SCREEN,
+        });
+        expect(findFrozenSheet()?.ref.present).not.toHaveBeenCalled();
+      });
+    });
+
+    it("re-reads the pool catalog on a pull to refresh, for the pool's status", async () => {
+      const fetchPools = jest.fn().mockResolvedValue(undefined);
+      usePositionsStore.setState({ fetchPools });
+
+      const { getByTestId } = renderHomeScreen();
+      await act(async () => {
+        await getByTestId(
+          "home-screen-scrollview",
+        ).props.refreshControl.props.onRefresh();
+      });
+
+      expect(fetchPools).toHaveBeenCalledWith("TESTNET");
+    });
+
+    it("refreshes positions on a pull to refresh", async () => {
+      mockRemoteConfig = positionsConfig();
+      const fetchPositions = jest.fn().mockResolvedValue(null);
+      usePositionsStore.setState({ fetchPositions });
+
+      const { getByTestId } = renderHomeScreen();
+      await act(async () => {
+        await getByTestId(
+          "home-screen-scrollview",
+        ).props.refreshControl.props.onRefresh();
+      });
+
+      expect(fetchPositions).toHaveBeenCalledWith({
+        publicKey: "test-public-key",
+        network: "TESTNET",
+      });
     });
   });
 });

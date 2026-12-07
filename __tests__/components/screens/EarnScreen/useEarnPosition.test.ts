@@ -50,10 +50,9 @@ describe("useEarnPosition", () => {
 
   // Load-bearing regression test: a rejected fetch (network error, backend
   // outage, unknown address) must be swallowed, not surfaced as a blocker.
-  // Review renders the "after" value alone off whatever `currentPositionTokens`
-  // already is — which must stay at its "0" default here, not be corrupted by
-  // the failed attempt.
-  it("is non-fatal on a rejected fetch: leaves currentPositionTokens at its default and logs instead of throwing", async () => {
+  // The balance stays unknown (null), not a zero: Review shows it as 0, and
+  // the deposit wait (AwaitedDeposit) doesn't measure from it.
+  it("is non-fatal on a rejected fetch: leaves currentPositionTokens unknown and logs instead of throwing", async () => {
     mockGetBlendSuppliedTokens.mockRejectedValue(new Error("network down"));
 
     const { result } = renderHook(() => useEarnPosition(baseParams));
@@ -66,7 +65,7 @@ describe("useEarnPosition", () => {
       );
     });
 
-    expect(result.current.currentPositionTokens).toBe("0");
+    expect(result.current.currentPositionTokens).toBeNull();
   });
 
   it("does not fetch until poolId, assetId, and publicKey are all known", () => {
