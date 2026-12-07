@@ -179,12 +179,23 @@ export enum AnalyticsEvent {
   EARN_BALANCE_INSUFFICIENT_SHOWN = "earn.balance_insufficient_shown",
   EARN_FUNDING_ACTION_SELECTED = "earn.funding_action_selected",
   EARN_POOL_DETAILS_OPENED = "earn.pool_details_opened",
-  // The "Why can't I deposit?" sheet, opened from a frozen pool's warning.
-  // Carries the pool's backend status and the screen the warning was on.
+  // A frozen pool's sheet opened: an entry into Earn turned away, or a
+  // position's notice tapped. Carries the pool's backend status and what
+  // opened it.
   EARN_POOL_FROZEN_INFO_OPENED = "earn.pool_frozen_info_opened",
   EARN_MAX_AMOUNT_SELECTED = "earn.max_amount_selected",
   EARN_XLM_FEE_INSUFFICIENT_SHOWN = "earn.xlm_fee_insufficient_shown",
   EARN_SIMULATION_FAILED = "earn.simulation_failed",
+  // A token position's "Your position" / "Overview" tab changed.
+  EARN_POOL_DETAILS_TAB_SELECTED = "earn.pool_details_tab_selected",
+
+  // Home's Positions tab (services/analytics/positions.ts), named as the
+  // extension's events are.
+  POSITIONS_POOL_SELECTED = "positions.pool_selected",
+  POSITIONS_ROW_SELECTED = "positions.row_selected",
+  POSITIONS_EMPTY_CTA_SELECTED = "positions.empty_cta_selected",
+  POSITIONS_ACTIVITY_ROW_SELECTED = "positions.activity_row_selected",
+  POSITIONS_ACTIVITY_DETAILS_ACTION_SELECTED = "positions.activity_details_action_selected",
 
   // Send collectible
   SEND_COLLECTIBLE_SUCCESS = "collectible_send.completed",
@@ -366,6 +377,14 @@ export enum SwapSelectionSource {
   POPULAR = "popular",
   SEARCH = "search",
   TRENDING = "trending",
+}
+
+/** §7.5 `source` vocabulary for `token_chart.loaded`, shared with the extension. */
+export enum TokenChartSource {
+  BALANCES = "balances",
+  SWAP_AMOUNT = "swap_amount",
+  SWAP_PICKER = "swap_picker",
+  ADD_TOKEN = "add_token",
 }
 
 /**
@@ -676,6 +695,12 @@ const getRoutesWithoutAnalytics = (): Set<string> => {
   // reports its own view (VIEW_EARN_TOKEN_PICKER) once the picker is what
   // shows, as the extension does after its intro.
   excludedRoutes.add("EarnTokenPickerScreen");
+
+  // A position's screens report no views, as in the extension, whose are
+  // sheets over Home: opening them is `positions.pool_selected` and
+  // `positions.row_selected`.
+  excludedRoutes.add("PoolPositionScreen");
+  excludedRoutes.add("TokenPositionScreen");
 
   return excludedRoutes;
 };

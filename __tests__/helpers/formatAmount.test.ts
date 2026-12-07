@@ -18,6 +18,9 @@ import {
   formatBalanceAmount,
   getPerOperationBaseFeeStroops,
   getBalanceInWholeUnits,
+  formatFiatOrUnknown,
+  formatTokenOrUnknown,
+  toWholeUnits,
 } from "helpers/formatAmount";
 
 // Mock react-native-localize for consistent test behavior
@@ -893,6 +896,37 @@ describe("formatAmount helpers", () => {
       // 0.0000301 XLM = 301 stroops; 2 ops => floor(150.5) = 150/op.
       expect(getPerOperationBaseFeeStroops("0.0000301", 2)).toBe("150");
     });
+  });
+});
+
+describe("toWholeUnits", () => {
+  it("scales an amount in a token's smallest unit to whole tokens", () => {
+    expect(toWholeUnits("5001223000", 7).toFixed()).toBe("500.1223");
+    expect(toWholeUnits(BigInt(227), 8).toFixed()).toBe("0.00000227");
+    expect(toWholeUnits("5", 0).toFixed()).toBe("5");
+  });
+});
+
+// An unknown figure reads "--", never as a zero.
+describe("formatFiatOrUnknown", () => {
+  it("formats a known figure as fiat, from a number, string or BigNumber", () => {
+    expect(formatFiatOrUnknown(800.12)).toBe("$800.12");
+    expect(formatFiatOrUnknown("120")).toBe("$120.00");
+    expect(formatFiatOrUnknown(new BigNumber("0.5"))).toBe("$0.50");
+  });
+
+  it("reads an unknown figure as --", () => {
+    expect(formatFiatOrUnknown(null)).toBe("--");
+  });
+});
+
+describe("formatTokenOrUnknown", () => {
+  it("formats a known amount with its code", () => {
+    expect(formatTokenOrUnknown("500.1223", "USDC")).toBe("500.1223 USDC");
+  });
+
+  it("reads an unknown amount as --", () => {
+    expect(formatTokenOrUnknown(null, "FOO")).toBe("--");
   });
 });
 
