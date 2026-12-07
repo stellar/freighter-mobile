@@ -30,16 +30,29 @@ interface EarnState {
   selectedAssetDecimals: number;
   /**
    * The account's existing balance in the pool for the chosen asset, in raw
-   * token units — the "before" side of Review. Defaults to "0", which is also
-   * what a fetch failure falls back to.
+   * token units — the "before" side of Review. Null until it's read, and
+   * after a failed read: unknown, not a zero. Review shows it as 0; the
+   * deposit wait (`AwaitedDeposit`) doesn't measure from it.
    */
-  currentPositionTokens: string;
+  currentPositionTokens: string | null;
   /**
    * Whether a swap finished inside this Earn session, for the deposit's
    * `via_swap` analytics. Like the extension's, it stays set for the rest of
    * the session, whichever token is deposited.
    */
   didSwapInFlow: boolean;
+  /**
+   * Where this Earn session was opened from, carried on its deposit events
+   * as `source`, as in the extension.
+   */
+  source: EarnSource;
+  /**
+   * This session opened on the amount screen, prefilled from a token's
+   * position, with the token picker mounted under it for Back. The picker
+   * then skips the first-visit intro, as the extension's prefilled entry
+   * does: it would report a view nobody saw, and Back would land on it.
+   */
+  isPrefilledEntry: boolean;
 
   setPool: (pool: BlendCatalogPool | null) => void;
   selectAsset: (params: {
@@ -50,8 +63,20 @@ interface EarnState {
   }) => void;
   setCurrentPositionTokens: (tokens: string) => void;
   setDidSwapInFlow: (didSwap: boolean) => void;
+  setSource: (source: EarnSource) => void;
+  setIsPrefilledEntry: (isPrefilledEntry: boolean) => void;
   resetEarn: () => void;
 }
+
+/**
+ * Where an Earn session starts: Home's Earn tile, a token's Deposit on its
+ * position screen, the Positions tab's Deposit button, or its empty state.
+ */
+export type EarnSource =
+  | "home"
+  | "position_row"
+  | "positions_pill"
+  | "positions_empty";
 
 const initialState = {
   pool: null,
@@ -59,8 +84,10 @@ const initialState = {
   selectedAssetApy: null,
   selectedAssetCode: "",
   selectedAssetDecimals: DEFAULT_DECIMALS,
-  currentPositionTokens: "0",
+  currentPositionTokens: null,
   didSwapInFlow: false,
+  source: "home" as EarnSource,
+  isPrefilledEntry: false,
 };
 
 export const useEarnStore = create<EarnState>((set) => ({
@@ -68,7 +95,7 @@ export const useEarnStore = create<EarnState>((set) => ({
 
   setPool: (pool) => set({ pool }),
 
-  // Resets `currentPositionTokens` back to its "0" default on every asset
+  // Resets `currentPositionTokens` back to unknown (null) on every asset
   // switch, mid-flow or not. `useEarnPosition`'s fetch is non-fatal by
   // design (see its docs) and leaves the duck holding whatever it already
   // had on failure — without this reset, picking asset A (fetch succeeds),
@@ -87,6 +114,10 @@ export const useEarnStore = create<EarnState>((set) => ({
     set({ currentPositionTokens }),
 
   setDidSwapInFlow: (didSwapInFlow) => set({ didSwapInFlow }),
+
+  setSource: (source) => set({ source }),
+
+  setIsPrefilledEntry: (isPrefilledEntry) => set({ isPrefilledEntry }),
 
   resetEarn: () => set({ ...initialState }),
 }));

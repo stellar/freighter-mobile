@@ -876,16 +876,14 @@
     "apyDisclaimer": "*APY is variable and subject to change."
   },
   "earnPoolFrozen": {
-    "banner": {
-      "title": "Deposits temporarily unavailable",
-      "link": "Why can't I deposit?"
-    },
+    "badge": "Frozen",
+    "limited": "Deposits temporarily limited",
     "frozen": "This pool is currently frozen and isn't accepting new deposits.",
     "sheet": {
-      "title": "Why can't I deposit?",
+      "whyTitle": "Why can't I deposit?",
       "withdraw": "You can still withdraw your existing deposits, subject to available liquidity.",
       "unfrozen": "New deposits will be available once the pool is unfrozen.",
-      "backToHome": "Back to home"
+      "gotIt": "Got it"
     }
   },
   "earnPoolDetails": {
@@ -1639,7 +1637,10 @@
     "title": "Deposited {{tokenCode}}",
     "to": "To",
     "deposited": "Deposited",
-    "fee": "Fee"
+    "fee": "Fee",
+    "withdrawTitle": "Withdrew {{tokenCode}}",
+    "from": "From",
+    "withdrew": "Withdrew"
   },
   "earnSwapProcessing": {
     "inProgress": "Swap in progress",
@@ -1648,5 +1649,54 @@
   "earnSwap": {
     "swappedToast": "{{sourceCode}} swapped to {{destination}}",
     "settings": "Swap settings"
+  },
+  "positions": {
+    "tab": "Positions",
+    "error": {
+      "title": "Failed to fetch your positions.",
+      "description": "Your positions could not be fetched at this time."
+    },
+    "empty": {
+      "title": "Start earning",
+      "description": "Put your tokens to work and earn rewards while keeping track of your positions.",
+      "earnUpTo": "Earn up to",
+      "perYear": "year on your tokens",
+      "startEarning": "Start Earning"
+    },
+    "netApy": "{{rate}} Net APY",
+    "apy": "{{rate}} APY",
+    "deposit": "Deposit",
+    "unnamedPool": "Blend pool",
+    "poolScreen": {
+      "title": "Position details",
+      "suppliedTokens": "Supplied tokens"
+    },
+    "tokenScreen": {
+      "title": "{{tokenCode}} position",
+      "yourPosition": "Your position",
+      "overview": "Overview",
+      "yourDeposits": "Your deposits",
+      "yourEarnings": "Your earnings",
+      "depositApy": "{{rate}} Deposit APY",
+      "estMonthlyEarnings": "Est. monthly earnings",
+      "estYearlyEarnings": "Est. yearly earnings",
+      "activity": "Activity"
+    },
+    "overview": {
+      "aboutPool": "About this pool",
+      "aboutPoolBody": "Deposit supported tokens into Blend's {{pool}} to earn variable yield from lending. APY may change over time based on market conditions.",
+      "provider": "Provider",
+      "fundsManaged": "How funds are managed",
+      "fundsManagedBody": "Your tokens are supplied to Blend's lending pool, where borrowers can access liquidity by providing collateral. Interest earned depends on borrowing activity and pool utilization.",
+      "risks": "Risks",
+      "risksBody": "Depositing tokens involves smart contract, liquidation, and liquidity risks. Returns are not guaranteed, and withdrawals depend on available pool liquidity.",
+      "links": "Links",
+      "viewPoolOnBlend": "View pool on Blend",
+      "viewContract": "View contract on Stellar Expert"
+    },
+    "activity": {
+      "deposit": "Deposit",
+      "withdraw": "Withdraw"
+    }
   }
 }

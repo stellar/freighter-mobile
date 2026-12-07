@@ -29,8 +29,14 @@ Use **workflow_dispatch** to run E2E tests on demand:
 
 1. Open **Actions** → **Android E2E Tests** or **iOS E2E Tests**.
 2. Click **Run workflow**.
-3. Optionally set **ref** (commit hash) or leave empty for default branch.
+3. In **Use workflow from**, pick the branch or tag to test.
 4. Run.
+
+The workflow tests the branch or tag you pick. It has no input to test another
+commit, because that commit would run with this repo's secrets and cache.
+
+To test code from a fork pull request, review the code first. Then push it to a
+branch in this repo and run the workflow from that branch.
 
 ## CI matrix & parallelism
 

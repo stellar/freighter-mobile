@@ -18,16 +18,25 @@ export interface EarnDetailsRow {
 /**
  * Earn's label/value card: secondary labels on the left, values on the
  * right, hairlines between rows (never after the last one). Used by the pool
- * details sheet and the deposit review.
+ * details sheet, the deposit review, the deposit details and a token's
+ * position, whose earnings line heads its card.
  */
 export const EarnDetailsCard: React.FC<{
   rows: EarnDetailsRow[];
+  /** Drawn above the rows, a hairline under it, e.g. a token line. */
+  header?: React.ReactNode;
   testID?: string;
-}> = ({ rows, testID }) => (
+}> = ({ rows, header, testID }) => (
   <View
     className="gap-[12px] rounded-[16px] bg-background-tertiary px-[16px] py-[12px]"
     testID={testID}
   >
+    {header ? (
+      <>
+        {header}
+        {rows.length > 0 && <View className="h-px w-full bg-border-primary" />}
+      </>
+    ) : null}
     {rows.map((row, index) => (
       <React.Fragment key={row.key}>
         <View className="flex-row items-center justify-between gap-[12px]">

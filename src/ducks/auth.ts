@@ -40,6 +40,8 @@ import { useBalancesStore } from "ducks/balances";
 import { useBrowserTabsStore } from "ducks/browserTabs";
 import { useCollectiblesStore } from "ducks/collectibles";
 import { useHistoryStore } from "ducks/history";
+import { TabType, useHomeTabsStore } from "ducks/homeTabs";
+import { usePositionsStore } from "ducks/positions";
 import { usePreferencesStore } from "ducks/preferences";
 import { usePricesStore } from "ducks/prices";
 import { useRecentProtocolsStore } from "ducks/recentProtocols";
@@ -1859,6 +1861,15 @@ export function clearAccountData(
   // every row mid-switch.
   if (!options.keepAccountsFiatTotals) {
     useAccountsFiatTotalsStore.getState().resetAccountsFiatTotals();
+
+    // Positions and Home's open tab, for the same reason. The reset action
+    // also drops a positions read in flight, so it can't write the old
+    // wallet's positions back. Same-wallet transitions keep both: positions
+    // are kept per account and network, and Home stays open through an
+    // account switch, so dropping the pool catalog there would leave a
+    // pool's frozen status unknown until Home's next visit.
+    usePositionsStore.getState().reset();
+    useHomeTabsStore.setState({ activeTab: TabType.TOKENS });
   }
 }
 
