@@ -16,6 +16,7 @@ import { useEarnStore } from "ducks/earn";
 import { useTransactionSettingsStore } from "ducks/transactionSettings";
 import { isNativeContract } from "helpers/assetIdentity";
 import { getBalanceByContractId } from "helpers/balances";
+import { compareByValueDesc } from "helpers/compareByValue";
 import { getBalanceInWholeUnits } from "helpers/formatAmount";
 import useGetActiveAccount from "hooks/useGetActiveAccount";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -151,6 +152,16 @@ export const buildEarnTokenRows = ({
       supported.push(row);
     }
   });
+
+  // The wallet's tokens list the highest USD value first, then the ones
+  // with no price, by amount (see `compareByValueDesc`). The other section
+  // holds nothing to deposit, so it keeps the catalog's order.
+  held.sort((a, b) =>
+    compareByValueDesc(
+      { usd: a.balance?.fiatTotal, amount: a.total },
+      { usd: b.balance?.fiatTotal, amount: b.total },
+    ),
+  );
 
   return { held, supported };
 };

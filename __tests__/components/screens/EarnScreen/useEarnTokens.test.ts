@@ -105,6 +105,40 @@ describe("buildEarnTokenRows", () => {
     expect(held[0].total).toBe("10");
   });
 
+  it("lists the held tokens by USD value, then the unpriced ones by amount", () => {
+    const heldBalance = (
+      code: string,
+      total: string,
+      fiatTotal: number | null,
+    ) => ({
+      total: new BigNumber(total),
+      fiatTotal: fiatTotal === null ? undefined : new BigNumber(fiatTotal),
+      token: { code, issuer: { key: "GISSUER" } },
+    });
+    const balancesById: Record<string, unknown> = {
+      CFOO: heldBalance("FOO", "10", null),
+      [USDC_SAC]: heldBalance("USDC", "50", 50),
+      CBAR: heldBalance("BAR", "300", null),
+      CEURC: heldBalance("EURC", "180", 200),
+    };
+
+    const { held } = buildEarnTokenRows({
+      options: [
+        option({ assetId: "CFOO", symbol: "FOO" }),
+        option(),
+        option({ assetId: "CBAR", symbol: "BAR" }),
+        option({ assetId: "CEURC", symbol: "EURC" }),
+      ],
+      poolId: POOL_ID,
+      balances: {} as never,
+      networkDetails,
+      findBalance: (contractId) => balancesById[contractId] as never,
+    });
+
+    // 300 BAR outnumber the priced tokens, but a price always ranks first.
+    expect(held.map((row) => row.code)).toEqual(["EURC", "USDC", "BAR", "FOO"]);
+  });
+
   it("leaves `balance` undefined for a zero-balance (supported) row", () => {
     const { supported } = buildEarnTokenRows({
       options: [option()],

@@ -147,6 +147,38 @@ describe("toPositionTokenRows", () => {
     });
   });
 
+  it("lists the tokens by USD value, then the unpriced ones by amount", () => {
+    const BIG_UNPRICED = "CBIGUNPRICED";
+    const unpriced = (assetId: string, totalTokens: string) =>
+      supplyRow({
+        assetId,
+        symbol: "FOO",
+        name: null,
+        totalTokens,
+        usdValue: null,
+      });
+
+    const rows = toPositionTokenRows({
+      position: poolPosition({
+        supply: [
+          // 1 token, and 1,000 below: with 7 decimals.
+          unpriced(FOO_CONTRACT, "10000000"),
+          supplyRow({ usdValue: 500.12 }),
+          unpriced(BIG_UNPRICED, "10000000000"),
+          supplyRow({ assetId: NATIVE_SAC, usdValue: 900 }),
+        ],
+      }),
+      networkDetails,
+    });
+
+    expect(rows.map((row) => row.assetId)).toEqual([
+      NATIVE_SAC,
+      USDC_SAC,
+      BIG_UNPRICED,
+      FOO_CONTRACT,
+    ]);
+  });
+
   it("lists nothing for a pool whose detail is unknown", () => {
     expect(
       toPositionTokenRows({

@@ -11,6 +11,7 @@ import {
 import { Token } from "config/types";
 import { isNativeContract } from "helpers/assetIdentity";
 import { isSacContractForAsset } from "helpers/balances";
+import { compareByValueDesc } from "helpers/compareByValue";
 import { toWholeUnits } from "helpers/formatAmount";
 
 /** One supplied token on a pool's position screen. */
@@ -117,7 +118,11 @@ export const getPositionRowName = (
   row: Pick<PositionTokenRow, "code" | "isNative">,
 ): string => (row.isNative ? NATIVE_TOKEN_NAME : row.code);
 
-/** One pool's supplied tokens, one row each, carrying the pool they're in. */
+/**
+ * One pool's supplied tokens, one row each, carrying the pool they're in.
+ * The highest USD value comes first, then the tokens with no price, by
+ * amount (see `compareByValueDesc`). Equal values keep the backend's order.
+ */
 export const toPositionTokenRows = ({
   position,
   networkDetails,
@@ -125,24 +130,31 @@ export const toPositionTokenRows = ({
   position: BlendPoolPosition;
   networkDetails: NetworkDetails;
 }): PositionTokenRow[] =>
-  (position.supply || []).map((row) => {
-    const { code, issuer, decimals, isNative } = getSupplyRowIdentity(
-      row,
-      networkDetails,
-    );
+  (position.supply || [])
+    .map((row) => {
+      const { code, issuer, decimals, isNative } = getSupplyRowIdentity(
+        row,
+        networkDetails,
+      );
 
-    return {
-      poolId: position.poolId,
-      poolName: position.name,
-      protocol: position.protocol,
-      assetId: row.assetId,
-      code,
-      issuer,
-      isNative,
-      decimals,
-      suppliedTokens: toDisplayTokens(row.totalTokens, decimals),
-      suppliedUsd: row.usdValue,
-      // Interest only: BLND emissions are left out, as everywhere in Earn.
-      apy: row.apy,
-    };
-  });
+      return {
+        poolId: position.poolId,
+        poolName: position.name,
+        protocol: position.protocol,
+        assetId: row.assetId,
+        code,
+        issuer,
+        isNative,
+        decimals,
+        suppliedTokens: toDisplayTokens(row.totalTokens, decimals),
+        suppliedUsd: row.usdValue,
+        // Interest only: BLND emissions are left out, as everywhere in Earn.
+        apy: row.apy,
+      };
+    })
+    .sort((a, b) =>
+      compareByValueDesc(
+        { usd: a.suppliedUsd, amount: a.suppliedTokens },
+        { usd: b.suppliedUsd, amount: b.suppliedTokens },
+      ),
+    );
