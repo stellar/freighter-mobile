@@ -37,7 +37,7 @@ concurrency:
 
 env:
   NODE_VERSION: "22"
-  RUBY_VERSION: 3.1.4
+  RUBY_VERSION: 3.1.7
 
   # Apple Connect API configuration (for app_store_connect_api_key)
   APPLE_CONNECT_KEY_ID: ${{ secrets.APPLE_CONNECT_KEY_ID }}
