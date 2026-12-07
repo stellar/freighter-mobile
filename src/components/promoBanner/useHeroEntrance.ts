@@ -18,6 +18,13 @@ import {
  */
 export const PROMO_BANNER_PAGE_FADE_MS = Platform.OS === "ios" ? 500 : 150;
 
+/**
+ * How long the route takes to fade out when the page closes, in ms. Shorter
+ * than the fade in, which is paced for the hero's entrance. iOS only: the
+ * fade on Android has a fixed length.
+ */
+export const PROMO_BANNER_PAGE_CLOSE_FADE_MS = 200;
+
 export const DEFAULT_HERO_ENTRANCE: BannerHeroEntrance = "rise";
 
 // The one-second entrance: the backdrop slides in from the left and the
