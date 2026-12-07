@@ -1,1 +1,0 @@
-export { EthenaLaunchScreen } from "./EthenaLaunchScreen";
