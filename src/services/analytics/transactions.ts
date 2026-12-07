@@ -1,6 +1,7 @@
 import { AnalyticsEvent } from "config/analyticsConfig";
 import { getDisplayHost } from "helpers/protocols";
 import { scrubStrKeys } from "helpers/stellarStrKey";
+import { metricAssetCode } from "helpers/tokenClassification";
 import {
   AssetKind,
   buildSourceLegUsdProps,
@@ -44,6 +45,19 @@ const assetIdentityProps = (
   ...(identity.issuer ? { [`${prefix}asset_issuer`]: identity.issuer } : {}),
   [`${prefix}asset_type`]: identity.type,
 });
+
+/**
+ * assetIdentityProps for a swap side: a code-less contract token reports its
+ * full contract id (metricAssetCode), as the swap events' plain codes do.
+ */
+const swapAssetIdentityProps = (
+  prefix: string,
+  identity: { code: string; issuer?: string; type: AssetKind },
+): Record<string, unknown> =>
+  assetIdentityProps(prefix, {
+    ...identity,
+    code: metricAssetCode(identity.code, identity.issuer) ?? identity.code,
+  });
 
 // `origin` is the bare dApp hostname (never a full URL) — matches the
 // extension's getUrlHostname-based origin so cross-platform funnels merge.
@@ -274,8 +288,8 @@ export const trackSwapSuccess = (data: SwapSuccessEvent): void => {
     ...swapSourceProps(data.source),
     ...(volume
       ? {
-          ...assetIdentityProps("from_", volume.identity),
-          ...assetIdentityProps("to_", volume.toIdentity),
+          ...swapAssetIdentityProps("from_", volume.identity),
+          ...swapAssetIdentityProps("to_", volume.toIdentity),
           from_amount: volume.amount,
           ...(volume.toAmountQuoted !== undefined
             ? { to_amount_quoted: volume.toAmountQuoted }
@@ -346,9 +360,9 @@ export const trackTransactionError = (data: TransactionErrorEvent): void => {
       ...swapSourceProps(data.source),
       ...(volume
         ? {
-            ...assetIdentityProps("from_", volume.identity),
+            ...swapAssetIdentityProps("from_", volume.identity),
             ...(volume.toIdentity
-              ? assetIdentityProps("to_", volume.toIdentity)
+              ? swapAssetIdentityProps("to_", volume.toIdentity)
               : {}),
             // swap.failed carries the source token amount only — no
             // destination amount/USD, since nothing settled to measure.
@@ -496,6 +510,7 @@ export const trackEarnDepositSuccess = (
     pool_id: data.poolId,
     apy: data.apy,
     via_swap: data.viaSwap,
+    source: data.source,
     ...(volume ? depositVolumeProps(volume) : {}),
   });
 };
@@ -511,6 +526,7 @@ export const trackEarnDepositFail = (data: EarnDepositErrorEvent): void => {
   trackEarn(AnalyticsEvent.EARN_DEPOSIT_FAIL, {
     asset_code: data.assetCode,
     pool_id: data.poolId,
+    source: data.source,
     reason_code: volume?.reasonCode ?? data.errorCode ?? "unknown",
     ...(volume
       ? {

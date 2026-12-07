@@ -46,6 +46,7 @@ import {
   startConfirmationPriceSnapshot,
 } from "helpers/confirmationPriceSnapshot";
 import { getTokenDecimals } from "helpers/formatAmount";
+import { metricAssetCode } from "helpers/tokenClassification";
 import {
   findPathPaymentStrictSendIndex,
   getSettledPathPaymentStrictSendAmount,
@@ -73,6 +74,14 @@ import { isApiError } from "services/apiFactory";
 
 // Section refs (§N) below are to the token-price-graphs design doc:
 // wallet-eng-monorepo/design-docs/token-price-graphs/token-price-graphs-design.md
+
+/** asset_code for a swap side; see metricAssetCode. */
+const metricCodeOf = (balance: PricedBalance | undefined) =>
+  balance &&
+  metricAssetCode(
+    balance.tokenCode,
+    formatTokenIdentifier(getTokenIdentifier(balance)).issuer,
+  );
 
 /**
  * `destinationTokenInput` is either the user's held PricedBalance for
@@ -170,6 +179,8 @@ export const useSwapTransaction = ({
   const { scanTransaction } = useBlockaidTransaction();
   const { t } = useAppTranslation();
   const { showToast } = useToast();
+  const sourceMetricCode = metricCodeOf(sourceBalance);
+  const destMetricCode = metricCodeOf(destinationTokenInput);
 
   // Latest source/destination balances, read at call time by the quote-expired
   // refetch. Keeps executeSwap's deps on the stable `?.tokenCode` (not the full
@@ -276,8 +287,8 @@ export const useSwapTransaction = ({
     } catch (error) {
       if (isApiError(error) && error.status === 409) {
         analytics.track(AnalyticsEvent.SWAP_QUOTE_EXPIRED, {
-          from_asset_code: sourceBalance.tokenCode,
-          to_asset_code: destinationTokenInput.tokenCode,
+          from_asset_code: sourceMetricCode,
+          to_asset_code: destMetricCode,
           result_code: "quote_moved",
           ...swapSourceProps(useSwapStore.getState().entrySource),
         });
@@ -314,6 +325,8 @@ export const useSwapTransaction = ({
   }, [
     sourceBalance,
     destinationTokenInput,
+    sourceMetricCode,
+    destMetricCode,
     pathResult,
     currentQuoteKey,
     buildSwapTransaction,
@@ -556,8 +569,8 @@ export const useSwapTransaction = ({
           : undefined;
 
       analytics.trackSwapSuccess({
-        sourceToken: sourceBalance.tokenCode,
-        destToken: destinationTokenInput.tokenCode,
+        sourceToken: sourceMetricCode ?? sourceBalance.tokenCode,
+        destToken: destMetricCode ?? destinationTokenInput.tokenCode,
         sourceAmount,
         destAmount: pathResult?.destinationAmount,
         allowedSlippage: freshSwapSlippage?.toString(),
@@ -593,7 +606,10 @@ export const useSwapTransaction = ({
 
       if (addsTrustline) {
         analytics.track(AnalyticsEvent.SWAP_TRUSTLINE_ADDED, {
-          asset_code: destinationTokenInput.tokenCode,
+          asset_code: metricAssetCode(
+            destinationTokenInput.tokenCode,
+            swappedDestination?.issuer,
+          ),
           asset_issuer: swappedDestination?.issuer ?? "",
           ...swapSourceProps(entrySource),
         });
@@ -664,8 +680,8 @@ export const useSwapTransaction = ({
         // which carry no amounts). Bare asset codes so from/to_asset_code match
         // the extension.
         analytics.track(AnalyticsEvent.SWAP_QUOTE_EXPIRED, {
-          from_asset_code: sourceBalance?.tokenCode,
-          to_asset_code: destinationTokenInput?.tokenCode,
+          from_asset_code: sourceMetricCode,
+          to_asset_code: destMetricCode,
           result_code: quoteExpiredCodes.join(", "),
           ...swapSourceProps(entrySource),
         });
@@ -681,8 +697,8 @@ export const useSwapTransaction = ({
           error: error instanceof Error ? error.message : String(error),
           errorCode: reasonCode,
           isSwap: true,
-          sourceToken: sourceBalance?.tokenCode,
-          destToken: destinationTokenInput?.tokenCode,
+          sourceToken: sourceMetricCode,
+          destToken: destMetricCode,
           source: entrySource ?? undefined,
           volume,
         });
@@ -704,8 +720,8 @@ export const useSwapTransaction = ({
         error: error instanceof Error ? error.message : String(error),
         errorCode: reasonCode,
         isSwap: true,
-        sourceToken: sourceBalance?.tokenCode,
-        destToken: destinationTokenInput?.tokenCode,
+        sourceToken: sourceMetricCode,
+        destToken: destMetricCode,
         sourceAmount,
         destAmount: pathResult?.destinationAmount,
         source: entrySource ?? undefined,
@@ -734,6 +750,8 @@ export const useSwapTransaction = ({
     account,
     sourceBalance?.tokenCode,
     destinationTokenInput?.tokenCode,
+    sourceMetricCode,
+    destMetricCode,
     sourceAmount,
     pathResult?.destinationAmount,
     signTransaction,
