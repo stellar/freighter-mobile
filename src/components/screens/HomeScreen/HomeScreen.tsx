@@ -14,6 +14,10 @@ import { BaseLayout } from "components/layout/BaseLayout";
 import { getNavigationHeaderHeight } from "components/layout/CustomNavigationHeader";
 import { PromoBannerCarousel } from "components/promoBanner/PromoBannerCarousel";
 import {
+  BANNER_SLOT_EXIT,
+  BANNER_SLOT_REFLOW,
+} from "components/promoBanner/bannerSlotMotion";
+import {
   PoolFrozenSheet,
   usePoolFrozenSheet,
 } from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
@@ -83,7 +87,9 @@ import {
   View,
   ScrollView,
   RefreshControl,
+  StyleSheet,
 } from "react-native";
+import Reanimated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   trackPositionsEmptyCtaSelected,
@@ -94,6 +100,12 @@ import {
 // (Typography's DISPLAY_SIZES.lg) with -4% letter spacing. React Native takes
 // the spacing in points, so it is a fraction of the font size.
 const DISPLAY_LG_LETTER_SPACING = -0.04;
+
+const styles = StyleSheet.create({
+  // 8pt from the banner to the tabs.
+  promoBannerSlot: { paddingHorizontal: 16, marginBottom: 8 },
+  tabs: { flex: 1 },
+});
 
 type HomeScreenProps = BottomTabScreenProps<
   MainTabStackParamList & RootStackParamList,
@@ -600,37 +612,44 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
           </View>
 
           {hasPromoBanners && (
-            <View className="px-[16px] mb-[8px]">
+            <Reanimated.View
+              exiting={BANNER_SLOT_EXIT}
+              style={styles.promoBannerSlot}
+            >
               <PromoBannerCarousel
                 banners={promoBanners}
                 onPress={handlePromoBannerPress}
                 onDismiss={dismissPromoBanner}
               />
-            </View>
+            </Reanimated.View>
           )}
 
-          <TokensCollectiblesTabs
-            // Should disable inner scrolling here since the whole Home screen is scrollable
-            disableInnerScrolling
-            activeTab={activeTab}
-            onTabChange={setActiveTab}
-            positionsContent={positionsContent}
-            publicKey={account?.publicKey ?? ""}
-            network={network}
-            onTokenPress={handleTokenPress}
-            onCollectiblePress={handleCollectiblePress}
-            balanceRowTestIDPrefix="home-token"
-            onAddCollectiblePress={handleAddCollectiblePress}
-            // Adding a token creates a trustline, which needs XLM for the
-            // reserve + fee — so its button is only useful once the account is
-            // funded.
-            onAddTokenPress={handleAddTokenPress}
-            showAddTokenButton={isFunded}
-            // Stands down while the grid's empty card or error view carries
-            // its own button, so the two are never both on screen, and while
-            // the collectibles load.
-            showAddCollectibleButton={showAddCollectibleButton}
-          />
+          {/* Slides to its new place when the banner slot above comes or
+              goes, where it would otherwise jump. */}
+          <Reanimated.View layout={BANNER_SLOT_REFLOW} style={styles.tabs}>
+            <TokensCollectiblesTabs
+              // Should disable inner scrolling here since the whole Home screen is scrollable
+              disableInnerScrolling
+              activeTab={activeTab}
+              onTabChange={setActiveTab}
+              positionsContent={positionsContent}
+              publicKey={account?.publicKey ?? ""}
+              network={network}
+              onTokenPress={handleTokenPress}
+              onCollectiblePress={handleCollectiblePress}
+              balanceRowTestIDPrefix="home-token"
+              onAddCollectiblePress={handleAddCollectiblePress}
+              // Adding a token creates a trustline, which needs XLM for the
+              // reserve + fee — so its button is only useful once the account is
+              // funded.
+              onAddTokenPress={handleAddTokenPress}
+              showAddTokenButton={isFunded}
+              // Stands down while the grid's empty card or error view carries
+              // its own button, so the two are never both on screen, and while
+              // the collectibles load.
+              showAddCollectibleButton={showAddCollectibleButton}
+            />
+          </Reanimated.View>
         </ScrollView>
 
         {__DEV__ && (
