@@ -34,6 +34,25 @@ export interface PositionTokenRow {
 }
 
 /**
+ * The most decimals a token's scale can have, as wallet-backend caps a
+ * token's own `decimals()`. No real token comes close: an i128 amount has at
+ * most 39 digits.
+ */
+const MAX_TOKEN_DECIMALS = 70;
+
+/**
+ * Whether a pool's reported decimals can be a token's scale: a whole number
+ * from 0 to `MAX_TOKEN_DECIMALS`. Anything else reads as unknown, as a
+ * missing value does. An amount scaled by an absurd value would turn into a
+ * digit string as long as the value, far too long to format.
+ */
+const isTokenDecimals = (decimals: number | null): decimals is number =>
+  decimals !== null &&
+  Number.isInteger(decimals) &&
+  decimals >= 0 &&
+  decimals <= MAX_TOKEN_DECIMALS;
+
+/**
  * A supply row's token: its code, issuer, decimals and whether it's native
  * XLM. Every Positions figure names its token through this, as the extension
  * does:
@@ -49,7 +68,8 @@ export interface PositionTokenRow {
  * - the decimals are the payload's, else 7 for a SAC or native XLM, whose
  *   contracts always use 7. A Soroban-only token can use any scale, so
  *   without the payload's it is unknown: scaling it by 7 would misstate every
- *   amount by orders of magnitude.
+ *   amount by orders of magnitude. The pool reports them, so only a whole
+ *   number up to `MAX_TOKEN_DECIMALS` counts (see `isTokenDecimals`).
  */
 export const getSupplyRowIdentity = (
   row: Pick<BlendSupplyPosition, "assetId" | "symbol" | "name" | "decimals">,
@@ -77,7 +97,9 @@ export const getSupplyRowIdentity = (
     StrKey.isValidContract(row.assetId);
   const issuer = classic?.issuer || (isContractToken ? row.assetId : undefined);
 
-  let decimals: number | null = row.decimals ?? null;
+  let decimals: number | null = isTokenDecimals(row.decimals)
+    ? row.decimals
+    : null;
   if (decimals === null && (isNative || !!classic)) {
     decimals = DEFAULT_DECIMALS;
   }

@@ -109,6 +109,66 @@ describe("getSupplyRowIdentity", () => {
     ).toBeNull();
   });
 
+  // A pool reports each token's decimals itself, so the value is only as
+  // sound as the pool. Scaling an amount by an absurd one builds a string as
+  // long as the value, which the amount formatters take very long to trim.
+  it.each([100000, -100000, 71, 7.5, Number.NaN])(
+    "leaves a Soroban-only token's scale unknown when the pool reports %p",
+    (decimals) => {
+      expect(
+        getSupplyRowIdentity(
+          supplyRow({
+            assetId: FOO_CONTRACT,
+            symbol: "FOO",
+            name: "Foo Token",
+            decimals,
+          }),
+          networkDetails,
+        ).decimals,
+      ).toBeNull();
+    },
+  );
+
+  it.each([0, 18, 70])("keeps a reported scale of %p", (decimals) => {
+    expect(
+      getSupplyRowIdentity(
+        supplyRow({
+          assetId: FOO_CONTRACT,
+          symbol: "FOO",
+          name: "Foo Token",
+          decimals,
+        }),
+        networkDetails,
+      ).decimals,
+    ).toBe(decimals);
+  });
+
+  it("scales a SAC by 7 whatever the pool reports, as every SAC is", () => {
+    expect(
+      getSupplyRowIdentity(supplyRow({ decimals: 100000 }), networkDetails)
+        .decimals,
+    ).toBe(7);
+  });
+
+  it("shows no amount for a token whose reported scale is unusable", () => {
+    const [row] = toPositionTokenRows({
+      position: poolPosition({
+        supply: [
+          supplyRow({
+            assetId: FOO_CONTRACT,
+            symbol: "FOO",
+            name: "Foo Token",
+            decimals: 100000,
+            totalTokens: "1",
+          }),
+        ],
+      }),
+      networkDetails,
+    });
+
+    expect(row.suppliedTokens).toBeNull();
+  });
+
   it("reads an unnamed token as its contract's first characters", () => {
     expect(
       getSupplyRowIdentity(
