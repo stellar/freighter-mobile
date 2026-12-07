@@ -12,7 +12,9 @@ interface BannerRemoteImageProps {
   testID?: string;
 }
 
-const isSvgUrl = (url: string): boolean => /\.svg$/i.test(url.split(/[?#]/)[0]);
+/** Whether a banner image is drawn as an SVG, by its URL's extension. */
+export const isSvgUrl = (url: string): boolean =>
+  /\.svg$/i.test(url.split(/[?#]/)[0]);
 
 /**
  * A banner image at a fixed size. A publisher may upload an SVG or a bitmap,
@@ -38,12 +40,7 @@ export const BannerRemoteImage: React.FC<BannerRemoteImageProps> = ({
   if (isSvgUrl(url)) {
     return (
       <View testID={testID} style={{ width, height }}>
-        <SvgUri
-          uri={url}
-          width={width}
-          height={height}
-          onError={handleError}
-        />
+        <SvgUri uri={url} width={width} height={height} onError={handleError} />
       </View>
     );
   }

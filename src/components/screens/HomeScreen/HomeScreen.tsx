@@ -72,6 +72,7 @@ import { useFloatingTabBarClearance } from "hooks/useFloatingTabBarClearance";
 import useGetActiveAccount from "hooks/useGetActiveAccount";
 import { useHomeHeaders } from "hooks/useHomeHeaders";
 import { useHomePromoBanners } from "hooks/useHomePromoBanners";
+import { usePrefetchBannerPageArt } from "hooks/usePrefetchBannerPageArt";
 import { useScrollUnderHeader } from "hooks/useScrollUnderHeader";
 import { useTotalBalance } from "hooks/useTotalBalance";
 import { useWarmUpAccountsFiatTotals } from "hooks/useWarmUpAccountsFiatTotals";
@@ -289,6 +290,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     const { banners: promoBanners, dismiss: dismissPromoBanner } =
       useHomePromoBanners();
     const hasPromoBanners = promoBanners.length > 0;
+    // Fetches each shown banner's hero art ahead of the tap, so the page's
+    // entrance has it to animate.
+    usePrefetchBannerPageArt(promoBanners);
     // A tap opens the banner's page. A banner with no page runs its action,
     // which arrives with the change that adds banner actions.
     const handlePromoBannerPress = useCallback(
