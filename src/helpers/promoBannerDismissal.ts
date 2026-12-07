@@ -43,27 +43,39 @@ export const getDismissedPromoBannerIds = async (): Promise<
   }
 };
 
+// A dismissal reads the whole set and writes it back. Run them one at a time
+// so that two banners closed together don't overwrite each other.
+let dismissalQueue: Promise<unknown> = Promise.resolve();
+
+const withDismissalLock = <T>(fn: () => Promise<T>): Promise<T> => {
+  const result = dismissalQueue.then(fn);
+  dismissalQueue = result.catch(() => undefined);
+
+  return result;
+};
+
 /**
  * Adds a banner id to the dismissed set.
  *
  * @returns Whether the dismissal was saved
  */
-export const dismissPromoBanner = async (id: string): Promise<boolean> => {
-  try {
-    const ids = parseIds(
-      await dataStorage.getItem(STORAGE_KEYS.DISMISSED_PROMO_BANNER_IDS),
-    );
-    if (!ids.includes(id)) {
-      await dataStorage.setItem(
-        STORAGE_KEYS.DISMISSED_PROMO_BANNER_IDS,
-        JSON.stringify([...ids, id]),
+export const dismissPromoBanner = (id: string): Promise<boolean> =>
+  withDismissalLock(async () => {
+    try {
+      const ids = parseIds(
+        await dataStorage.getItem(STORAGE_KEYS.DISMISSED_PROMO_BANNER_IDS),
       );
+      if (!ids.includes(id)) {
+        await dataStorage.setItem(
+          STORAGE_KEYS.DISMISSED_PROMO_BANNER_IDS,
+          JSON.stringify([...ids, id]),
+        );
+      }
+
+      return true;
+    } catch (error) {
+      logger.error(LOG_TAG, "Failed to save banner dismissal", error);
+
+      return false;
     }
-
-    return true;
-  } catch (error) {
-    logger.error(LOG_TAG, "Failed to save banner dismissal", error);
-
-    return false;
-  }
-};
+  });
