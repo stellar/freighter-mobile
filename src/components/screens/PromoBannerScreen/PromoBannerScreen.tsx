@@ -1,7 +1,10 @@
 import { useIsFocused } from "@react-navigation/native";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { ShowcasePageView } from "components/promoBanner/ShowcasePageView";
-import { PROMO_BANNER_PAGE_FADE_MS } from "components/promoBanner/useHeroEntrance";
+import {
+  PROMO_BANNER_PAGE_CLOSE_FADE_MS,
+  PROMO_BANNER_PAGE_FADE_MS,
+} from "components/promoBanner/useHeroEntrance";
 import { ROOT_NAVIGATOR_ROUTES, RootStackParamList } from "config/routes";
 import { usePromoBanners } from "hooks/usePromoBanners";
 import React, { useCallback, useEffect, useRef } from "react";
@@ -40,6 +43,20 @@ export const PromoBannerScreen: React.FC<PromoBannerScreenProps> = ({
       navigation.goBack();
     }
   }, [isGone, isFocused, navigation]);
+
+  // The route has one fade length for both directions. Once the page is in,
+  // it is switched to the shorter one for the way out.
+  useEffect(
+    () =>
+      navigation.addListener("transitionEnd", (event) => {
+        if (!event.data.closing) {
+          navigation.setOptions({
+            animationDuration: PROMO_BANNER_PAGE_CLOSE_FADE_MS,
+          });
+        }
+      }),
+    [navigation],
+  );
 
   const handleClose = useCallback(() => navigation.goBack(), [navigation]);
   // Buttons start working with the change that adds banner actions.

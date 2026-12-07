@@ -36,7 +36,11 @@ const makeNavigation = () => ({
   canGoBack: jest.fn(() => true),
   navigate: jest.fn(),
   popTo: jest.fn(),
-  addListener: jest.fn(() => jest.fn()),
+  setOptions: jest.fn(),
+  addListener: jest.fn<
+    () => void,
+    [string, (event: { data: { closing: boolean } }) => void]
+  >(() => jest.fn()),
 });
 
 const renderScreen = (bannerId: string, navigation = makeNavigation()) => {
@@ -129,6 +133,29 @@ describe("PromoBannerScreen", () => {
       useAuthenticationStore.setState({ network: NETWORKS.TESTNET });
     });
     expect(navigation.goBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("fades out faster than it fades in", () => {
+    const navigation = renderScreen("ethena");
+    const [name, onTransitionEnd] = navigation.addListener.mock.calls[0];
+    expect(name).toBe("transitionEnd");
+    expect(navigation.setOptions).not.toHaveBeenCalled();
+
+    // The page has finished fading in.
+    act(() => onTransitionEnd({ data: { closing: false } }));
+
+    expect(navigation.setOptions).toHaveBeenCalledWith({
+      animationDuration: 200,
+    });
+  });
+
+  it("keeps the fade as it is when the page is already closing", () => {
+    const navigation = renderScreen("ethena");
+    const [, onTransitionEnd] = navigation.addListener.mock.calls[0];
+
+    act(() => onTransitionEnd({ data: { closing: true } }));
+
+    expect(navigation.setOptions).not.toHaveBeenCalled();
   });
 
   it("does not open a banner from another network", () => {
