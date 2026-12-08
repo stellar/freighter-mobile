@@ -336,6 +336,9 @@ describe("useBannerActionRunner", () => {
       });
       const settings = useTransactionSettingsStore.getState();
       expect(settings.recipientAddress).toBe(RECIPIENT);
+      // Chosen before the amount screen mounts, so its first render reads
+      // this token's balance and decimals.
+      expect(settings.selectedTokenId).toBe(`USDC:${ISSUER}`);
       // A memo from an earlier send does not ride along.
       expect(settings.transactionMemo).toBe("");
       expect(settings.transactionMemoType).toBe("");

@@ -838,6 +838,28 @@ describe("TransactionAmountScreen - Memo Update Flow", () => {
       expect(setTokenAmount).not.toHaveBeenCalled();
     });
 
+    it("waits for the store to hold the route's token", () => {
+      // The store still holds the token of an earlier send.
+      mockUseTransactionSettingsStore.mockReturnValue({
+        ...mockUseTransactionSettingsStore(),
+        selectedTokenId: "XLM",
+      });
+      const { setTokenAmount, route, rerender } = renderWithAmount("12.5");
+
+      expect(setTokenAmount).not.toHaveBeenCalled();
+
+      mockUseTransactionSettingsStore.mockReturnValue({
+        ...mockUseTransactionSettingsStore(),
+        selectedTokenId: route.params.tokenId,
+      });
+      rerender(
+        <TransactionAmountScreen navigation={mockNavigation} route={route} />,
+      );
+
+      expect(setTokenAmount).toHaveBeenCalledTimes(1);
+      expect(setTokenAmount).toHaveBeenCalledWith("12.5");
+    });
+
     it("fills nothing when the route names no amount", () => {
       const { setTokenAmount } = renderWithAmount(undefined);
 
