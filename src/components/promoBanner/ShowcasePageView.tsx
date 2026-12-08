@@ -14,6 +14,7 @@ import { getScrollCueTargetY } from "components/promoBanner/scrollCue";
 import Icon from "components/sds/Icon";
 import { Text } from "components/sds/Typography";
 import { DEFAULT_COLOR_SCHEME } from "config/theme";
+import { BannerActionAvailability } from "helpers/bannerActionAvailability";
 import { pxValue } from "helpers/dimensions";
 import {
   BannerAction,
@@ -73,6 +74,9 @@ const styles = StyleSheet.create({
     gap: pxValue(8),
     marginTop: pxValue(8),
   },
+  footerLinkDisabled: {
+    opacity: 0.5,
+  },
 });
 
 interface ShowcasePageViewProps {
@@ -81,6 +85,8 @@ interface ShowcasePageViewProps {
   onClose: () => void;
   // `ctaId` is the id of the button or footer link that was tapped.
   onAction: (action: BannerAction, ctaId: string) => void;
+  // How to offer a button or the footer link. Without it all are usable.
+  getActionAvailability?: (action: BannerAction) => BannerActionAvailability;
   // Time the route takes to fade in, which the entrance waits out.
   entranceDelayMs?: number;
 }
@@ -100,6 +106,7 @@ export const ShowcasePageView: React.FC<ShowcasePageViewProps> = ({
   page,
   onClose,
   onAction,
+  getActionAvailability,
   entranceDelayMs,
 }) => {
   const fadeId = useId();
@@ -163,6 +170,8 @@ export const ShowcasePageView: React.FC<ShowcasePageViewProps> = ({
   );
 
   const { footer_link: footerLink } = page;
+  const footerAvailability =
+    (footerLink && getActionAvailability?.(footerLink.action)) ?? "available";
   const imageFadeHeight = windowHeight * IMAGE_FADE_SHARE;
 
   return (
@@ -247,13 +256,18 @@ export const ShowcasePageView: React.FC<ShowcasePageViewProps> = ({
               tone={tone}
               bannerText={bannerText}
               onButtonPress={(button) => handleAction(button.action, button.id)}
+              getActionAvailability={getActionAvailability}
             />
           ))}
 
-          {footerLink !== undefined && (
+          {footerLink !== undefined && footerAvailability !== "hidden" && (
             <TouchableOpacity
               testID="promo-banner-footer-link"
-              style={styles.footerLink}
+              style={[
+                styles.footerLink,
+                footerAvailability === "disabled" && styles.footerLinkDisabled,
+              ]}
+              disabled={footerAvailability === "disabled"}
               onPress={() => handleAction(footerLink.action, footerLink.id)}
               accessibilityRole={
                 footerLink.action.type === "url" ? "link" : "button"
