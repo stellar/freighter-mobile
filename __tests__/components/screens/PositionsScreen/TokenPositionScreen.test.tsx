@@ -31,6 +31,7 @@ import {
 } from "__tests__/support/positionsStore";
 import BigNumber from "bignumber.js";
 import { TokenPositionScreen } from "components/screens/PositionsScreen";
+import { useBlendCatalogs } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
 import { NETWORKS } from "config/constants";
 import { EARN_ROUTES, ROOT_NAVIGATOR_ROUTES } from "config/routes";
 import { useAuthenticationStore } from "ducks/auth";
@@ -517,6 +518,16 @@ describe("TokenPositionScreen", () => {
       renderScreen();
 
       expect(navigation.dispatch).not.toHaveBeenCalled();
+    });
+  });
+
+  // Deposit and the frozen-pool notice come from the pool catalog.
+  it("keeps the Blend catalogs fresh while Positions are on", () => {
+    renderScreen();
+
+    expect(useBlendCatalogs).toHaveBeenLastCalledWith({
+      network: NETWORKS.PUBLIC,
+      isNeeded: true,
     });
   });
 });

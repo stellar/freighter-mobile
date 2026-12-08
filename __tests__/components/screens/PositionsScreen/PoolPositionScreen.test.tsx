@@ -21,6 +21,7 @@ import {
   setPoolsCatalog,
 } from "__tests__/support/positionsStore";
 import { PoolPositionScreen } from "components/screens/PositionsScreen";
+import { useBlendCatalogs } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
 import { DEFAULT_PADDING, NETWORKS } from "config/constants";
 import { EARN_ROUTES, ROOT_NAVIGATOR_ROUTES } from "config/routes";
 import { useAuthenticationStore } from "ducks/auth";
@@ -391,5 +392,29 @@ describe("PoolPositionScreen", () => {
     renderScreen();
 
     expect(navigation.dispatch).not.toHaveBeenCalled();
+  });
+
+  // The pool's status comes from the pool catalog.
+  it("keeps the Blend catalogs fresh while Positions are on", () => {
+    setLoadedPositions();
+
+    renderScreen();
+
+    expect(useBlendCatalogs).toHaveBeenLastCalledWith({
+      network: NETWORKS.PUBLIC,
+      isNeeded: true,
+    });
+  });
+
+  it("leaves the Blend catalogs alone while Positions are off", () => {
+    setLoadedPositions();
+    useRemoteConfigStore.setState({ positions_enabled: false });
+
+    renderScreen();
+
+    expect(useBlendCatalogs).toHaveBeenLastCalledWith({
+      network: NETWORKS.PUBLIC,
+      isNeeded: false,
+    });
   });
 });

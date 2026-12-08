@@ -126,29 +126,18 @@ describe("usePositionsRefresh", () => {
     await advance(POSITIONS_REFRESH_MS * 2);
 
     expect(mockGetBlendPositions).not.toHaveBeenCalled();
+  });
+
+  // Home keeps the catalogs itself, so a second timer here would fall out of
+  // step with Home's once either restarted alone, and both would read.
+  it("leaves the Blend catalogs to the screen's own useBlendCatalogs", async () => {
+    renderHook(() => usePositionsRefresh(params));
+    await advance(0);
+    await advance(POSITIONS_REFRESH_MS);
+
+    expect(mockGetBlendPositions).toHaveBeenCalledTimes(2);
     expect(mockGetBlendPools).not.toHaveBeenCalled();
     expect(mockGetBlendEarnOptions).not.toHaveBeenCalled();
-  });
-
-  it("reads the catalogs once, not on every render", async () => {
-    const { rerender } = renderHook(() => usePositionsRefresh(params));
-    await advance(0);
-    rerender({});
-    await advance(0);
-
-    expect(mockGetBlendPools).toHaveBeenCalledTimes(1);
-    expect(mockGetBlendEarnOptions).toHaveBeenCalledTimes(1);
-  });
-
-  it("reads each catalog once, however many screens refresh", async () => {
-    // Home, and a pool screen over it.
-    renderHook(() => usePositionsRefresh(params));
-    renderHook(() => usePositionsRefresh(params));
-    await advance(0);
-    await flush();
-
-    expect(mockGetBlendEarnOptions).toHaveBeenCalledTimes(1);
-    expect(mockGetBlendPools).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -266,6 +255,25 @@ describe("useBlendCatalogs", () => {
       poolsNetwork: NETWORKS.TESTNET,
       earnOptionsNetwork: NETWORKS.TESTNET,
     });
+  });
+
+  it("reads both catalogs once, not on every render", async () => {
+    const { rerender } = focus();
+    await advance(0);
+    rerender({});
+    await advance(0);
+
+    expect(reads()).toEqual([1, 1]);
+  });
+
+  it("reads each catalog once when two screens start reading together", async () => {
+    // Home, and a pool screen over it.
+    focus();
+    focus();
+    await advance(0);
+    await flush();
+
+    expect(reads()).toEqual([1, 1]);
   });
 
   it("reads nothing while it isn't needed", async () => {

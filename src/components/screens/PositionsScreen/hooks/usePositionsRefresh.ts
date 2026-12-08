@@ -46,6 +46,9 @@ const msUntilReadDue = (readAt: number) => {
  * every interval while focused. Timers don't run in the background, so they
  * are also read on coming back to the foreground once stale. Home's pull to
  * refresh reads both at once.
+ *
+ * Call it once per screen: two on one screen fall out of step once either
+ * restarts alone, as when one flag turns on, and then both read.
  */
 export const useBlendCatalogs = ({
   network,
@@ -110,9 +113,7 @@ export const useBlendCatalogs = ({
  * once when the last read is older than the interval (or another account's),
  * otherwise when the interval runs out, then every interval while focused.
  *
- * Also keeps the Blend catalogs fresh (`useBlendCatalogs`), which a token's
- * Deposit, the frozen-pool warnings, the empty tab's "Earn up to" and Earn's
- * token picker need.
+ * The Blend catalogs are the screen's to keep, with `useBlendCatalogs`.
  */
 export const usePositionsRefresh = ({
   publicKey,
@@ -158,8 +159,6 @@ export const usePositionsRefresh = ({
       };
     }, [isAvailable, publicKey, network, fetchPositions]),
   );
-
-  useBlendCatalogs({ network, isNeeded: isAvailable });
 };
 
 /**
