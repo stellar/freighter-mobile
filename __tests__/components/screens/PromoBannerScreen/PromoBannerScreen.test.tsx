@@ -103,6 +103,7 @@ describe("PromoBannerScreen", () => {
       discover_enabled: true,
     });
     mockUseIsFocused.mockReturnValue(true);
+    mockRunBannerAction.mockReturnValue(true);
   });
 
   it("draws the page of the banner the route names", () => {
@@ -309,6 +310,45 @@ describe("PromoBannerScreen", () => {
         durationMs: 1_000,
       });
       now.mockRestore();
+    });
+
+    it("reports no tap for an action the runner did not run", () => {
+      mockRunBannerAction.mockReturnValue(false);
+      renderScreen("ethena");
+
+      fireEvent.press(screen.getByTestId("promo-banner-button-swap_usde"));
+
+      expect(mockRunBannerAction).toHaveBeenCalledTimes(1);
+      expect(mockCtaTapped).not.toHaveBeenCalled();
+    });
+
+    it("starts no visit for a page whose banner went away under another screen", () => {
+      const navigation = makeNavigation();
+      const props = {
+        navigation,
+        route: {
+          key: "promo-banner",
+          name: ROOT_NAVIGATOR_ROUTES.PROMO_BANNER_SCREEN,
+          params: { bannerId: "ethena" },
+        },
+      } as unknown as ScreenProps;
+      const view = renderWithProviders(<PromoBannerScreen {...props} />);
+
+      // Swap opens over the page, and the flag is switched off meanwhile.
+      mockUseIsFocused.mockReturnValue(false);
+      view.rerender(<PromoBannerScreen {...props} />);
+      act(() => {
+        useRemoteConfigStore.setState({ promoBanners: [] });
+      });
+      expect(mockPageClosed).toHaveBeenCalledTimes(1);
+
+      // Back on the page, which is still drawn while it closes itself.
+      mockUseIsFocused.mockReturnValue(true);
+      view.rerender(<PromoBannerScreen {...props} />);
+
+      expect(navigation.goBack).toHaveBeenCalledTimes(1);
+      expect(mockOpened).toHaveBeenCalledTimes(1);
+      expect(mockPageClosed).toHaveBeenCalledTimes(1);
     });
 
     it("reports the deepest scroll and the time open when the page closes", () => {
