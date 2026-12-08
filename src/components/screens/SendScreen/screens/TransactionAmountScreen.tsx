@@ -591,6 +591,15 @@ const TransactionAmountScreen: React.FC<TransactionAmountScreenProps> = ({
     if (hasAppliedInitialAmount.current || !routeInitialAmount) {
       return;
     }
+    // The store takes the route's token in an effect, so on the first
+    // render it still holds the token of an earlier send, or none. Wait
+    // for it, or the amount is checked against another token's balance and
+    // decimals and never tried again.
+    if (
+      (selectedTokenId || NATIVE_TOKEN_CODE) !== (tokenId || NATIVE_TOKEN_CODE)
+    ) {
+      return;
+    }
     if (
       isLoadingBalances ||
       balanceItems.length === 0 ||
@@ -618,6 +627,8 @@ const TransactionAmountScreen: React.FC<TransactionAmountScreenProps> = ({
     }
   }, [
     routeInitialAmount,
+    tokenId,
+    selectedTokenId,
     isLoadingBalances,
     balanceItems.length,
     account,

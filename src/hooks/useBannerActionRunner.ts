@@ -125,8 +125,18 @@ export const useBannerActionRunner = () => {
         return;
       }
 
-      const { saveRecipientAddress, saveMemo, saveMemoType } =
-        useTransactionSettingsStore.getState();
+      const {
+        saveRecipientAddress,
+        saveMemo,
+        saveMemoType,
+        saveSelectedTokenId,
+        saveSelectedCollectibleDetails,
+      } = useTransactionSettingsStore.getState();
+      // Chosen before the amount screen mounts, as openSend does, so its
+      // first render already reads this token's balance and decimals.
+      const tokenId = token?.tokenId ?? NATIVE_TOKEN_CODE;
+      saveSelectedTokenId(tokenId);
+      saveSelectedCollectibleDetails({ collectionAddress: "", tokenId: "" });
       if (recipientAddress !== undefined) {
         saveRecipientAddress(recipientAddress);
         // As the QR path does: a memo from an earlier send must not ride
@@ -137,7 +147,7 @@ export const useBannerActionRunner = () => {
       navigation.navigate(ROOT_NAVIGATOR_ROUTES.SEND_PAYMENT_STACK, {
         screen: SEND_PAYMENT_ROUTES.TRANSACTION_AMOUNT_SCREEN,
         params: {
-          tokenId: token?.tokenId ?? NATIVE_TOKEN_CODE,
+          tokenId,
           recipientAddress,
           initialAmount,
         },
