@@ -1,3 +1,4 @@
+import { descriptorFromPreferredId } from "components/screens/SwapScreen/helpers/descriptors";
 import { DestinationTokenDescriptor } from "components/screens/SwapScreen/helpers/types";
 import {
   DEFAULT_DECIMALS,
@@ -30,6 +31,11 @@ import {
  *   scan". Scan failure (Blockaid only covers mainnet) leaves it unstamped
  *   and the standard unable-to-scan flow applies.
  *
+ * A caller can name a preferred destination (a remote banner's Swap button
+ * does). It is seeded in place of the default when the screen can use it,
+ * and scanned the same way when the account does not hold it. Otherwise the
+ * default is seeded as usual.
+ *
  * Call it AFTER the effect that initializes the source token from route
  * params, so seeding observes the destination that effect just cleared.
  */
@@ -37,12 +43,14 @@ export const useDefaultSwapDestination = ({
   network,
   publicKey,
   swapFromTokenId,
+  preferredDestinationId,
   destinationTokenDescriptor,
   setDestinationToken,
 }: {
   network: NETWORKS;
   publicKey: string | undefined;
   swapFromTokenId: string | undefined;
+  preferredDestinationId?: string;
   destinationTokenDescriptor: DestinationTokenDescriptor | null;
   setDestinationToken: (descriptor: DestinationTokenDescriptor | null) => void;
 }): void => {
@@ -61,7 +69,10 @@ export const useDefaultSwapDestination = ({
       return;
     }
     const defaultTokenId = DEFAULT_SWAP_DEST_TOKEN_ID[network];
-    if (!defaultTokenId || destinationTokenDescriptor) {
+    if (
+      (!defaultTokenId && !preferredDestinationId) ||
+      destinationTokenDescriptor
+    ) {
       hasSeededDefaultDestination.current = true;
       return;
     }
@@ -73,6 +84,57 @@ export const useDefaultSwapDestination = ({
       return;
     }
     hasSeededDefaultDestination.current = true;
+
+    // Stamps a seeded token the account does not hold with its own scan.
+    const stampWithScan = (
+      seededId: string,
+      tokenCode: string,
+      tokenIssuer: string,
+    ) => {
+      scanToken({ tokenCode, tokenIssuer, network })
+        .then((scanResult) => {
+          // Read the destination synchronously from the store: render state
+          // (props or a render-synced ref) can lag a store write from the
+          // picker, and resetSwap on unmount nulls it before a late scan
+          // resolves. Only update if the destination is still our seeded
+          // token and nothing has stamped it yet. If the user picked
+          // another token in the meantime, that one brought its own scan
+          // result.
+          const current = useSwapStore.getState().destinationToken;
+          if (current?.id !== seededId || current.securityLevel) {
+            return;
+          }
+          setDestinationToken({
+            ...current,
+            securityLevel: assessTokenSecurity(scanResult).level,
+            securityWarnings: extractSecurityWarnings(scanResult),
+          });
+        })
+        .catch(() => {
+          // If scan failed, leave the descriptor unstamped so the regular
+          // unable-to-scan warning flow takes over.
+        });
+    };
+
+    const preferred = preferredDestinationId
+      ? descriptorFromPreferredId({
+          preferredId: preferredDestinationId,
+          balances: rawBalances,
+          hiddenTokenIds,
+          swapFromTokenId,
+        })
+      : null;
+    if (preferred) {
+      setDestinationToken(preferred);
+      if (preferred.requiresTrustline && preferred.issuer) {
+        stampWithScan(preferred.id, preferred.tokenCode, preferred.issuer);
+      }
+      return;
+    }
+
+    if (!defaultTokenId) {
+      return;
+    }
 
     // A hidden default stays unselected: the pickers leave hidden tokens out,
     // so preselecting one would be the only place it still shows up. The
@@ -109,33 +171,7 @@ export const useDefaultSwapDestination = ({
       return;
     }
 
-    scanToken({
-      tokenCode: defaultTokenCode,
-      tokenIssuer: defaultTokenIssuer,
-      network,
-    })
-      .then((scanResult) => {
-        // Read the destination synchronously from the store: render state
-        // (props or a render-synced ref) can lag a store write from the
-        // picker, and resetSwap on unmount nulls it before a late scan
-        // resolves. Only update if the destination is still our seeded
-        // default and nothing has stamped it yet. If the user picked
-        // another token in the meantime, that one brought its own scan
-        // result.
-        const current = useSwapStore.getState().destinationToken;
-        if (current?.id !== defaultTokenId || current.securityLevel) {
-          return;
-        }
-        setDestinationToken({
-          ...current,
-          securityLevel: assessTokenSecurity(scanResult).level,
-          securityWarnings: extractSecurityWarnings(scanResult),
-        });
-      })
-      .catch(() => {
-        // If scan failed, leave the descriptor unstamped so the regular
-        // unable-to-scan warning flow takes over.
-      });
+    stampWithScan(defaultTokenId, defaultTokenCode, defaultTokenIssuer);
   }, [
     network,
     destinationTokenDescriptor,
@@ -145,6 +181,7 @@ export const useDefaultSwapDestination = ({
     balancesFetchedNetwork,
     publicKey,
     swapFromTokenId,
+    preferredDestinationId,
     setDestinationToken,
   ]);
 };

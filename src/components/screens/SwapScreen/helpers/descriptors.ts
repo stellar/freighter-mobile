@@ -1,10 +1,12 @@
 import { DestinationTokenDescriptor } from "components/screens/SwapScreen/helpers/types";
 import { DEFAULT_DECIMALS, NATIVE_TOKEN_CODE } from "config/constants";
 import {
+  BalanceMap,
   FormattedSearchTokenRecord,
   TokenTypeWithCustomToken,
 } from "config/types";
 import { isNativeAssetId } from "helpers/assetIdentity";
+import { isPublicKeyValid } from "helpers/balances";
 import { type HeldBalanceItem } from "hooks/useBalancesList";
 import { assessTokenSecurity } from "services/blockaid/helper";
 
@@ -132,5 +134,95 @@ export const descriptorFromSearchRecord = (
     // didn't return a tomlInfo.image for the asset (the chip stays on its
     // 2-letter fallback in that case, matching the picker row).
     iconUrl: record.iconUrl,
+  };
+};
+
+/**
+ * Builds the destination a caller asked the swap to start on, given as
+ * "XLM" or "CODE:ISSUER" (a remote banner's Swap button names one).
+ *
+ * Returns null when the screen cannot use it, and the usual default is
+ * seeded: the token is the swap's source, the user hid it, its issuer is
+ * not a valid account, or it is a contract token the account does not hold,
+ * whose decimals are unknown here. A classic token the account does not hold is fine: it gets a
+ * trustline as part of the swap, like the default does.
+ */
+export const descriptorFromPreferredId = ({
+  preferredId,
+  balances,
+  hiddenTokenIds,
+  swapFromTokenId,
+}: {
+  preferredId: string;
+  balances: BalanceMap;
+  hiddenTokenIds: string[];
+  swapFromTokenId: string | undefined;
+}): DestinationTokenDescriptor | null => {
+  if (isNativeAssetId(preferredId)) {
+    if (swapFromTokenId !== undefined && isNativeAssetId(swapFromTokenId)) {
+      return null;
+    }
+    return {
+      id: NATIVE_TOKEN_CODE,
+      tokenCode: NATIVE_TOKEN_CODE,
+      decimals: DEFAULT_DECIMALS,
+      tokenType: TokenTypeWithCustomToken.NATIVE,
+      requiresTrustline: false,
+    };
+  }
+
+  const separator = preferredId.indexOf(":");
+  if (separator <= 0) {
+    return null;
+  }
+  const tokenCode = preferredId.slice(0, separator);
+  const issuer = preferredId.slice(separator + 1);
+  const isContract = issuer.startsWith("C");
+  // A contract's symbol can differ from the code the caller wrote, so a
+  // held contract token is matched by its address.
+  const heldId = Object.keys(balances).find((id) =>
+    isContract ? id.endsWith(`:${issuer}`) : id === preferredId,
+  );
+  const id = heldId ?? preferredId;
+
+  if (id === swapFromTokenId || hiddenTokenIds.includes(id)) {
+    return null;
+  }
+
+  // A classic issuer has to be a real account for a trustline to it. The
+  // payload is checked for its form alone, so a mistyped key gets this far.
+  if (!isContract && !heldId && !isPublicKeyValid(issuer)) {
+    return null;
+  }
+
+  if (isContract) {
+    if (!heldId) {
+      return null;
+    }
+    const balance = balances[heldId];
+
+    return {
+      id: heldId,
+      tokenCode: heldId.slice(0, heldId.indexOf(":")),
+      issuer,
+      decimals:
+        "decimals" in balance && typeof balance.decimals === "number"
+          ? balance.decimals
+          : DEFAULT_DECIMALS,
+      tokenType: TokenTypeWithCustomToken.CUSTOM_TOKEN,
+      requiresTrustline: false,
+    };
+  }
+
+  return {
+    id,
+    tokenCode,
+    issuer,
+    decimals: DEFAULT_DECIMALS,
+    tokenType:
+      tokenCode.length <= 4
+        ? TokenTypeWithCustomToken.CREDIT_ALPHANUM4
+        : TokenTypeWithCustomToken.CREDIT_ALPHANUM12,
+    requiresTrustline: !heldId,
   };
 };

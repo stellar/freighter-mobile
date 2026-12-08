@@ -61,7 +61,13 @@ import usePriceHistoryEnabled from "hooks/usePriceHistoryEnabled";
 import { useRightHeaderButton } from "hooks/useRightHeader";
 import { useTokenLookup } from "hooks/useTokenLookup";
 import { useToast } from "providers/ToastProvider";
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Keyboard, ScrollView, TouchableOpacity, View } from "react-native";
 import { analytics } from "services/analytics";
 import { SecurityContext, SecurityLevel } from "services/blockaid/constants";
@@ -84,7 +90,12 @@ const DEBOUNCE_SEARCH_BACKOFF_MS = 500;
  * @param {AddTokenScreenProps} props - Navigation props
  * @returns {JSX.Element} The rendered screen
  */
-const AddTokenScreen: React.FC<AddTokenScreenProps> = ({ navigation }) => {
+const AddTokenScreen: React.FC<AddTokenScreenProps> = ({
+  navigation,
+  route,
+}) => {
+  // A remote banner's button can open the screen with a term searched.
+  const initialSearchTerm = route.params?.initialSearchTerm?.trim() ?? "";
   const { network } = useAuthenticationStore();
   const canViewDetails = usePriceHistoryEnabled(network);
   const { account } = useGetActiveAccount();
@@ -113,7 +124,7 @@ const AddTokenScreen: React.FC<AddTokenScreenProps> = ({ navigation }) => {
   const [unhidingTokenId, setUnhidingTokenId] = useState<string | null>(null);
   const { themeColors } = useColors();
 
-  const [searchTerm, setSearchTerm] = useState("");
+  const [searchTerm, setSearchTerm] = useState(initialSearchTerm);
   const {
     searchResults,
     verifiedTokens,
@@ -243,6 +254,17 @@ const AddTokenScreen: React.FC<AddTokenScreenProps> = ({ navigation }) => {
   useRightHeaderButton({
     onPress: () => moreInfoBottomSheetModalRef.current?.present(),
   });
+
+  // Runs the opening search once. The result goes through the same lookup
+  // and safety scan as a term the user types.
+  const hasRunInitialSearch = useRef(false);
+  useEffect(() => {
+    if (hasRunInitialSearch.current || !initialSearchTerm) {
+      return;
+    }
+    hasRunInitialSearch.current = true;
+    handleSearch(initialSearchTerm);
+  }, [initialSearchTerm, handleSearch]);
 
   const handlePasteFromClipboard = useCallback(() => {
     getClipboardText().then((text) => {

@@ -40,7 +40,17 @@ export interface SwapPathResult {
  * Where a swap was opened from: Home's Swap tile, a token's details, or the
  * swap inside Earn.
  */
-export type SwapEntrySource = "home" | "token_details" | "earn";
+export type SwapEntrySource =
+  | "home"
+  | "token_details"
+  | "earn"
+  | "promo_banner";
+
+/** The remote banner and the button a swap was opened from. */
+export interface SwapEntryAttribution {
+  bannerId: string;
+  ctaId: string;
+}
 
 interface SwapState {
   sourceTokenId: string;
@@ -51,6 +61,8 @@ interface SwapState {
    * reset with the rest of the swap state).
    */
   entrySource: SwapEntrySource | null;
+  /** Set with `entrySource` when a remote banner's button opened the swap. */
+  entryAttribution: SwapEntryAttribution | null;
   destinationToken: DestinationTokenDescriptor | null;
   sourceAmount: string; // Internal value (dot notation)
   sourceAmountDisplay: string; // Display value (locale formatted)
@@ -78,7 +90,10 @@ interface SwapState {
   buildError: string | null;
 
   setSourceToken: (tokenId: string, tokenSymbol: string) => void;
-  setEntrySource: (entrySource: SwapEntrySource | null) => void;
+  setEntrySource: (
+    entrySource: SwapEntrySource | null,
+    entryAttribution?: SwapEntryAttribution | null,
+  ) => void;
   setDestinationToken: (descriptor: DestinationTokenDescriptor | null) => void;
   setSourceAmount: (amount: string, preserveDisplay?: boolean) => void;
   setSourceAmountDisplay: (displayAmount: string) => void;
@@ -97,6 +112,7 @@ const initialState = {
   sourceTokenId: "",
   sourceTokenSymbol: "",
   entrySource: null as SwapEntrySource | null,
+  entryAttribution: null as SwapEntryAttribution | null,
   destinationToken: null as DestinationTokenDescriptor | null,
   sourceAmount: "0",
   sourceAmountDisplay: "0",
@@ -232,7 +248,8 @@ export const useSwapStore = create<SwapState>((set) => ({
 
   setDestinationToken: (descriptor) => set({ destinationToken: descriptor }),
 
-  setEntrySource: (entrySource) => set({ entrySource }),
+  setEntrySource: (entrySource, entryAttribution = null) =>
+    set({ entrySource, entryAttribution }),
 
   setSourceAmount: (amount, preserveDisplay = false) => {
     // Expect internal dot notation input, convert to display format
