@@ -9,10 +9,12 @@ import {
   SEND_PAYMENT_ROUTES,
   SWAP_ROUTES,
 } from "config/routes";
+import { useSendRecipientStore } from "ducks/sendRecipient";
 import { useTransactionSettingsStore } from "ducks/transactionSettings";
 import { getBannerActionAvailability } from "helpers/bannerActionAvailability";
 import { BannerAction } from "helpers/promoBanner";
 import {
+  BannerToken,
   findHeldBannerToken,
   PROMO_BANNER_SOURCE,
   PromoBannerAttribution,
@@ -30,7 +32,8 @@ const ACTION_GUARD_MS = 1000;
 /**
  * Runs a banner's validated action, from the Home card or from a button on
  * the expanded page. An action only navigates: it opens a web link, or one
- * of five wallet screens with a token preselected.
+ * of five wallet screens with a token preselected. Send can also open with
+ * a recipient and an amount filled in.
  *
  * A token the destination screen cannot use (one the account does not hold,
  * for Swap's source and for Send) is dropped, and the screen opens in its
@@ -46,6 +49,112 @@ export const useBannerActionRunner = () => {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { open: openInAppBrowser } = useInAppBrowser();
+
+  // True while a prefilled Send is checking its recipient. The check asks
+  // the network, so Send opens a moment after the press. Presses in that
+  // time are dropped, or each would open Send again.
+  const isOpeningSend = useRef(false);
+
+  // Send with at most a token chosen, as before prefill existed.
+  const openSend = useCallback(
+    (token: BannerToken | null) => {
+      if (token) {
+        // As TokenDetailsScreen does: the token is chosen, so the flow
+        // starts at the recipient.
+        const { saveSelectedTokenId, saveSelectedCollectibleDetails } =
+          useTransactionSettingsStore.getState();
+        saveSelectedTokenId(token.tokenId);
+        saveSelectedCollectibleDetails({ collectionAddress: "", tokenId: "" });
+        navigation.navigate(ROOT_NAVIGATOR_ROUTES.SEND_PAYMENT_STACK, {
+          screen: SEND_PAYMENT_ROUTES.SEND_SEARCH_CONTACTS_SCREEN,
+          params: { dismissToPreviousScreen: true },
+        });
+      } else {
+        // As Home's Send tile does: the flow starts at the token picker.
+        navigation.navigate(ROOT_NAVIGATOR_ROUTES.SEND_PAYMENT_STACK, {
+          screen: SEND_PAYMENT_ROUTES.TRANSACTION_TOKEN_SCREEN,
+        });
+      }
+    },
+    [navigation],
+  );
+
+  /**
+   * Opens Send with a recipient, an amount or both filled in. This only
+   * fills the form: the user still reviews and confirms on the usual
+   * screens.
+   *
+   * The recipient goes through the same check a scanned QR code does
+   * (address checksum, not the user's own account, funded lookup), and one
+   * that fails is dropped. The amount is handed to the amount screen, which
+   * drops one the token or the balance cannot take. An amount is only used
+   * with a token the payload names and the account holds, since without
+   * one there is nothing to measure it in.
+   */
+  const openPrefilledSend = useCallback(
+    async ({
+      token,
+      amount,
+      recipient,
+    }: {
+      token: BannerToken | null;
+      amount?: string;
+      recipient?: string;
+    }) => {
+      let recipientAddress: string | undefined;
+      if (recipient !== undefined) {
+        try {
+          await useSendRecipientStore.getState().searchAddress(recipient);
+          const { isValidDestination, destinationAddress } =
+            useSendRecipientStore.getState();
+          if (isValidDestination && destinationAddress) {
+            recipientAddress = destinationAddress;
+          }
+        } catch {
+          // Treated like any other recipient the check refuses.
+        }
+        if (recipientAddress === undefined) {
+          // Leaves no error behind for the send flow's own search.
+          useSendRecipientStore.getState().resetSendRecipient();
+        }
+      }
+      const initialAmount = token ? amount : undefined;
+
+      if (recipientAddress === undefined && initialAmount === undefined) {
+        openSend(token);
+        return;
+      }
+
+      const {
+        saveRecipientAddress,
+        saveMemo,
+        saveMemoType,
+        saveSelectedTokenId,
+        saveSelectedCollectibleDetails,
+      } = useTransactionSettingsStore.getState();
+      // Chosen before the amount screen mounts, as openSend does, so its
+      // first render already reads this token's balance and decimals.
+      const tokenId = token?.tokenId ?? NATIVE_TOKEN_CODE;
+      saveSelectedTokenId(tokenId);
+      saveSelectedCollectibleDetails({ collectionAddress: "", tokenId: "" });
+      if (recipientAddress !== undefined) {
+        saveRecipientAddress(recipientAddress);
+        // As the QR path does: a memo from an earlier send must not ride
+        // along to a new recipient.
+        saveMemo("");
+        saveMemoType("");
+      }
+      navigation.navigate(ROOT_NAVIGATOR_ROUTES.SEND_PAYMENT_STACK, {
+        screen: SEND_PAYMENT_ROUTES.TRANSACTION_AMOUNT_SCREEN,
+        params: {
+          tokenId,
+          recipientAddress,
+          initialAmount,
+        },
+      });
+    },
+    [navigation, openSend],
+  );
 
   const runScreenAction = useCallback(
     (action: ScreenAction, attribution: PromoBannerAttribution): boolean => {
@@ -99,25 +208,18 @@ export const useBannerActionRunner = () => {
           const token = action.params?.asset
             ? findHeldBannerToken(action.params.asset, heldIds)
             : null;
-          if (token) {
-            // As TokenDetailsScreen does: the token is chosen, so the flow
-            // starts at the recipient.
-            const { saveSelectedTokenId, saveSelectedCollectibleDetails } =
-              useTransactionSettingsStore.getState();
-            saveSelectedTokenId(token.tokenId);
-            saveSelectedCollectibleDetails({
-              collectionAddress: "",
-              tokenId: "",
-            });
-            navigation.navigate(ROOT_NAVIGATOR_ROUTES.SEND_PAYMENT_STACK, {
-              screen: SEND_PAYMENT_ROUTES.SEND_SEARCH_CONTACTS_SCREEN,
-              params: { dismissToPreviousScreen: true },
-            });
+          const { amount, recipient } = action.params ?? {};
+          if (amount !== undefined || recipient !== undefined) {
+            isOpeningSend.current = true;
+            openPrefilledSend({ token, amount, recipient })
+              // Nothing to recover: Send did not open, and the user can
+              // press again.
+              .catch(() => {})
+              .finally(() => {
+                isOpeningSend.current = false;
+              });
           } else {
-            // As Home's Send tile does: the flow starts at the token picker.
-            navigation.navigate(ROOT_NAVIGATOR_ROUTES.SEND_PAYMENT_STACK, {
-              screen: SEND_PAYMENT_ROUTES.TRANSACTION_TOKEN_SCREEN,
-            });
+            openSend(token);
           }
           break;
         }
@@ -135,7 +237,7 @@ export const useBannerActionRunner = () => {
 
       return true;
     },
-    [navigation],
+    [navigation, openSend, openPrefilledSend],
   );
 
   const lastRunAt = useRef(0);
@@ -144,7 +246,7 @@ export const useBannerActionRunner = () => {
     (action: BannerAction, attribution: PromoBannerAttribution): boolean => {
       // Two presses in a row would open the browser or the screen twice.
       const now = Date.now();
-      if (now - lastRunAt.current < ACTION_GUARD_MS) {
+      if (now - lastRunAt.current < ACTION_GUARD_MS || isOpeningSend.current) {
         return false;
       }
       lastRunAt.current = now;

@@ -304,6 +304,12 @@ export type SendPaymentStackParamList = {
     tokenId: string;
     recipientAddress?: string;
     recipientName?: string;
+    /**
+     * An amount to start the field on, in the token's own units. Set by a
+     * remote banner's Send button. It only fills the form, and the screen
+     * ignores a value it cannot use, such as one above the balance.
+     */
+    initialAmount?: string;
     transition?: ScreenTransition;
   };
 };
