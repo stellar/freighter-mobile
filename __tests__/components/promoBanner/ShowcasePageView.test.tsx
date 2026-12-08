@@ -4,8 +4,10 @@ import { ShowcasePageView } from "components/promoBanner/ShowcasePageView";
 import { getThemeColors } from "config/colors";
 import { BannerActionAvailability } from "helpers/bannerActionAvailability";
 import { pxValue } from "helpers/dimensions";
+import { getRawDeviceLanguage } from "helpers/localeUtils";
 import { BannerAction, PromoBanner, ShowcasePage } from "helpers/promoBanner";
 import { validPayload } from "helpers/promoBanner/fixtures";
+import { syncBannerTranslations } from "helpers/promoBannerText";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
 import * as RN from "react-native";
@@ -65,6 +67,8 @@ describe("ShowcasePageView", () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+    syncBannerTranslations([]);
+    (getRawDeviceLanguage as jest.Mock).mockReturnValue("en");
   });
 
   it("renders the hero, every row and the footer link", () => {
@@ -191,6 +195,40 @@ describe("ShowcasePageView", () => {
         `promo-banner-button-${basePage.items[0].buttons[1].id}`,
       ),
     ).toBeTruthy();
+  });
+
+  it("shows the sample page in Portuguese, string by string", () => {
+    (getRawDeviceLanguage as jest.Mock).mockReturnValue("pt");
+    // The footer link's text is one the app already translates, and the
+    // sample's block has no entry for it.
+    const page: ShowcasePage = {
+      ...basePage,
+      footer_link: basePage.footer_link && {
+        ...basePage.footer_link,
+        label: "Receive",
+      },
+    };
+    const banner = makeBanner(page);
+    syncBannerTranslations([
+      { id: banner.id, translations: validPayload.translations ?? {} },
+    ]);
+
+    renderWithProviders(
+      <ShowcasePageView
+        banner={banner}
+        page={page}
+        onClose={onClose}
+        onAction={onAction}
+      />,
+    );
+
+    // From the banner's own block.
+    expect(screen.getByText("Conheça a Ethena na Stellar")).toBeTruthy();
+    expect(screen.getByText("Trocar para USDe")).toBeTruthy();
+    // From the app's own translations.
+    expect(screen.getByText("Receber")).toBeTruthy();
+    // Left out of both, so it stays English while the rest is translated.
+    expect(screen.getByText("Receive USDe")).toBeTruthy();
   });
 
   it("ignores a second tap in quick succession", () => {
