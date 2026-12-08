@@ -23,39 +23,57 @@ import { create } from "zustand";
  */
 let positionsReadId = 0;
 
+/** A catalog read in flight, and the network it is for. */
+interface CatalogRead {
+  network: NETWORKS;
+  /** Settles true once the catalog is stored, false if the read failed. */
+  done: Promise<boolean>;
+}
+
 /**
- * The network each catalog read in flight is for, so the screens that all
- * keep Positions fresh (Home, and a pool or token screen over it) never
- * request the same catalog twice at once.
+ * Each catalog's read in flight, so the screens that keep the catalogs
+ * fresh (Home, a pool or token screen over it, and Earn's token picker)
+ * never request the same catalog twice at once.
  */
 const catalogReadsInFlight: {
-  pools: NETWORKS | null;
-  earnOptions: NETWORKS | null;
+  pools: CatalogRead | null;
+  earnOptions: CatalogRead | null;
 } = { pools: null, earnOptions: null };
 
 /**
- * Reads one catalog for `network` and stores it with `read`, unless a read
- * of it for that network is already in flight. A failure is logged and
- * leaves what the store holds.
+ * Reads one catalog for `network` and stores it with `read`. While a read of
+ * it for that network is in flight, a caller waits for that read instead.
+ * Settles true once the catalog is stored; a failure is logged, leaves what
+ * the store holds, and settles false.
  */
-const readCatalogOnce = async (
+const readCatalogOnce = (
   catalog: keyof typeof catalogReadsInFlight,
   network: NETWORKS,
   read: (networkDetails: NetworkDetails) => Promise<void>,
-) => {
-  if (catalogReadsInFlight[catalog] === network) {
-    return;
+): Promise<boolean> => {
+  const inFlight = catalogReadsInFlight[catalog];
+  if (inFlight?.network === network) {
+    return inFlight.done;
   }
-  catalogReadsInFlight[catalog] = network;
-  try {
-    await read(mapNetworkToNetworkDetails(network));
-  } catch (error) {
-    logger.error("usePositionsStore", `Failed to fetch ${catalog}`, error);
-  } finally {
-    if (catalogReadsInFlight[catalog] === network) {
-      catalogReadsInFlight[catalog] = null;
-    }
-  }
+
+  // Starts on the next tick, so the read is registered before any of it
+  // runs, even a part that fails at once.
+  const done: Promise<boolean> = Promise.resolve()
+    .then(() => read(mapNetworkToNetworkDetails(network)))
+    .then(
+      () => true,
+      (error) => {
+        logger.error("usePositionsStore", `Failed to fetch ${catalog}`, error);
+        return false;
+      },
+    )
+    .finally(() => {
+      if (catalogReadsInFlight[catalog]?.done === done) {
+        catalogReadsInFlight[catalog] = null;
+      }
+    });
+  catalogReadsInFlight[catalog] = { network, done };
+  return done;
 };
 
 /** The account and network a positions read belongs to. */
@@ -88,9 +106,14 @@ interface PositionsState {
   poolsNetwork: NETWORKS | null;
   /** When the pool catalog was last read, in epoch ms; 0 before any. */
   poolsReadAt: number;
-  /** The earn catalog, for the empty tab's "Earn up to"; null until read. */
+  /**
+   * The earn catalog, for Earn's token picker and the empty tab's "Earn up
+   * to"; null until read.
+   */
   earnOptions: BlendEarnAssetOption[] | null;
   earnOptionsNetwork: NETWORKS | null;
+  /** When the earn catalog was last read, in epoch ms; 0 before any. */
+  earnOptionsReadAt: number;
   /** A deposit Home is waiting to see (see `AwaitedDeposit`). */
   awaitedDeposit: AwaitedDeposit | null;
 
@@ -98,8 +121,10 @@ interface PositionsState {
     publicKey: string;
     network: NETWORKS;
   }) => Promise<BlendPoolPosition[] | null>;
-  fetchPools: (network: NETWORKS) => Promise<void>;
-  fetchEarnOptions: (network: NETWORKS) => Promise<void>;
+  /** Settles true once the pool catalog is stored, false if the read failed. */
+  fetchPools: (network: NETWORKS) => Promise<boolean>;
+  /** Settles true once the earn catalog is stored, false if the read failed. */
+  fetchEarnOptions: (network: NETWORKS) => Promise<boolean>;
   setAwaitedDeposit: (awaitedDeposit: AwaitedDeposit | null) => void;
   reset: () => void;
 }
@@ -116,6 +141,7 @@ const initialState = {
   poolsReadAt: 0,
   earnOptions: null,
   earnOptionsNetwork: null,
+  earnOptionsReadAt: 0,
   awaitedDeposit: null,
 };
 
@@ -171,7 +197,11 @@ export const usePositionsStore = create<PositionsState>()((set, get) => ({
   fetchEarnOptions: (network) =>
     readCatalogOnce("earnOptions", network, async (networkDetails) => {
       const earnOptions = await getBlendEarnOptions({ networkDetails });
-      set({ earnOptions, earnOptionsNetwork: network });
+      set({
+        earnOptions,
+        earnOptionsNetwork: network,
+        earnOptionsReadAt: Date.now(),
+      });
     }),
 
   setAwaitedDeposit: (awaitedDeposit) => set({ awaitedDeposit }),

@@ -1,11 +1,65 @@
+import { act, renderHook } from "@testing-library/react-native";
+import {
+  catalogPool,
+  earnOffer,
+  earnOption,
+} from "__tests__/support/positionFixtures";
+import {
+  setEarnOptions,
+  setPoolsCatalog,
+} from "__tests__/support/positionsStore";
 import BigNumber from "bignumber.js";
-import { buildEarnTokenRows } from "components/screens/EarnScreen/hooks/useEarnTokens";
+import {
+  buildEarnTokenRows,
+  useEarnTokens,
+} from "components/screens/EarnScreen/hooks/useEarnTokens";
 import { BLEND_FIXED_POOL_IDS } from "config/blend";
 import {
   NETWORKS,
   PUBLIC_NETWORK_DETAILS,
   TESTNET_NETWORK_DETAILS,
 } from "config/constants";
+import { useEarnStore } from "ducks/earn";
+import { usePositionsStore } from "ducks/positions";
+import { getBlendEarnOptions, getBlendPools } from "services/blend";
+
+// The picker counts as focused for as long as it is mounted.
+jest.mock("@react-navigation/native", () => ({
+  ...jest.requireActual("@react-navigation/native"),
+  useFocusEffect: (effect: () => void | (() => void)) =>
+    // eslint-disable-next-line global-require, @typescript-eslint/no-var-requires
+    require("react").useEffect(effect, [effect]),
+}));
+
+jest.mock("services/blend");
+
+let mockNetwork: string = NETWORKS.PUBLIC;
+jest.mock("ducks/auth", () => ({
+  useAuthenticationStore: (
+    selector?: (state: { network: string }) => unknown,
+  ) => {
+    const state = { network: mockNetwork };
+    return selector ? selector(state) : state;
+  },
+}));
+
+// One object each, as the real stores keep them: a new one per render would
+// re-run every effect that depends on it.
+const mockPricedBalances = {};
+jest.mock("ducks/balances", () => ({
+  useBalancesStore: () => ({ pricedBalances: mockPricedBalances }),
+}));
+
+const mockActiveAccount = {
+  account: { publicKey: "GTESTPUBLICKEY", subentryCount: 0 },
+};
+jest.mock("hooks/useGetActiveAccount", () => ({
+  __esModule: true,
+  default: () => mockActiveAccount,
+}));
+
+const mockGetBlendPools = jest.mocked(getBlendPools);
+const mockGetBlendEarnOptions = jest.mocked(getBlendEarnOptions);
 
 const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
 const USDC_SAC = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
@@ -328,5 +382,140 @@ describe("buildEarnTokenRows", () => {
     });
 
     expect(supported[0].isNative).toBe(false);
+  });
+});
+
+// The picker opens on the catalogs Home keeps (see `useBlendCatalogs`), and
+// reads them again behind the list, so its rates are the latest.
+describe("useEarnTokens", () => {
+  /** A read that never lands, to see what the picker shows meanwhile. */
+  const neverLands = () => new Promise<never>(() => {});
+
+  /** Lets the reads in flight land. */
+  const settle = async () => {
+    await act(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    });
+  };
+
+  const storeCatalogs = (network = NETWORKS.PUBLIC) => {
+    setPoolsCatalog([catalogPool()], network);
+    setEarnOptions([earnOption()], network);
+  };
+
+  const codes = (rows: { code: string }[]) => rows.map((row) => row.code);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockNetwork = NETWORKS.PUBLIC;
+    usePositionsStore.getState().reset();
+    useEarnStore.getState().resetEarn();
+    mockGetBlendPools.mockResolvedValue([catalogPool()]);
+    mockGetBlendEarnOptions.mockResolvedValue([earnOption()]);
+  });
+
+  it("opens on the stored catalogs at once", () => {
+    storeCatalogs();
+    mockGetBlendPools.mockImplementation(neverLands);
+    mockGetBlendEarnOptions.mockImplementation(neverLands);
+
+    const { result } = renderHook(() => useEarnTokens());
+
+    expect(codes(result.current.supported)).toEqual(["USDC"]);
+    expect(result.current.pool?.id).toBe(POOL_ID);
+  });
+
+  it("reads both catalogs again on opening, and shows the new rates in place", async () => {
+    storeCatalogs();
+    mockGetBlendEarnOptions.mockResolvedValue([
+      earnOption({ pools: [earnOffer({ supplyApy: 0.2 })] }),
+    ]);
+
+    const { result } = renderHook(() => useEarnTokens());
+    expect(result.current.supported[0].apy).toBe(0.1694);
+
+    await settle();
+
+    expect(mockGetBlendPools).toHaveBeenCalledTimes(1);
+    expect(mockGetBlendEarnOptions).toHaveBeenCalledTimes(1);
+    expect(result.current.supported[0].apy).toBe(0.2);
+    // Kept for the next screen that needs it.
+    expect(
+      usePositionsStore.getState().earnOptions?.[0].pools[0].supplyApy,
+    ).toBe(0.2);
+  });
+
+  it("keeps the stored tokens when that read fails", async () => {
+    storeCatalogs();
+    mockGetBlendEarnOptions.mockRejectedValue(new Error("down"));
+
+    const { result } = renderHook(() => useEarnTokens());
+    await settle();
+
+    expect(codes(result.current.supported)).toEqual(["USDC"]);
+  });
+
+  it("loads while nothing is stored, then lists the tokens", async () => {
+    const { result } = renderHook(() => useEarnTokens());
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.supported).toEqual([]);
+
+    await settle();
+
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.error).toBeNull();
+    expect(codes(result.current.supported)).toEqual(["USDC"]);
+  });
+
+  it("never shows another network's catalogs", () => {
+    storeCatalogs(NETWORKS.TESTNET);
+    mockGetBlendPools.mockImplementation(neverLands);
+    mockGetBlendEarnOptions.mockImplementation(neverLands);
+
+    const { result } = renderHook(() => useEarnTokens());
+
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.supported).toEqual([]);
+    expect(result.current.pool).toBeNull();
+  });
+
+  it("reports a failed read while nothing is stored, and clears it on Try again", async () => {
+    mockGetBlendPools.mockRejectedValueOnce(new Error("down"));
+
+    const { result } = renderHook(() => useEarnTokens());
+    await settle();
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.error).not.toBeNull();
+
+    await act(async () => {
+      await result.current.refetch();
+    });
+
+    expect(result.current.error).toBeNull();
+    expect(codes(result.current.supported)).toEqual(["USDC"]);
+  });
+
+  it("hands the stored pool to the rest of Earn at once", () => {
+    storeCatalogs();
+    mockGetBlendPools.mockImplementation(neverLands);
+    mockGetBlendEarnOptions.mockImplementation(neverLands);
+
+    renderHook(() => useEarnTokens());
+
+    expect(useEarnStore.getState().pool).toEqual(catalogPool());
+  });
+
+  // A token's Deposit sets the pool before opening Earn, with the picker
+  // under the amount screen.
+  it("leaves Earn's pool alone while no pool catalog is stored", () => {
+    useEarnStore.getState().setPool(catalogPool({ name: "From Deposit" }));
+    mockGetBlendPools.mockImplementation(neverLands);
+    mockGetBlendEarnOptions.mockImplementation(neverLands);
+
+    renderHook(() => useEarnTokens());
+
+    expect(useEarnStore.getState().pool?.name).toBe("From Deposit");
   });
 });

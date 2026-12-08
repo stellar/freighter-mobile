@@ -22,22 +22,32 @@ interface PositionsRefreshParams {
   isAvailable: boolean;
 }
 
-/** How long a read of the pool catalog stays fresh (see `usePoolsCatalog`). */
-export const POOLS_REFRESH_MS = POSITIONS_REFRESH_MS;
+/** How often the Blend catalogs are read again (see `useBlendCatalogs`). */
+export const CATALOGS_REFRESH_MS = POSITIONS_REFRESH_MS;
 
 /**
- * Reads the pool catalog while `isNeeded`: Positions use it for a token's
- * Deposit and a pool's status, and Home checks Earn's pool is not frozen
- * before opening Earn.
- *
- * It reads when the calling screen gains focus, or the app comes back to
- * the foreground, unless this network's catalog was read less than
- * `POOLS_REFRESH_MS` ago. A pool that freezes or unfreezes while the app
- * stays open shows on the next visit, and a failed read is tried again
- * then, as the extension reads the catalog whenever its popup opens. Home's
- * pull to refresh reads it at once.
+ * How long until a catalog read at `readAt` is due another read, in ms: none
+ * for one never read, or stamped after the device's clock.
  */
-export const usePoolsCatalog = ({
+const msUntilReadDue = (readAt: number) => {
+  const age = Date.now() - readAt;
+  return age >= 0 && age < CATALOGS_REFRESH_MS ? CATALOGS_REFRESH_MS - age : 0;
+};
+
+/**
+ * Keeps the Blend catalogs, the pools and the earn options, fresh while
+ * `isNeeded` and the calling screen is focused. Positions use the pool
+ * catalog for a token's Deposit and a pool's status, Home checks Earn's pool
+ * is not frozen before opening Earn, and Earn's token picker opens on both,
+ * so it lists the tokens at once.
+ *
+ * Both are read at once when either is older than `CATALOGS_REFRESH_MS` or
+ * another network's, otherwise when the older one reaches that age, then
+ * every interval while focused. Timers don't run in the background, so they
+ * are also read on coming back to the foreground once stale. Home's pull to
+ * refresh reads both at once.
+ */
+export const useBlendCatalogs = ({
   network,
   isNeeded,
 }: {
@@ -45,6 +55,7 @@ export const usePoolsCatalog = ({
   isNeeded: boolean;
 }) => {
   const fetchPools = usePositionsStore((state) => state.fetchPools);
+  const fetchEarnOptions = usePositionsStore((state) => state.fetchEarnOptions);
 
   useFocusEffect(
     useCallback(() => {
@@ -52,26 +63,44 @@ export const usePoolsCatalog = ({
         return undefined;
       }
 
-      const readIfStale = () => {
-        const { poolsNetwork, poolsReadAt } = usePositionsStore.getState();
-        const age = Date.now() - poolsReadAt;
-        // A read from before a clock change counts as stale.
-        if (poolsNetwork === network && age >= 0 && age < POOLS_REFRESH_MS) {
-          return;
-        }
-        fetchPools(network).catch(() => {
-          // The store reports its own failures.
-        });
+      // The store reports its own failures.
+      const read = () => {
+        fetchPools(network);
+        fetchEarnOptions(network);
       };
 
-      readIfStale();
+      const msUntilDue = () => {
+        const state = usePositionsStore.getState();
+        return Math.min(
+          msUntilReadDue(
+            state.poolsNetwork === network ? state.poolsReadAt : 0,
+          ),
+          msUntilReadDue(
+            state.earnOptionsNetwork === network ? state.earnOptionsReadAt : 0,
+          ),
+        );
+      };
+
+      let intervalId: ReturnType<typeof setInterval> | undefined;
+      const timeoutId = setTimeout(() => {
+        read();
+        intervalId = setInterval(read, CATALOGS_REFRESH_MS);
+      }, msUntilDue());
+
       const subscription = AppState.addEventListener("change", (state) => {
-        if (state === "active") {
-          readIfStale();
+        if (state === "active" && msUntilDue() === 0) {
+          read();
         }
       });
-      return () => subscription.remove();
-    }, [isNeeded, network, fetchPools]),
+
+      return () => {
+        clearTimeout(timeoutId);
+        if (intervalId) {
+          clearInterval(intervalId);
+        }
+        subscription.remove();
+      };
+    }, [isNeeded, network, fetchPools, fetchEarnOptions]),
   );
 };
 
@@ -81,9 +110,9 @@ export const usePoolsCatalog = ({
  * once when the last read is older than the interval (or another account's),
  * otherwise when the interval runs out, then every interval while focused.
  *
- * Also keeps the pool catalog fresh (`usePoolsCatalog`), which a token's
- * Deposit and the frozen-pool warnings need, and reads the earn catalog once
- * positions land empty, which only the empty tab's "Earn up to" uses.
+ * Also keeps the Blend catalogs fresh (`useBlendCatalogs`), which a token's
+ * Deposit, the frozen-pool warnings, the empty tab's "Earn up to" and Earn's
+ * token picker need.
  */
 export const usePositionsRefresh = ({
   publicKey,
@@ -91,13 +120,6 @@ export const usePositionsRefresh = ({
   isAvailable,
 }: PositionsRefreshParams) => {
   const fetchPositions = usePositionsStore((state) => state.fetchPositions);
-  const fetchEarnOptions = usePositionsStore((state) => state.fetchEarnOptions);
-  const earnOptionsNetwork = usePositionsStore(
-    (state) => state.earnOptionsNetwork,
-  );
-  const fetchedKey = usePositionsStore((state) => state.fetchedKey);
-  const hasLoaded = usePositionsStore((state) => state.hasLoaded);
-  const isEmpty = usePositionsStore((state) => state.positions.length === 0);
 
   useFocusEffect(
     useCallback(() => {
@@ -137,27 +159,7 @@ export const usePositionsRefresh = ({
     }, [isAvailable, publicKey, network, fetchPositions]),
   );
 
-  usePoolsCatalog({ network, isNeeded: isAvailable });
-
-  const hasLoadedEmpty =
-    !!publicKey &&
-    fetchedKey === positionsKeyFor(publicKey, network) &&
-    hasLoaded &&
-    isEmpty;
-
-  useEffect(() => {
-    if (isAvailable && hasLoadedEmpty && earnOptionsNetwork !== network) {
-      fetchEarnOptions(network).catch(() => {
-        // The store reports its own failures.
-      });
-    }
-  }, [
-    isAvailable,
-    hasLoadedEmpty,
-    earnOptionsNetwork,
-    network,
-    fetchEarnOptions,
-  ]);
+  useBlendCatalogs({ network, isNeeded: isAvailable });
 };
 
 /**
