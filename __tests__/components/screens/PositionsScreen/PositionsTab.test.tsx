@@ -21,6 +21,7 @@ import { useBalancesStore } from "ducks/balances";
 import { usePositionsStore } from "ducks/positions";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
+import { StyleSheet } from "react-native";
 
 jest.mock("hooks/useGetActiveAccount", () => ({
   __esModule: true,
@@ -89,6 +90,29 @@ describe("PositionsTab", () => {
       expect(getByTestId(`pool-card-apy-${POOL_ID}`)).toHaveTextContent(
         "11.32% Net APY",
       );
+    });
+
+    it("cuts a long pool name short, keeping Blend's name after it in view", () => {
+      setLoadedPositions([
+        poolPosition({ name: "A pool with a name far too long for its card" }),
+      ]);
+
+      const { getByTestId } = renderWithProviders(
+        <PositionsTab {...props()} />,
+      );
+
+      const name = getByTestId(`pool-card-name-${POOL_ID}`);
+      const provider = getByTestId(`pool-card-provider-${POOL_ID}`);
+      // Only the name is cut: Blend's name sits outside it and never shrinks.
+      expect(name.props.numberOfLines).toBe(1);
+      expect(name).toHaveTextContent(
+        "A pool with a name far too long for its card Pool",
+      );
+      expect(name).not.toHaveTextContent(/Blend/);
+      expect(provider).toHaveTextContent("· Blend");
+      expect(StyleSheet.flatten(provider.props.style)).toMatchObject({
+        flexShrink: 0,
+      });
     });
 
     it("reads an unknown gain and rate as --, never as zero", () => {
