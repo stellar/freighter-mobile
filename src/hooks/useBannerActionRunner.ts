@@ -9,10 +9,8 @@ import {
   SEND_PAYMENT_ROUTES,
   SWAP_ROUTES,
 } from "config/routes";
-import { useAuthenticationStore } from "ducks/auth";
-import { useBalancesStore } from "ducks/balances";
-import { useRemoteConfigStore } from "ducks/remoteConfig";
 import { useTransactionSettingsStore } from "ducks/transactionSettings";
+import { getBannerActionAvailability } from "helpers/bannerActionAvailability";
 import { BannerAction } from "helpers/promoBanner";
 import {
   findHeldBannerToken,
@@ -20,6 +18,7 @@ import {
   PromoBannerAttribution,
   toSwapTokenId,
 } from "helpers/promoBannerActions";
+import { readBannerActionState } from "hooks/useBannerActionAvailability";
 import { useInAppBrowser } from "hooks/useInAppBrowser";
 import { useCallback, useRef } from "react";
 
@@ -27,31 +26,6 @@ type ScreenAction = Extract<BannerAction, { type: "screen" }>;
 
 // A second press this soon after the first is the same tap landing twice.
 const ACTION_GUARD_MS = 1000;
-
-/**
- * The balances the store holds for the account and network in use. A
- * snapshot left over from another account or network counts as none.
- */
-const readCurrentBalances = () => {
-  const { account, network } = useAuthenticationStore.getState();
-  const { balances, isFunded, fetchedPublicKey, fetchedNetwork } =
-    useBalancesStore.getState();
-  const isCurrent =
-    !!account &&
-    fetchedPublicKey === account.publicKey &&
-    fetchedNetwork === network;
-
-  return {
-    heldIds: isCurrent ? Object.keys(balances) : [],
-    isFunded: isCurrent && isFunded,
-    // As Home's Send and Swap tiles: there has to be something to spend.
-    hasFunds:
-      isCurrent &&
-      Object.values(balances).some((balance) =>
-        balance.total?.isGreaterThan(0),
-      ),
-  };
-};
 
 /**
  * Runs a banner's validated action, from the Home card or from a button on
@@ -62,10 +36,9 @@ const readCurrentBalances = () => {
  * for Swap's source and for Send) is dropped, and the screen opens in its
  * default state.
  *
- * A screen opens only where Home would offer it. Swap needs its flag on,
- * Swap and Send need a balance to spend, and Add token needs a funded
- * account. Otherwise the button does nothing, as it does for Discover
- * while Discover is switched off.
+ * A screen opens only where Home would offer it, by the rule in
+ * `getBannerActionAvailability`. The page draws such a button disabled or
+ * leaves it out, and a press that still gets here does nothing.
  */
 export const useBannerActionRunner = () => {
   const navigation =
@@ -74,7 +47,11 @@ export const useBannerActionRunner = () => {
 
   const runScreenAction = useCallback(
     (action: ScreenAction, attribution: PromoBannerAttribution) => {
-      const { heldIds, isFunded, hasFunds } = readCurrentBalances();
+      const state = readBannerActionState();
+      if (getBannerActionAvailability(action, state) !== "available") {
+        return;
+      }
+      const { heldIds } = state;
 
       switch (action.screen) {
         case "receive":
@@ -83,26 +60,20 @@ export const useBannerActionRunner = () => {
           });
           break;
 
-        case "discover":
-          // With Discover switched off there is no tab to open, so the
-          // button does nothing.
-          if (useRemoteConfigStore.getState().discover_enabled) {
-            const target = { screen: MAIN_TAB_ROUTES.TAB_DISCOVERY };
-            // From the expanded page the tabs are lower in the stack, so
-            // the page is popped. Home's own navigation is the tab bar's,
-            // which has no popTo and switches tabs with navigate.
-            if (typeof navigation.popTo === "function") {
-              navigation.popTo(ROOT_NAVIGATOR_ROUTES.MAIN_TAB_STACK, target);
-            } else {
-              navigation.navigate(ROOT_NAVIGATOR_ROUTES.MAIN_TAB_STACK, target);
-            }
+        case "discover": {
+          const target = { screen: MAIN_TAB_ROUTES.TAB_DISCOVERY };
+          // From the expanded page the tabs are lower in the stack, so
+          // the page is popped. Home's own navigation is the tab bar's,
+          // which has no popTo and switches tabs with navigate.
+          if (typeof navigation.popTo === "function") {
+            navigation.popTo(ROOT_NAVIGATOR_ROUTES.MAIN_TAB_STACK, target);
+          } else {
+            navigation.navigate(ROOT_NAVIGATOR_ROUTES.MAIN_TAB_STACK, target);
           }
           break;
+        }
 
         case "swap": {
-          if (!useRemoteConfigStore.getState().swap_enabled || !hasFunds) {
-            break;
-          }
           const from = action.params?.from
             ? findHeldBannerToken(action.params.from, heldIds)
             : null;
@@ -123,9 +94,6 @@ export const useBannerActionRunner = () => {
         }
 
         case "send": {
-          if (!hasFunds) {
-            break;
-          }
           const token = action.params?.asset
             ? findHeldBannerToken(action.params.asset, heldIds)
             : null;
@@ -153,9 +121,6 @@ export const useBannerActionRunner = () => {
         }
 
         case "add_token":
-          if (!isFunded) {
-            break;
-          }
           navigation.navigate(ROOT_NAVIGATOR_ROUTES.MANAGE_TOKENS_STACK, {
             screen: MANAGE_TOKENS_ROUTES.ADD_TOKEN_SCREEN,
             params: { initialSearchTerm: action.params?.query },
