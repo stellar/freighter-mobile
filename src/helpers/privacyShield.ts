@@ -88,6 +88,6 @@ export const withBiometricPrompt = async <T>(
   try {
     return await prompt();
   } finally {
-    setBiometricPromptActive(false);
+    await setBiometricPromptActive(false);
   }
 };

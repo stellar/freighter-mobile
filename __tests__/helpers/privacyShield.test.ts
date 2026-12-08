@@ -28,6 +28,35 @@ describe("withBiometricPrompt", () => {
     expect(calls).toEqual(["native:true", "prompt", "native:false"]);
   });
 
+  it("does not resolve until the native flag is cleared", async () => {
+    let finishClear: () => void = () => {};
+    setNativeModule({
+      setBiometricPromptActive: jest.fn((active: boolean) =>
+        active
+          ? Promise.resolve()
+          : new Promise<void>((resolve) => {
+              finishClear = resolve;
+            }),
+      ),
+    });
+
+    let settled = false;
+    const pending = withBiometricPrompt(() => Promise.resolve("ok")).then(
+      () => {
+        settled = true;
+      },
+    );
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    expect(settled).toBe(false);
+
+    finishClear();
+    await pending;
+    expect(settled).toBe(true);
+  });
+
   it("clears the flag when the prompt throws", async () => {
     const setBiometricPromptActive = jest.fn().mockResolvedValue(undefined);
     setNativeModule({ setBiometricPromptActive });
