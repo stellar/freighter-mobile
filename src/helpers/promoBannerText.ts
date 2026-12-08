@@ -106,8 +106,9 @@ const getWalletTranslation = (
   english: string,
   language: string,
 ): string | undefined => {
+  const keys = getWalletKeysByEnglish().get(english) ?? [];
   const translations = new Set<string>();
-  (getWalletKeysByEnglish().get(english) ?? []).forEach((key) => {
+  keys.forEach((key) => {
     const translated: unknown = i18n.getResource(
       language,
       WALLET_NAMESPACE,
@@ -118,7 +119,9 @@ const getWalletTranslation = (
     }
   });
 
-  return translations.size === 1 ? [...translations][0] : undefined;
+  return keys.length > 0 && translations.size === keys.length
+    ? [...translations][0]
+    : undefined;
 };
 
 /**
