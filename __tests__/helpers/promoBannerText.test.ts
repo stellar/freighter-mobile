@@ -203,4 +203,18 @@ describe("promoBannerText", () => {
       resolveBannerText("finnish", "Meet Ethena on Stellar", "fi-FI"),
     ).toBe("Tutustu Ethenaan");
   });
+
+  it("leaves a previewed banner in place when the live banners sync", () => {
+    registerBannerTranslations({
+      id: "preview.ethena",
+      translations: { pt: { "Meet Ethena on Stellar": "Prévia" } },
+    });
+
+    syncBannerTranslations([]);
+
+    expect(
+      resolveBannerText("preview.ethena", "Meet Ethena on Stellar", "pt"),
+    ).toBe("Prévia");
+    unregisterBannerTranslations("preview.ethena");
+  });
 });
