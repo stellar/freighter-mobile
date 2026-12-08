@@ -2,13 +2,14 @@ import { PromoBannerCard } from "components/promoBanner/PromoBannerCard";
 import { pxValue } from "helpers/dimensions";
 import { PromoBanner } from "helpers/promoBanner";
 import useColors from "hooks/useColors";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   LayoutChangeEvent,
   NativeScrollEvent,
   NativeSyntheticEvent,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from "react-native";
 
@@ -35,9 +36,35 @@ interface PromoBannerCarouselProps {
   banners: PromoBanner[];
   onPress: (banner: PromoBanner) => void;
   onDismiss: (banner: PromoBanner) => void;
-  // Reports the card in view, for the viewed event.
+  // Reports the card in view.
   onActiveIndexChange?: (index: number) => void;
+  // Reports a card at least half of which is on screen, with its place in
+  // the carousel. Called again on every check, so the caller dedupes.
+  onCardViewed?: (banner: PromoBanner, position: number) => void;
+  // False while Home is not the screen in front, when nothing is viewed.
+  isActive?: boolean;
+  // Changes when the card may have come into view by other means, such as
+  // Home scrolling, so the card is checked again.
+  viewCheckKey?: number;
 }
+
+/**
+ * Whether at least half of a box is inside the window, top to bottom. The
+ * carousel shows one card at a time, so side to side the active card always
+ * is.
+ */
+export const isHalfVisible = (
+  y: number,
+  height: number,
+  windowHeight: number,
+): boolean => {
+  if (height <= 0) {
+    return false;
+  }
+  const visible = Math.min(y + height, windowHeight) - Math.max(y, 0);
+
+  return visible >= height / 2;
+};
 
 /**
  * Home's banner slot. One banner is a single card. More than one become
@@ -48,8 +75,16 @@ export const PromoBannerCarousel: React.FC<PromoBannerCarouselProps> = ({
   onPress,
   onDismiss,
   onActiveIndexChange,
+  onCardViewed,
+  isActive = true,
+  viewCheckKey = 0,
 }) => {
   const { themeColors } = useColors();
+  const { height: windowHeight } = useWindowDimensions();
+  // The cards alone, without the dots under them: the dots would count
+  // toward the half that has to be on screen.
+  const cardsRef = useRef<View>(null);
+  const [layoutVersion, setLayoutVersion] = useState(0);
   const [pageWidth, setPageWidth] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
   const lastIndex = banners.length - 1;
@@ -66,13 +101,42 @@ export const PromoBannerCarousel: React.FC<PromoBannerCarouselProps> = ({
     }
   }, [hasPages]);
 
+  // A shorter list moves the scroll view to its new last card. The stored
+  // index follows, or it would point past that card when the list grows.
+  useEffect(() => {
+    setActiveIndex((index) => Math.min(index, Math.max(lastIndex, 0)));
+  }, [lastIndex]);
+
   useEffect(() => {
     onActiveIndexChange?.(shownIndex);
   }, [shownIndex, onActiveIndexChange]);
 
   const handleLayout = useCallback((event: LayoutChangeEvent) => {
     setPageWidth(event.nativeEvent.layout.width);
+    setLayoutVersion((version) => version + 1);
   }, []);
+
+  // Checks the card in view each time it changes, the carousel is laid out,
+  // Home comes back to the front, or the caller asks for another look.
+  const shownBanner = banners[shownIndex];
+  useEffect(() => {
+    if (!isActive || !shownBanner || !onCardViewed || layoutVersion === 0) {
+      return;
+    }
+    cardsRef.current?.measureInWindow((_x, y, _width, height) => {
+      if (isHalfVisible(y, height, windowHeight)) {
+        onCardViewed(shownBanner, shownIndex);
+      }
+    });
+  }, [
+    isActive,
+    shownBanner,
+    shownIndex,
+    onCardViewed,
+    layoutVersion,
+    windowHeight,
+    viewCheckKey,
+  ]);
 
   const handleScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -91,7 +155,11 @@ export const PromoBannerCarousel: React.FC<PromoBannerCarouselProps> = ({
 
   if (banners.length === 1) {
     return (
-      <View testID="promo-banner-carousel">
+      <View
+        ref={cardsRef}
+        testID="promo-banner-carousel"
+        onLayout={handleLayout}
+      >
         <PromoBannerCard
           banner={banners[0]}
           onPress={onPress}
@@ -103,24 +171,26 @@ export const PromoBannerCarousel: React.FC<PromoBannerCarouselProps> = ({
 
   return (
     <View testID="promo-banner-carousel" onLayout={handleLayout}>
-      <ScrollView
-        testID="promo-banner-carousel-scroll"
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        onScroll={handleScroll}
-        scrollEventThrottle={16}
-      >
-        {banners.map((banner) => (
-          <View key={banner.id} style={{ width: pageWidth }}>
-            <PromoBannerCard
-              banner={banner}
-              onPress={onPress}
-              onDismiss={onDismiss}
-            />
-          </View>
-        ))}
-      </ScrollView>
+      <View ref={cardsRef} testID="promo-banner-carousel-cards">
+        <ScrollView
+          testID="promo-banner-carousel-scroll"
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          onScroll={handleScroll}
+          scrollEventThrottle={16}
+        >
+          {banners.map((banner) => (
+            <View key={banner.id} style={{ width: pageWidth }}>
+              <PromoBannerCard
+                banner={banner}
+                onPress={onPress}
+                onDismiss={onDismiss}
+              />
+            </View>
+          ))}
+        </ScrollView>
+      </View>
       <View testID="promo-banner-carousel-dots" style={styles.dots}>
         {banners.map((banner, index) => (
           <View

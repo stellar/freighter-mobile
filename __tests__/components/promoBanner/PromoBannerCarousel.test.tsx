@@ -1,9 +1,13 @@
 import { fireEvent, screen } from "@testing-library/react-native";
-import { PromoBannerCarousel } from "components/promoBanner/PromoBannerCarousel";
+import {
+  isHalfVisible,
+  PromoBannerCarousel,
+} from "components/promoBanner/PromoBannerCarousel";
 import { PromoBanner } from "helpers/promoBanner";
 import { validPayload } from "helpers/promoBanner/fixtures";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
+import { Dimensions, View } from "react-native";
 
 const makeBanner = (id: string): PromoBanner =>
   ({
@@ -132,5 +136,154 @@ describe("PromoBannerCarousel", () => {
     rerender(carousel(banners));
 
     expect(onActiveIndexChange).toHaveBeenLastCalledWith(0);
+  });
+
+  describe("viewed cards", () => {
+    const onCardViewed = jest.fn();
+    const windowHeight = Dimensions.get("window").height;
+    let cardY = 300;
+
+    const layoutEvent = {
+      nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 72 } },
+    };
+
+    const renderViewed = (banners: PromoBanner[], isActive = true) =>
+      renderWithProviders(
+        <PromoBannerCarousel
+          banners={banners}
+          onPress={onPress}
+          onDismiss={onDismiss}
+          onCardViewed={onCardViewed}
+          isActive={isActive}
+        />,
+      );
+
+    beforeEach(() => {
+      cardY = 300;
+      jest
+        .spyOn(View.prototype, "measureInWindow")
+        .mockImplementation((callback) => callback(0, cardY, 300, 72));
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it("counts half a card as visible, and less as not", () => {
+      expect(isHalfVisible(300, 72, 800)).toBe(true);
+      expect(isHalfVisible(-36, 72, 800)).toBe(true);
+      expect(isHalfVisible(-37, 72, 800)).toBe(false);
+      expect(isHalfVisible(764, 72, 800)).toBe(true);
+      expect(isHalfVisible(765, 72, 800)).toBe(false);
+      expect(isHalfVisible(300, 0, 800)).toBe(false);
+    });
+
+    it("reports the card in view once the carousel is laid out", () => {
+      const banners = [makeBanner("a"), makeBanner("b")];
+      renderViewed(banners);
+      expect(onCardViewed).not.toHaveBeenCalled();
+
+      fireEvent(
+        screen.getByTestId("promo-banner-carousel"),
+        "layout",
+        layoutEvent,
+      );
+
+      expect(onCardViewed).toHaveBeenCalledWith(banners[0], 0);
+      expect(onCardViewed).not.toHaveBeenCalledWith(banners[1], 1);
+    });
+
+    it("reports the next card after a swipe to it", () => {
+      const banners = [makeBanner("a"), makeBanner("b")];
+      renderViewed(banners);
+      fireEvent(
+        screen.getByTestId("promo-banner-carousel"),
+        "layout",
+        layoutEvent,
+      );
+
+      fireEvent.scroll(screen.getByTestId("promo-banner-carousel-scroll"), {
+        nativeEvent: { contentOffset: { x: 300, y: 0 } },
+      });
+
+      expect(onCardViewed).toHaveBeenLastCalledWith(banners[1], 1);
+    });
+
+    it("reports nothing for a card scrolled off screen", () => {
+      cardY = windowHeight;
+      renderViewed([makeBanner("a")]);
+
+      fireEvent(
+        screen.getByTestId("promo-banner-carousel"),
+        "layout",
+        layoutEvent,
+      );
+
+      expect(onCardViewed).not.toHaveBeenCalled();
+    });
+
+    it("looks again when asked, for a card that scrolled into view", () => {
+      cardY = windowHeight;
+      const banners = [makeBanner("a")];
+      const element = (viewCheckKey: number) => (
+        <PromoBannerCarousel
+          banners={banners}
+          onPress={onPress}
+          onDismiss={onDismiss}
+          onCardViewed={onCardViewed}
+          viewCheckKey={viewCheckKey}
+        />
+      );
+      const { rerender } = renderWithProviders(element(0));
+      fireEvent(
+        screen.getByTestId("promo-banner-carousel"),
+        "layout",
+        layoutEvent,
+      );
+      expect(onCardViewed).not.toHaveBeenCalled();
+
+      // Home scrolled, and the card is now on screen.
+      cardY = 300;
+      rerender(element(1));
+
+      expect(onCardViewed).toHaveBeenCalledWith(banners[0], 0);
+    });
+
+    it("measures the cards, and leaves the dots under them out", () => {
+      // The whole carousel is the card and its dots. With its top cut off,
+      // half of that box can be on screen while less than half the card is.
+      const measured: (string | undefined)[] = [];
+      jest
+        .spyOn(View.prototype, "measureInWindow")
+        .mockImplementation(function measure(
+          this: { props: { testID?: string } },
+          callback,
+        ) {
+          measured.push(this.props.testID);
+          callback(0, 300, 300, 72);
+        });
+      renderViewed([makeBanner("a"), makeBanner("b")]);
+
+      fireEvent(
+        screen.getByTestId("promo-banner-carousel"),
+        "layout",
+        layoutEvent,
+      );
+
+      expect(measured).toEqual(["promo-banner-carousel-cards"]);
+      expect(onCardViewed).toHaveBeenCalledTimes(1);
+    });
+
+    it("reports nothing while Home is not in front", () => {
+      renderViewed([makeBanner("a")], false);
+
+      fireEvent(
+        screen.getByTestId("promo-banner-carousel"),
+        "layout",
+        layoutEvent,
+      );
+
+      expect(onCardViewed).not.toHaveBeenCalled();
+    });
   });
 });

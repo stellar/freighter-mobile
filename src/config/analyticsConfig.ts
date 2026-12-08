@@ -321,6 +321,19 @@ export enum AnalyticsEvent {
   // carries source (close | continue | back)
   REBRAND_ANNOUNCEMENT_DISMISSED = "rebrand.announcement_dismissed",
 
+  // Remote banners: one set of events for every campaign, keyed by
+  // banner_id. The extension sends the same names and properties.
+  // carries banner_id, position, banner_count
+  PROMO_BANNER_VIEWED = "promo_banner.viewed",
+  // carries banner_id
+  PROMO_BANNER_OPENED = "promo_banner.opened",
+  // carries banner_id, cta_id, action_type (url | screen), destination
+  PROMO_BANNER_CTA_TAPPED = "promo_banner.cta_tapped",
+  // carries banner_id
+  PROMO_BANNER_DISMISSED = "promo_banner.dismissed",
+  // carries banner_id, max_scroll_pct, duration_ms
+  PROMO_BANNER_PAGE_CLOSED = "promo_banner.page_closed",
+
   // Theme picker in Preferences; same name as the extension
   // carries preferred_theme, previous_preferred_theme (system | light | dark)
   THEME_CHANGED = "theme.changed",

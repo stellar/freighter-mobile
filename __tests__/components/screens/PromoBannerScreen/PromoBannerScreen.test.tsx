@@ -1,19 +1,42 @@
 import { useIsFocused } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { act, fireEvent, screen } from "@testing-library/react-native";
+import BigNumber from "bignumber.js";
 import { PromoBannerScreen } from "components/screens/PromoBannerScreen";
+import { getScrollPct } from "components/screens/PromoBannerScreen/PromoBannerScreen";
 import { NETWORKS } from "config/constants";
 import { ROOT_NAVIGATOR_ROUTES, RootStackParamList } from "config/routes";
 import { useAuthenticationStore } from "ducks/auth";
+import { useBalancesStore } from "ducks/balances";
 import { useRemoteConfigStore } from "ducks/remoteConfig";
 import { PromoBanner } from "helpers/promoBanner";
 import { validPayload } from "helpers/promoBanner/fixtures";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
+import {
+  trackPromoBannerCtaTapped,
+  trackPromoBannerOpened,
+  trackPromoBannerPageClosed,
+} from "services/analytics/promoBanner";
 
 jest.mock("@react-native-async-storage/async-storage");
 
 const mockUseIsFocused = useIsFocused as jest.Mock;
+
+jest.mock("services/analytics/promoBanner", () => ({
+  trackPromoBannerOpened: jest.fn(),
+  trackPromoBannerCtaTapped: jest.fn(),
+  trackPromoBannerPageClosed: jest.fn(),
+}));
+
+const mockRunBannerAction = jest.fn();
+jest.mock("hooks/useBannerActionRunner", () => ({
+  useBannerActionRunner: () => mockRunBannerAction,
+}));
+
+const mockOpened = trackPromoBannerOpened as jest.Mock;
+const mockCtaTapped = trackPromoBannerCtaTapped as jest.Mock;
+const mockPageClosed = trackPromoBannerPageClosed as jest.Mock;
 
 type ScreenProps = NativeStackScreenProps<
   RootStackParamList,
@@ -53,17 +76,34 @@ const renderScreen = (bannerId: string, navigation = makeNavigation()) => {
     },
   } as unknown as ScreenProps;
 
-  renderWithProviders(<PromoBannerScreen {...props} />);
+  const view = renderWithProviders(<PromoBannerScreen {...props} />);
 
-  return navigation;
+  return Object.assign(navigation, { unmount: view.unmount });
 };
+
+const ACCOUNT = "GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA";
 
 describe("PromoBannerScreen", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    useAuthenticationStore.setState({ network: NETWORKS.PUBLIC });
-    useRemoteConfigStore.setState({ promoBanners: [makeBanner()] });
+    // An account that can use every screen a button opens.
+    useAuthenticationStore.setState({
+      network: NETWORKS.PUBLIC,
+      account: { publicKey: ACCOUNT } as never,
+    });
+    useBalancesStore.setState({
+      balances: { XLM: { total: new BigNumber(10) } } as never,
+      isFunded: true,
+      fetchedPublicKey: ACCOUNT,
+      fetchedNetwork: NETWORKS.PUBLIC,
+    });
+    useRemoteConfigStore.setState({
+      promoBanners: [makeBanner()],
+      swap_enabled: true,
+      discover_enabled: true,
+    });
     mockUseIsFocused.mockReturnValue(true);
+    mockRunBannerAction.mockReturnValue(true);
   });
 
   it("draws the page of the banner the route names", () => {
@@ -165,5 +205,168 @@ describe("PromoBannerScreen", () => {
 
     expect(screen.queryByTestId("promo-banner-page")).toBeNull();
     expect(navigation.goBack).toHaveBeenCalledTimes(1);
+  });
+
+  describe("engagement events", () => {
+    const scrollTo = (y: number) =>
+      fireEvent.scroll(screen.getByTestId("promo-banner-page-scroll"), {
+        nativeEvent: {
+          contentOffset: { x: 0, y },
+          contentSize: { width: 390, height: 2000 },
+          layoutMeasurement: { width: 390, height: 800 },
+        },
+      });
+
+    it("works out how far down the page the window has reached", () => {
+      expect(
+        getScrollPct({ offsetY: 0, contentHeight: 2000, viewportHeight: 800 }),
+      ).toBe(40);
+      expect(
+        getScrollPct({
+          offsetY: 1200,
+          contentHeight: 2000,
+          viewportHeight: 800,
+        }),
+      ).toBe(100);
+      expect(
+        getScrollPct({ offsetY: 0, contentHeight: 600, viewportHeight: 800 }),
+      ).toBe(100);
+      expect(
+        getScrollPct({ offsetY: 0, contentHeight: 0, viewportHeight: 800 }),
+      ).toBe(0);
+    });
+
+    it("reports the page opening once", () => {
+      renderScreen("ethena");
+
+      expect(mockOpened).toHaveBeenCalledTimes(1);
+      expect(mockOpened).toHaveBeenCalledWith("ethena");
+      expect(mockPageClosed).not.toHaveBeenCalled();
+    });
+
+    it("reports nothing for a banner that cannot be opened", () => {
+      renderScreen("missing");
+
+      expect(mockOpened).not.toHaveBeenCalled();
+    });
+
+    it("reports a button tap, then runs its action", () => {
+      renderScreen("ethena");
+      const button = validPayload.page?.items[0].buttons[0];
+
+      fireEvent.press(screen.getByTestId(`promo-banner-button-${button?.id}`));
+
+      expect(mockCtaTapped).toHaveBeenCalledWith({
+        bannerId: "ethena",
+        ctaId: button?.id,
+        action: button?.action,
+      });
+      expect(mockRunBannerAction).toHaveBeenCalledWith(button?.action, {
+        bannerId: "ethena",
+        ctaId: button?.id,
+      });
+    });
+
+    it("ends the visit when a wallet screen opens over the page, and starts another on the way back", () => {
+      const now = jest.spyOn(Date, "now").mockReturnValue(1_000);
+      const navigation = makeNavigation();
+      const props = {
+        navigation,
+        route: {
+          key: "promo-banner",
+          name: ROOT_NAVIGATOR_ROUTES.PROMO_BANNER_SCREEN,
+          params: { bannerId: "ethena" },
+        },
+      } as unknown as ScreenProps;
+      const view = renderWithProviders(<PromoBannerScreen {...props} />);
+      scrollTo(600);
+
+      // Swap opens over the page.
+      now.mockReturnValue(3_000);
+      mockUseIsFocused.mockReturnValue(false);
+      view.rerender(<PromoBannerScreen {...props} />);
+
+      expect(mockPageClosed).toHaveBeenCalledTimes(1);
+      expect(mockPageClosed).toHaveBeenCalledWith({
+        bannerId: "ethena",
+        maxScrollPct: 70,
+        durationMs: 2_000,
+      });
+
+      // A minute later the user is back. That minute is not time on the page.
+      now.mockReturnValue(63_000);
+      mockUseIsFocused.mockReturnValue(true);
+      view.rerender(<PromoBannerScreen {...props} />);
+      expect(mockOpened).toHaveBeenCalledTimes(2);
+
+      now.mockReturnValue(64_000);
+      view.unmount();
+
+      expect(mockPageClosed).toHaveBeenCalledTimes(2);
+      // The page is where it was left, so this visit starts from there.
+      expect(mockPageClosed).toHaveBeenLastCalledWith({
+        bannerId: "ethena",
+        maxScrollPct: 70,
+        durationMs: 1_000,
+      });
+      now.mockRestore();
+    });
+
+    it("reports no tap for an action the runner did not run", () => {
+      mockRunBannerAction.mockReturnValue(false);
+      renderScreen("ethena");
+
+      fireEvent.press(screen.getByTestId("promo-banner-button-swap_usde"));
+
+      expect(mockRunBannerAction).toHaveBeenCalledTimes(1);
+      expect(mockCtaTapped).not.toHaveBeenCalled();
+    });
+
+    it("starts no visit for a page whose banner went away under another screen", () => {
+      const navigation = makeNavigation();
+      const props = {
+        navigation,
+        route: {
+          key: "promo-banner",
+          name: ROOT_NAVIGATOR_ROUTES.PROMO_BANNER_SCREEN,
+          params: { bannerId: "ethena" },
+        },
+      } as unknown as ScreenProps;
+      const view = renderWithProviders(<PromoBannerScreen {...props} />);
+
+      // Swap opens over the page, and the flag is switched off meanwhile.
+      mockUseIsFocused.mockReturnValue(false);
+      view.rerender(<PromoBannerScreen {...props} />);
+      act(() => {
+        useRemoteConfigStore.setState({ promoBanners: [] });
+      });
+      expect(mockPageClosed).toHaveBeenCalledTimes(1);
+
+      // Back on the page, which is still drawn while it closes itself.
+      mockUseIsFocused.mockReturnValue(true);
+      view.rerender(<PromoBannerScreen {...props} />);
+
+      expect(navigation.goBack).toHaveBeenCalledTimes(1);
+      expect(mockOpened).toHaveBeenCalledTimes(1);
+      expect(mockPageClosed).toHaveBeenCalledTimes(1);
+    });
+
+    it("reports the deepest scroll and the time open when the page closes", () => {
+      const now = jest.spyOn(Date, "now").mockReturnValue(1_000);
+      const { unmount } = renderScreen("ethena");
+
+      scrollTo(600);
+      scrollTo(200);
+      now.mockReturnValue(4_500);
+      unmount();
+
+      expect(mockPageClosed).toHaveBeenCalledTimes(1);
+      expect(mockPageClosed).toHaveBeenCalledWith({
+        bannerId: "ethena",
+        maxScrollPct: 70,
+        durationMs: 3_500,
+      });
+      now.mockRestore();
+    });
   });
 });

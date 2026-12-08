@@ -108,6 +108,9 @@ export interface SwapSuccessEvent {
   isSwap: true;
   /** Entry-point tag ("token_details" or "earn"); omitted from the payload when absent */
   source?: string;
+  /** The remote banner and button the swap was opened from, with source "promo_banner". */
+  bannerId?: string;
+  ctaId?: string;
   volume?: SwapVolume;
 }
 

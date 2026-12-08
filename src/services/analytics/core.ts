@@ -543,6 +543,13 @@ const UNTHROTTLED_EVENTS: ReadonlySet<AnalyticsEventName> = new Set([
   AnalyticsEvent.TOKEN_CHART_BRUSHED,
   // Each pick is a distinct change; quick consecutive picks must all report.
   AnalyticsEvent.THEME_CHANGED,
+  // One event per banner: two cards viewed or dismissed in quick succession
+  // must both report. Each is deduped where it is sent.
+  AnalyticsEvent.PROMO_BANNER_VIEWED,
+  AnalyticsEvent.PROMO_BANNER_OPENED,
+  AnalyticsEvent.PROMO_BANNER_CTA_TAPPED,
+  AnalyticsEvent.PROMO_BANNER_DISMISSED,
+  AnalyticsEvent.PROMO_BANNER_PAGE_CLOSED,
 ]);
 
 const getThrottleKey = (

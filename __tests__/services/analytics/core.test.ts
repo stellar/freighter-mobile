@@ -1200,3 +1200,44 @@ describe("domain event catalog (#2883)", () => {
       });
   });
 });
+
+describe("promo banner events and the throttle", () => {
+  // The throttle keeps only the last call for an event name in its window.
+  // Two cards viewed or dismissed in quick succession are two events.
+  const THROTTLE_DELAY_MS = 500;
+
+  // eslint-disable-next-line global-require, @typescript-eslint/no-var-requires
+  const constantsMock = require("services/analytics/constants");
+  // eslint-disable-next-line global-require, @typescript-eslint/no-var-requires
+  const amplitudeMock = require("@amplitude/analytics-react-native");
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    constantsMock.ANALYTICS_CONFIG.THROTTLE_DUPLICATE_EVENTS = true;
+    initAnalytics();
+    (amplitudeMock.track as jest.Mock).mockClear();
+  });
+  afterEach(() => {
+    jest.runOnlyPendingTimers();
+    jest.useRealTimers();
+    constantsMock.ANALYTICS_CONFIG.THROTTLE_DUPLICATE_EVENTS = false;
+  });
+
+  it.each([
+    AnalyticsEvent.PROMO_BANNER_VIEWED,
+    AnalyticsEvent.PROMO_BANNER_OPENED,
+    AnalyticsEvent.PROMO_BANNER_CTA_TAPPED,
+    AnalyticsEvent.PROMO_BANNER_DISMISSED,
+    AnalyticsEvent.PROMO_BANNER_PAGE_CLOSED,
+  ])("sends %s for each of two banners in a row", (event) => {
+    track(event, { banner_id: "blend" });
+    track(event, { banner_id: "ethena" });
+
+    jest.advanceTimersByTime(THROTTLE_DELAY_MS + 1);
+
+    const bannerIds = (amplitudeMock.track as jest.Mock).mock.calls
+      .filter((call) => call[0] === event)
+      .map((call) => (call[1] as { banner_id: string }).banner_id);
+    expect(bannerIds).toEqual(["blend", "ethena"]);
+  });
+});

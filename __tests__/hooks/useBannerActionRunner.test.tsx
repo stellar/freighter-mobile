@@ -249,6 +249,22 @@ describe("useBannerActionRunner", () => {
     expect(mockOpenInAppBrowser).toHaveBeenCalledTimes(1);
   });
 
+  it("says whether the action ran, so only real taps are counted", () => {
+    const { result } = renderHook(() => useBannerActionRunner());
+    const link: BannerAction = { type: "url", url: "https://docs.ethena.fi/" };
+
+    expect(result.current(link, ATTRIBUTION)).toBe(true);
+    // The same press landing twice.
+    expect(result.current(link, ATTRIBUTION)).toBe(false);
+
+    // A screen the account cannot use.
+    useRemoteConfigStore.setState({ swap_enabled: false });
+    const { result: other } = renderHook(() => useBannerActionRunner());
+    expect(other.current({ type: "screen", screen: "swap" }, ATTRIBUTION)).toBe(
+      false,
+    );
+  });
+
   it("opens Add token empty when no term is given", () => {
     run({ type: "screen", screen: "add_token" });
 

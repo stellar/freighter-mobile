@@ -79,6 +79,12 @@ const styles = StyleSheet.create({
   },
 });
 
+export interface ShowcaseScrollInfo {
+  offsetY: number;
+  contentHeight: number;
+  viewportHeight: number;
+}
+
 interface ShowcasePageViewProps {
   banner: PromoBanner;
   page: ShowcasePage;
@@ -87,6 +93,7 @@ interface ShowcasePageViewProps {
   onAction: (action: BannerAction, ctaId: string) => void;
   // How to offer a button or the footer link. Without it all are usable.
   getActionAvailability?: (action: BannerAction) => BannerActionAvailability;
+  onScrollInfo?: (info: ShowcaseScrollInfo) => void;
   // Time the route takes to fade in, which the entrance waits out.
   entranceDelayMs?: number;
 }
@@ -107,6 +114,7 @@ export const ShowcasePageView: React.FC<ShowcasePageViewProps> = ({
   onClose,
   onAction,
   getActionAvailability,
+  onScrollInfo,
   entranceDelayMs,
 }) => {
   const fadeId = useId();
@@ -140,11 +148,36 @@ export const ShowcasePageView: React.FC<ShowcasePageViewProps> = ({
   const showsThemeImage =
     !!layers.imageUrl && failedImageUrl !== layers.imageUrl;
 
+  // The scroll view's sizes, so how much of the page is in view can be
+  // reported before the first scroll event.
+  const scrollInfo = useRef<ShowcaseScrollInfo>({
+    offsetY: 0,
+    contentHeight: 0,
+    viewportHeight: 0,
+  });
+  const reportScrollInfo = useCallback(
+    (change: Partial<ShowcaseScrollInfo>) => {
+      scrollInfo.current = { ...scrollInfo.current, ...change };
+      const { contentHeight, viewportHeight } = scrollInfo.current;
+      if (contentHeight > 0 && viewportHeight > 0) {
+        onScrollInfo?.(scrollInfo.current);
+      }
+    },
+    [onScrollInfo],
+  );
+
   const handleScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      setIsScrolled(event.nativeEvent.contentOffset.y > 0);
+      const { contentOffset, contentSize, layoutMeasurement } =
+        event.nativeEvent;
+      setIsScrolled(contentOffset.y > 0);
+      reportScrollInfo({
+        offsetY: contentOffset.y,
+        contentHeight: contentSize.height,
+        viewportHeight: layoutMeasurement.height,
+      });
     },
-    [],
+    [reportScrollInfo],
   );
 
   const handleCuePress = useCallback(() => {
@@ -200,6 +233,12 @@ export const ShowcasePageView: React.FC<ShowcasePageViewProps> = ({
         testID="promo-banner-page-scroll"
         onScroll={handleScroll}
         scrollEventThrottle={16}
+        onLayout={(event: LayoutChangeEvent) =>
+          reportScrollInfo({ viewportHeight: event.nativeEvent.layout.height })
+        }
+        onContentSizeChange={(_width: number, height: number) =>
+          reportScrollInfo({ contentHeight: height })
+        }
       >
         {showsThemeImage && (
           <View
