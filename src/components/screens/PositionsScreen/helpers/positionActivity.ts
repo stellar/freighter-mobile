@@ -91,7 +91,6 @@ interface BlendRequest {
   request_type: number | bigint;
 }
 
-/** The contract call an operation made, read from its transaction envelope. */
 /**
  * Whether a decoded request has Blend's shape. Any contract can be listed as
  * a pool, and its calls can reach the account's History, so its arguments
@@ -115,6 +114,7 @@ const isBlendRequest = (value: unknown): value is BlendRequest => {
   );
 };
 
+/** The contract call an operation made, read from its transaction envelope. */
 const getInvocation = (envelopeXdr: string, networkPassphrase: string) => {
   try {
     const parsed = TransactionBuilder.fromXdr(envelopeXdr, networkPassphrase);
