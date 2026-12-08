@@ -36,6 +36,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
       name: Notification.Name("FreighterPrivacyShieldHide"),
       object: nil
     )
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(handleBiometricPromptChange(_:)),
+      name: Notification.Name("FreighterBiometricPromptChange"),
+      object: nil
+    )
 
     return true
   }
@@ -48,14 +54,25 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
   }
 
+  // Posted on the main thread by the PrivacyShield module before it resolves,
+  // so the flag is set before JS starts the prompt.
+  @objc private func handleBiometricPromptChange(_ notification: Notification) {
+    let active = notification.userInfo?["active"] as? Bool ?? false
+    biometricPromptActiveUntil =
+      active ? Date().addingTimeInterval(Self.biometricPromptMaxDuration) : nil
+  }
+
   // Privacy shield: cover wallet content with the Varial lockup when the app is
   // backgrounded, so the OS app-switcher snapshot never reveals it. SceneDelegate
   // raises it from sceneWillResignActive: the app switcher shows the app's live
   // view while it is only inactive, before didEnterBackground ever fires.
   //
-  // If the app returns to active without having backgrounded (Face ID prompt,
-  // Control Center, a switcher peek), the shield drops at once: JS doesn't
-  // record a background on "inactive", so there is no lock decision to wait for.
+  // Exception: the app's own Face ID prompt also makes it inactive, so JS flags
+  // the prompt and the inactive raise is skipped while it's open.
+  //
+  // If the app returns to active without having backgrounded (Control Center,
+  // a switcher peek), the shield drops at once: JS doesn't record a background
+  // on "inactive", so there is no lock decision to wait for.
   //
   // After a real background, the shield stays up until JS finishes the
   // auto-lock decision and calls PrivacyShield.hide() (the PrivacyShield pod
@@ -70,6 +87,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
   // True once the app has backgrounded since the shield went up; cleared when
   // the shield is hidden.
   private var privacyShieldNeedsLockDecision = false
+  // Set while the app's own Face ID prompt is open. Expires on its own so a
+  // missed clear from JS can't disable the inactive shield for long.
+  private var biometricPromptActiveUntil: Date?
+  private static let biometricPromptMaxDuration: TimeInterval = 30
 
   /// The shield's own view: the Varial lockup on the page colour, built in
   /// code rather than reusing BootSplash.storyboard. That storyboard is a
@@ -103,14 +124,19 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
   // Called from SceneDelegate.sceneWillResignActive and sceneDidEnterBackground.
   func showPrivacyShield(in windowScene: UIWindowScene, backgrounded: Bool) {
-    if backgrounded { privacyShieldNeedsLockDecision = true }
+    if backgrounded {
+      privacyShieldNeedsLockDecision = true
+      biometricPromptActiveUntil = nil
+    } else if let until = biometricPromptActiveUntil, Date() < until {
+      return
+    }
     // Cancel any fallback timer pending from a previous resume so it can't fire
     // during this new inactive/background period and tear down the shield.
     privacyShieldFallbackTimer?.invalidate()
     privacyShieldFallbackTimer = nil
 
     if let shield = privacyWindow {
-      // Still up on this scene from the previous background.
+      // Still up on this scene from an earlier inactive or background.
       if shield.windowScene === windowScene { return }
       // Left on a scene UIKit has since disconnected, where it covers nothing.
       shield.isHidden = true
@@ -129,10 +155,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
   // Called from SceneDelegate.sceneDidBecomeActive.
   func privacyShieldSceneDidBecomeActive() {
     guard privacyWindow != nil else { return }
-    guard privacyShieldNeedsLockDecision else {
-      hidePrivacyShield()
-      return
-    }
+    if !privacyShieldNeedsLockDecision { hidePrivacyShield() }
+    // Backup for both paths, so the shield can't stay up if JS never calls hide().
+    guard privacyWindow != nil else { return }
     privacyShieldFallbackTimer?.invalidate()
     privacyShieldFallbackTimer = Timer.scheduledTimer(
       withTimeInterval: Self.privacyShieldFallbackTimeout,
@@ -147,7 +172,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
   func hidePrivacyShield() {
     // Only reveal while the app is actually active: a JS hide() or fallback
     // timer that lands during a background bounce must not expose the wallet.
-    guard UIApplication.shared.applicationState == .active else { return }
+    // Checks the scene, not UIApplication.applicationState, which still reads
+    // .inactive inside sceneDidBecomeActive.
+    guard privacyWindow?.windowScene?.activationState == .foregroundActive else { return }
     privacyShieldFallbackTimer?.invalidate()
     privacyShieldFallbackTimer = nil
     privacyWindow?.isHidden = true

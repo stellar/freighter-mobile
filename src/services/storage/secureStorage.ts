@@ -1,4 +1,5 @@
 import { logger } from "config/logger";
+import { withBiometricPrompt } from "helpers/privacyShield";
 import ReactNativeBiometrics from "react-native-biometrics";
 import * as Keychain from "react-native-keychain";
 import {
@@ -125,10 +126,13 @@ export const createSecureStorage = (serviceName: string) => ({
     try {
       // If explicit biometric prompt is provided, show it first (works for both iOS and Android)
       if (options?.explicitBiometricPrompt) {
-        const hasVerified = await rnBiometrics.simplePrompt({
-          promptMessage: options.explicitBiometricPrompt.title,
-          cancelButtonText: options.explicitBiometricPrompt.cancel,
-        });
+        const { title, cancel } = options.explicitBiometricPrompt;
+        const hasVerified = await withBiometricPrompt(() =>
+          rnBiometrics.simplePrompt({
+            promptMessage: title,
+            cancelButtonText: cancel,
+          }),
+        );
         if (!hasVerified.success) {
           return false;
         }
