@@ -69,15 +69,20 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     RCTLinkingManager.application(UIApplication.shared, open: url, options: [:])
   }
 
-  // Privacy shield, owned by AppDelegate. didEnterBackground, not
-  // willResignActive, so Face ID prompts and Control Center don't raise it.
+  // Privacy shield, owned by AppDelegate. Raised on willResignActive so the
+  // app switcher never shows the live wallet.
+  func sceneWillResignActive(_ scene: UIScene) {
+    guard let windowScene = scene as? UIWindowScene else { return }
+    appDelegate?.showPrivacyShield(in: windowScene, backgrounded: false)
+  }
+
   func sceneDidEnterBackground(_ scene: UIScene) {
     guard let windowScene = scene as? UIWindowScene else { return }
-    appDelegate?.showPrivacyShield(in: windowScene)
+    appDelegate?.showPrivacyShield(in: windowScene, backgrounded: true)
   }
 
   func sceneDidBecomeActive(_ scene: UIScene) {
-    appDelegate?.schedulePrivacyShieldFallbackHide()
+    appDelegate?.privacyShieldSceneDidBecomeActive()
   }
 
   // Linking.getInitialURL() reads a cold launch's URL from the launch options,

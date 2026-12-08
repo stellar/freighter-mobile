@@ -50,12 +50,14 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
   // Privacy shield: cover wallet content with the Varial lockup when the app is
   // backgrounded, so the OS app-switcher snapshot never reveals it. SceneDelegate
-  // raises it from sceneDidEnterBackground (not sceneWillResignActive) so it
-  // does NOT trigger for the Face ID prompt / control center, which only make
-  // the app inactive — the snapshot is still taken after didEnterBackground,
-  // so it's in time.
+  // raises it from sceneWillResignActive: the app switcher shows the app's live
+  // view while it is only inactive, before didEnterBackground ever fires.
   //
-  // The shield stays up after the app becomes active until JS finishes the
+  // If the app returns to active without having backgrounded (Face ID prompt,
+  // Control Center, a switcher peek), the shield drops at once: JS doesn't
+  // record a background on "inactive", so there is no lock decision to wait for.
+  //
+  // After a real background, the shield stays up until JS finishes the
   // auto-lock decision and calls PrivacyShield.hide() (the PrivacyShield pod
   // posts the FreighterPrivacyShieldHide notification observed above), so a
   // soft-lock overlay can mount before the wallet is revealed (no flash of
@@ -65,6 +67,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
   private var privacyWindow: UIWindow?
   private var privacyShieldFallbackTimer: Timer?
   private static let privacyShieldFallbackTimeout: TimeInterval = 1.0
+  // True once the app has backgrounded since the shield went up; cleared when
+  // the shield is hidden.
+  private var privacyShieldNeedsLockDecision = false
 
   /// The shield's own view: the Varial lockup on the page colour, built in
   /// code rather than reusing BootSplash.storyboard. That storyboard is a
@@ -96,11 +101,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     return controller
   }
 
-  // Called from SceneDelegate.sceneDidEnterBackground.
-  func showPrivacyShield(in windowScene: UIWindowScene) {
+  // Called from SceneDelegate.sceneWillResignActive and sceneDidEnterBackground.
+  func showPrivacyShield(in windowScene: UIWindowScene, backgrounded: Bool) {
+    if backgrounded { privacyShieldNeedsLockDecision = true }
     // Cancel any fallback timer pending from a previous resume so it can't fire
-    // during this new background period and tear down the shield we just want
-    // to keep up.
+    // during this new inactive/background period and tear down the shield.
     privacyShieldFallbackTimer?.invalidate()
     privacyShieldFallbackTimer = nil
 
@@ -122,8 +127,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
   }
 
   // Called from SceneDelegate.sceneDidBecomeActive.
-  func schedulePrivacyShieldFallbackHide() {
+  func privacyShieldSceneDidBecomeActive() {
     guard privacyWindow != nil else { return }
+    guard privacyShieldNeedsLockDecision else {
+      hidePrivacyShield()
+      return
+    }
     privacyShieldFallbackTimer?.invalidate()
     privacyShieldFallbackTimer = Timer.scheduledTimer(
       withTimeInterval: Self.privacyShieldFallbackTimeout,
@@ -143,6 +152,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     privacyShieldFallbackTimer = nil
     privacyWindow?.isHidden = true
     privacyWindow = nil
+    privacyShieldNeedsLockDecision = false
   }
 }
 
