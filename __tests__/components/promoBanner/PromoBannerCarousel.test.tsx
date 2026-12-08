@@ -249,6 +249,31 @@ describe("PromoBannerCarousel", () => {
       expect(onCardViewed).toHaveBeenCalledWith(banners[0], 0);
     });
 
+    it("measures the cards, and leaves the dots under them out", () => {
+      // The whole carousel is the card and its dots. With its top cut off,
+      // half of that box can be on screen while less than half the card is.
+      const measured: (string | undefined)[] = [];
+      jest
+        .spyOn(View.prototype, "measureInWindow")
+        .mockImplementation(function measure(
+          this: { props: { testID?: string } },
+          callback,
+        ) {
+          measured.push(this.props.testID);
+          callback(0, 300, 300, 72);
+        });
+      renderViewed([makeBanner("a"), makeBanner("b")]);
+
+      fireEvent(
+        screen.getByTestId("promo-banner-carousel"),
+        "layout",
+        layoutEvent,
+      );
+
+      expect(measured).toEqual(["promo-banner-carousel-cards"]);
+      expect(onCardViewed).toHaveBeenCalledTimes(1);
+    });
+
     it("reports nothing while Home is not in front", () => {
       renderViewed([makeBanner("a")], false);
 

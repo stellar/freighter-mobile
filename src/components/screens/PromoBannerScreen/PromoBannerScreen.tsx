@@ -93,11 +93,14 @@ export const PromoBannerScreen: React.FC<PromoBannerScreenProps> = ({
   // when the user leaves it, by any route: the ✕, the back gesture, the
   // page closing itself, or a wallet screen opening over it. Coming back
   // from that screen is another visit.
-  const hasPage = !!banner?.page;
+  //
+  // A visit needs the live banner. The page stays drawn from the last one
+  // while it closes after its flag went away, and that is not a visit.
+  const hasLivePage = !!liveBanner?.page;
   const scrollPct = useRef(0);
   const maxScrollPct = useRef(0);
   useEffect(() => {
-    if (!hasPage || !isFocused) {
+    if (!hasLivePage || !isFocused) {
       return undefined;
     }
     const openedAt = Date.now();
@@ -113,7 +116,7 @@ export const PromoBannerScreen: React.FC<PromoBannerScreenProps> = ({
         durationMs: Date.now() - openedAt,
       });
     };
-  }, [bannerId, hasPage, isFocused]);
+  }, [bannerId, hasLivePage, isFocused]);
 
   const handleScrollInfo = useCallback((info: ShowcaseScrollInfo) => {
     scrollPct.current = getScrollPct(info);
@@ -124,8 +127,12 @@ export const PromoBannerScreen: React.FC<PromoBannerScreenProps> = ({
   const runBannerAction = useBannerActionRunner();
   const handleAction = useCallback(
     (action: BannerAction, ctaId: string) => {
-      trackPromoBannerCtaTapped({ bannerId, ctaId, action });
-      runBannerAction(action, { bannerId, ctaId });
+      // Only a tap that did something counts. The runner drops a second
+      // press, and an action whose screen stopped being available after
+      // the button was drawn.
+      if (runBannerAction(action, { bannerId, ctaId })) {
+        trackPromoBannerCtaTapped({ bannerId, ctaId, action });
+      }
     },
     [runBannerAction, bannerId],
   );

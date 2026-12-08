@@ -81,7 +81,9 @@ export const PromoBannerCarousel: React.FC<PromoBannerCarouselProps> = ({
 }) => {
   const { themeColors } = useColors();
   const { height: windowHeight } = useWindowDimensions();
-  const containerRef = useRef<View>(null);
+  // The cards alone, without the dots under them: the dots would count
+  // toward the half that has to be on screen.
+  const cardsRef = useRef<View>(null);
   const [layoutVersion, setLayoutVersion] = useState(0);
   const [pageWidth, setPageWidth] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -121,7 +123,7 @@ export const PromoBannerCarousel: React.FC<PromoBannerCarouselProps> = ({
     if (!isActive || !shownBanner || !onCardViewed || layoutVersion === 0) {
       return;
     }
-    containerRef.current?.measureInWindow((_x, y, _width, height) => {
+    cardsRef.current?.measureInWindow((_x, y, _width, height) => {
       if (isHalfVisible(y, height, windowHeight)) {
         onCardViewed(shownBanner, shownIndex);
       }
@@ -154,7 +156,7 @@ export const PromoBannerCarousel: React.FC<PromoBannerCarouselProps> = ({
   if (banners.length === 1) {
     return (
       <View
-        ref={containerRef}
+        ref={cardsRef}
         testID="promo-banner-carousel"
         onLayout={handleLayout}
       >
@@ -168,29 +170,27 @@ export const PromoBannerCarousel: React.FC<PromoBannerCarouselProps> = ({
   }
 
   return (
-    <View
-      ref={containerRef}
-      testID="promo-banner-carousel"
-      onLayout={handleLayout}
-    >
-      <ScrollView
-        testID="promo-banner-carousel-scroll"
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        onScroll={handleScroll}
-        scrollEventThrottle={16}
-      >
-        {banners.map((banner) => (
-          <View key={banner.id} style={{ width: pageWidth }}>
-            <PromoBannerCard
-              banner={banner}
-              onPress={onPress}
-              onDismiss={onDismiss}
-            />
-          </View>
-        ))}
-      </ScrollView>
+    <View testID="promo-banner-carousel" onLayout={handleLayout}>
+      <View ref={cardsRef} testID="promo-banner-carousel-cards">
+        <ScrollView
+          testID="promo-banner-carousel-scroll"
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          onScroll={handleScroll}
+          scrollEventThrottle={16}
+        >
+          {banners.map((banner) => (
+            <View key={banner.id} style={{ width: pageWidth }}>
+              <PromoBannerCard
+                banner={banner}
+                onPress={onPress}
+                onDismiss={onDismiss}
+              />
+            </View>
+          ))}
+        </ScrollView>
+      </View>
       <View testID="promo-banner-carousel-dots" style={styles.dots}>
         {banners.map((banner, index) => (
           <View
