@@ -1,4 +1,4 @@
-import { fireEvent, within } from "@testing-library/react-native";
+import { act, cleanup, fireEvent, within } from "@testing-library/react-native";
 import { resetMockSheets } from "__tests__/support/bottomSheetMock";
 import {
   expectFrozenSheetOpened,
@@ -22,10 +22,13 @@ import {
 } from "__tests__/support/positionsStore";
 import { PoolPositionScreen } from "components/screens/PositionsScreen";
 import { useBlendCatalogs } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
+import { getThemeColors } from "config/colors";
 import { DEFAULT_PADDING, NETWORKS } from "config/constants";
 import { EARN_ROUTES, ROOT_NAVIGATOR_ROUTES } from "config/routes";
+import { DEFAULT_COLOR_SCHEME } from "config/theme";
 import { useAuthenticationStore } from "ducks/auth";
 import { useEarnStore } from "ducks/earn";
+import { useHistoryStore } from "ducks/history";
 import { usePositionsStore } from "ducks/positions";
 import { useRemoteConfigStore } from "ducks/remoteConfig";
 import { pxValue } from "helpers/dimensions";
@@ -384,6 +387,77 @@ describe("PoolPositionScreen", () => {
     renderScreen();
 
     closedItself();
+  });
+
+  describe("pull to refresh", () => {
+    const { fetchPositions, fetchPools } = usePositionsStore.getState();
+    const { fetchAccountHistory } = useHistoryStore.getState();
+    let mockFetchPositions: jest.Mock;
+    let mockFetchPools: jest.Mock;
+    let mockFetchHistory: jest.Mock;
+
+    beforeEach(() => {
+      mockFetchPositions = jest.fn().mockResolvedValue(null);
+      mockFetchPools = jest.fn().mockResolvedValue(true);
+      mockFetchHistory = jest.fn().mockResolvedValue(undefined);
+      usePositionsStore.setState({
+        fetchPositions: mockFetchPositions,
+        fetchPools: mockFetchPools,
+      });
+      useHistoryStore.setState({ fetchAccountHistory: mockFetchHistory });
+    });
+
+    afterEach(() => {
+      // Unmount first, so nothing reads through the restored stores.
+      cleanup();
+      usePositionsStore.setState({ fetchPositions, fetchPools });
+      useHistoryStore.setState({ fetchAccountHistory });
+    });
+
+    const refreshControl = (screen: ReturnType<typeof renderScreen>) =>
+      screen.getByTestId("pool-position-screen").props.refreshControl.props;
+
+    it("re-reads the positions, History, and the pool's catalog", async () => {
+      setLoadedPositions();
+      const screen = renderScreen();
+
+      await act(async () => {
+        await refreshControl(screen).onRefresh();
+      });
+
+      expect(mockFetchPositions).toHaveBeenCalledWith({
+        publicKey: "GACCOUNT",
+        network: NETWORKS.PUBLIC,
+      });
+      // Its tokens' Activity, read in the background as History's poll does.
+      expect(mockFetchHistory).toHaveBeenCalledWith({
+        publicKey: "GACCOUNT",
+        network: NETWORKS.PUBLIC,
+        isBackgroundRefresh: true,
+      });
+      expect(mockFetchPools).toHaveBeenCalledWith(NETWORKS.PUBLIC);
+    });
+
+    it("reads no catalog for a pool Earn doesn't offer", async () => {
+      setLoadedPositions([poolPosition({ poolId: OTHER_POOL_ID })]);
+      const screen = renderScreen(OTHER_POOL_ID);
+
+      await act(async () => {
+        await refreshControl(screen).onRefresh();
+      });
+
+      expect(mockFetchPositions).toHaveBeenCalled();
+      expect(mockFetchPools).not.toHaveBeenCalled();
+    });
+
+    it("tints its spinner as Home's pull does", () => {
+      setLoadedPositions();
+      const screen = renderScreen();
+
+      expect(refreshControl(screen).tintColor).toBe(
+        getThemeColors(DEFAULT_COLOR_SCHEME).secondary,
+      );
+    });
   });
 
   it("stays open while this account's positions haven't loaded", () => {

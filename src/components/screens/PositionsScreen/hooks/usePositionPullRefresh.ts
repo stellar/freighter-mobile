@@ -4,10 +4,10 @@ import { usePositionsStore } from "ducks/positions";
 import { useCallback, useState } from "react";
 
 /**
- * A token position screen's pull to refresh: it reads the account's positions
- * and History, where Activity comes from, again, and the pool catalog where
- * `readsCatalog`, for a pool frozen or unfrozen since. History's read takes
- * the balances first.
+ * A position screen's pull to refresh: it reads the account's positions and
+ * History, where a token's Activity comes from, again, and the pool catalog
+ * where `readsCatalog`, for a pool frozen or unfrozen since. History's read
+ * takes the balances first.
  *
  * The spinner outlasts the reads by `DEFAULT_REFRESH_DELAY`, as History's
  * pull does, so a quick read doesn't flicker it. A failed read ends it too:

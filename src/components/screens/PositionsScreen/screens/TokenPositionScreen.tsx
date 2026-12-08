@@ -228,6 +228,7 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
             onRefresh={() => {
               refresh();
             }}
+            tintColor={themeColors.secondary}
           />
         }
         testID="token-position-screen"

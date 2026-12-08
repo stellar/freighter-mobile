@@ -32,8 +32,10 @@ import {
 import BigNumber from "bignumber.js";
 import { TokenPositionScreen } from "components/screens/PositionsScreen";
 import { useBlendCatalogs } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
+import { getThemeColors } from "config/colors";
 import { NETWORKS } from "config/constants";
 import { EARN_ROUTES, ROOT_NAVIGATOR_ROUTES } from "config/routes";
+import { DEFAULT_COLOR_SCHEME } from "config/theme";
 import { useAuthenticationStore } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
 import { useEarnStore } from "ducks/earn";
@@ -402,6 +404,14 @@ describe("TokenPositionScreen", () => {
 
     const refreshControl = (screen: ReturnType<typeof renderScreen>) =>
       screen.getByTestId("token-position-screen").props.refreshControl.props;
+
+    it("tints its spinner as Home's pull does", () => {
+      const screen = renderScreen();
+
+      expect(refreshControl(screen).tintColor).toBe(
+        getThemeColors(DEFAULT_COLOR_SCHEME).secondary,
+      );
+    });
 
     it("re-reads the positions, History, and the pool's catalog", async () => {
       const screen = renderScreen();

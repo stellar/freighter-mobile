@@ -32,6 +32,7 @@ import { useCloseWhenGone } from "components/screens/PositionsScreen/hooks/useCl
 import { useIsEarnDepositAvailable } from "components/screens/PositionsScreen/hooks/useEarnAvailability";
 import { useEarnEntry } from "components/screens/PositionsScreen/hooks/useEarnEntry";
 import { usePoolPosition } from "components/screens/PositionsScreen/hooks/usePoolPosition";
+import { usePositionPullRefresh } from "components/screens/PositionsScreen/hooks/usePositionPullRefresh";
 import { Text } from "components/sds/Typography";
 import { isEarnSupportedPool } from "config/blend";
 import { DEFAULT_PADDING } from "config/constants";
@@ -39,8 +40,14 @@ import { ROOT_NAVIGATOR_ROUTES, RootStackParamList } from "config/routes";
 import { pxValue } from "helpers/dimensions";
 import { formatTokenOrUnknown } from "helpers/formatAmount";
 import useAppTranslation from "hooks/useAppTranslation";
+import useColors from "hooks/useColors";
 import React, { useCallback, useState } from "react";
-import { LayoutChangeEvent, ScrollView, View } from "react-native";
+import {
+  LayoutChangeEvent,
+  RefreshControl,
+  ScrollView,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   POOL_FROZEN_INFO_SOURCE,
@@ -61,7 +68,9 @@ type PoolPositionScreenProps = NativeStackScreenProps<
  * position. A frozen pool adds a line saying deposits are limited, which opens
  * the reason. It reads the live positions, so a refresh updates it in place,
  * and it closes when a refresh drops the pool (fully withdrawn) or Positions
- * go away (the flag, or a network without Earn).
+ * go away (the flag, or a network without Earn). Pulling it down reads the
+ * positions and its tokens' Activity again, and in Earn's pool the pool's
+ * status too (see `usePositionPullRefresh`).
  *
  * In the pool Earn offers, with the `earn_deposit` flag on, Deposit is pinned
  * to the bottom, and opens Earn's token picker for another deposit. Unlike a
@@ -75,12 +84,26 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
 }) => {
   const { poolId } = route.params;
   const { t } = useAppTranslation();
+  const { themeColors } = useColors();
   const { bottom: bottomInset } = useSafeAreaInsets();
-  const { networkDetails, isAvailable, hasLoaded, position, rows } =
-    usePoolPosition(poolId);
+  const {
+    account,
+    network,
+    networkDetails,
+    isAvailable,
+    hasLoaded,
+    position,
+    rows,
+  } = usePoolPosition(poolId);
+  const isEarnPool = isEarnSupportedPool(poolId, networkDetails);
   const isEarnDepositAvailable = useIsEarnDepositAvailable();
-  const canDeposit =
-    isEarnDepositAvailable && isEarnSupportedPool(poolId, networkDetails);
+  const canDeposit = isEarnDepositAvailable && isEarnPool;
+
+  const { isRefreshing, refresh } = usePositionPullRefresh({
+    publicKey: account?.publicKey,
+    network,
+    readsCatalog: isEarnPool,
+  });
 
   // A frozen pool takes no deposits. The notice says so whenever it is, as it
   // explains the card's Frozen badge, Deposit offered or not.
@@ -153,6 +176,15 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
           paddingHorizontal: sidePadding,
           paddingBottom: canDeposit ? ctaHeight : bottomInset + sidePadding,
         }}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={() => {
+              refresh();
+            }}
+            tintColor={themeColors.secondary}
+          />
+        }
         testID="pool-position-screen"
       >
         <View className="gap-[12px]">
