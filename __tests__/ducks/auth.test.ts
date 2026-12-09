@@ -1885,6 +1885,80 @@ describe("auth duck", () => {
         );
       });
 
+      it("shows the wipe as running until it ends", async () => {
+        // Welcome holds Create and Import while this is set: a wallet set up
+        // before the wipe ends would be erased by the rest of it.
+        dataStorageMemory[STORAGE_KEYS.ACCOUNT_LIST] = JSON.stringify([
+          mockAccount,
+        ]);
+        secureMemory[SENSITIVE_STORAGE_KEYS.TEMPORARY_STORE] =
+          mockEncryptedData;
+        let finishClearingWebViewData = () => {};
+        (clearAllWebViewData as jest.Mock).mockReturnValueOnce(
+          new Promise<void>((resolve) => {
+            finishClearingWebViewData = resolve;
+          }),
+        );
+
+        act(() => {
+          useAuthenticationStore.setState({
+            authStatus: AUTH_STATUS.LOCKED,
+            logout: originalStoreMethods.logout,
+          });
+        });
+
+        await act(async () => {
+          useAuthenticationStore.getState().logout(true);
+          await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+          });
+        });
+        expect(useAuthenticationStore.getState().isWalletWipeInProgress).toBe(
+          true,
+        );
+
+        await act(async () => {
+          finishClearingWebViewData();
+          await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+          });
+        });
+        expect(useAuthenticationStore.getState().isWalletWipeInProgress).toBe(
+          false,
+        );
+      });
+
+      it("stops showing the wipe as running when it fails", async () => {
+        // Otherwise Welcome would keep Create and Import spinning for good
+        dataStorageMemory[STORAGE_KEYS.ACCOUNT_LIST] = JSON.stringify([
+          mockAccount,
+        ]);
+        secureMemory[SENSITIVE_STORAGE_KEYS.TEMPORARY_STORE] =
+          mockEncryptedData;
+        (clearAllWebViewData as jest.Mock).mockRejectedValueOnce(
+          new Error("Couldn't clear WebView data"),
+        );
+
+        act(() => {
+          useAuthenticationStore.setState({
+            authStatus: AUTH_STATUS.LOCKED,
+            logout: originalStoreMethods.logout,
+          });
+        });
+
+        await act(async () => {
+          useAuthenticationStore.getState().logout(true);
+          await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+          });
+        });
+
+        expect(useAuthenticationStore.getState()).toMatchObject({
+          authStatus: AUTH_STATUS.NOT_AUTHENTICATED,
+          isWalletWipeInProgress: false,
+        });
+      });
+
       it("doesn't lock a wallet created after it", async () => {
         act(() => {
           useAuthenticationStore.setState({

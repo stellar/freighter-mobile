@@ -232,6 +232,14 @@ interface AuthState {
   // jarring when the user just locked it themselves or stepped away. The
   // prompt still fires on cold start and on return from the background.
   suppressBiometricAutoPrompt: boolean;
+  // True while logout(true) wipes the wallet. The wipe moves the app to
+  // onboarding (NOT_AUTHENTICATED) first and clears the old wallet's account
+  // list, temporary store and LOCKED marker afterwards. An auth status read in
+  // between would find that wallet locked and send the app back to the lock
+  // screen, so getAuthStatus keeps NOT_AUTHENTICATED until the wipe ends.
+  // Welcome holds Create and Import meanwhile: a wallet set up before the
+  // wipe ends would be erased by the rest of it.
+  isWalletWipeInProgress: boolean;
   allAccounts: Account[];
 
   // Active account state
@@ -369,6 +377,7 @@ const initialState: Omit<AuthState, "network"> = {
   authStatus: AUTH_STATUS.NOT_AUTHENTICATED,
   isSoftLocked: false,
   suppressBiometricAutoPrompt: false,
+  isWalletWipeInProgress: false,
   allAccounts: [],
   // Active account initial state
   account: null,
@@ -2092,15 +2101,6 @@ export const getUserFacingError = (
 };
 
 /**
- * True while logout(true) wipes the wallet. The wipe moves the app to
- * onboarding (NOT_AUTHENTICATED) first and clears the old wallet's account
- * list, temporary store and LOCKED marker afterwards. An auth status read in
- * between would find that wallet locked and send the app back to the lock
- * screen, so getAuthStatus keeps NOT_AUTHENTICATED until the wipe ends.
- */
-let isWalletWipeInProgress = false;
-
-/**
  * Authentication Store
  *
  * A Zustand store that manages user authentication state and operations.
@@ -2236,8 +2236,6 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
               });
             }
           } else {
-            isWalletWipeInProgress = true;
-
             // Wipe path: clear derived key cache and use resetRoot so the auth screen is
             // visible before the long async cleanup begins.
             clearDerivedKeyCache();
@@ -2256,6 +2254,7 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
               ...initialState,
               authStatus: AUTH_STATUS.NOT_AUTHENTICATED,
               isLoading: true,
+              isWalletWipeInProgress: true,
             });
 
             if (navRef && navRef.isReady()) {
@@ -2309,7 +2308,7 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
             isLoading: false,
           });
         } finally {
-          isWalletWipeInProgress = false;
+          set({ isWalletWipeInProgress: false });
         }
       })();
     }, 0);
@@ -2894,7 +2893,7 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
     // app is still in the wipe's NOT_AUTHENTICATED state: a wipe that never
     // settles mustn't stop the next wallet from locking.
     if (
-      isWalletWipeInProgress &&
+      get().isWalletWipeInProgress &&
       get().authStatus === AUTH_STATUS.NOT_AUTHENTICATED
     ) {
       return AUTH_STATUS.NOT_AUTHENTICATED;
