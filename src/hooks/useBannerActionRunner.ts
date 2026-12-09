@@ -257,6 +257,10 @@ export const useBannerActionRunner = () => {
         openInAppBrowser(action.url).catch(() => {});
         return true;
       }
+      // Closing the page is the page's own business.
+      if (action.type === "close") {
+        return false;
+      }
       return runScreenAction(action, attribution);
     },
     [openInAppBrowser, runScreenAction],

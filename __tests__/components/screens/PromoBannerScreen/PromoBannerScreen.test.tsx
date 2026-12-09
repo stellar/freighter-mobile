@@ -10,7 +10,7 @@ import { useAuthenticationStore } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
 import { useRemoteConfigStore } from "ducks/remoteConfig";
 import { PromoBanner } from "helpers/promoBanner";
-import { validPayload } from "helpers/promoBanner/fixtures";
+import { validPage, validPayload } from "helpers/promoBanner/fixtures";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
 import {
@@ -252,7 +252,7 @@ describe("PromoBannerScreen", () => {
 
     it("reports a button tap, then runs its action", () => {
       renderScreen("ethena");
-      const button = validPayload.page?.items[0].buttons[0];
+      const button = validPage.items[0].buttons[0];
 
       fireEvent.press(screen.getByTestId(`promo-banner-button-${button?.id}`));
 
@@ -349,6 +349,40 @@ describe("PromoBannerScreen", () => {
       expect(navigation.goBack).toHaveBeenCalledTimes(1);
       expect(mockOpened).toHaveBeenCalledTimes(1);
       expect(mockPageClosed).toHaveBeenCalledTimes(1);
+    });
+
+    it("draws a spotlight page, and its close button closes the page", () => {
+      useRemoteConfigStore.setState({
+        promoBanners: [
+          makeBanner({
+            schema_version: 3,
+            page: {
+              type: "spotlight",
+              hero: { title: "Receive USDC across networks" },
+              buttons: [
+                {
+                  id: "later",
+                  style: "secondary",
+                  label: "Maybe later",
+                  action: { type: "close" },
+                },
+              ],
+            },
+          }),
+        ],
+      });
+      const navigation = renderScreen("ethena");
+
+      expect(screen.getByTestId("promo-banner-page-buttons")).toBeTruthy();
+      fireEvent.press(screen.getByTestId("promo-banner-button-later"));
+
+      expect(mockCtaTapped).toHaveBeenCalledWith({
+        bannerId: "ethena",
+        ctaId: "later",
+        action: { type: "close" },
+      });
+      expect(navigation.goBack).toHaveBeenCalledTimes(1);
+      expect(mockRunBannerAction).not.toHaveBeenCalled();
     });
 
     it("reports the deepest scroll and the time open when the page closes", () => {

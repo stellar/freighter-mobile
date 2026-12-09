@@ -1,6 +1,7 @@
 import {
   findHeldBannerToken,
   getBannerActionDestination,
+  getUnmetRequirement,
   parseBannerToken,
   toSwapTokenId,
 } from "helpers/promoBannerActions";
@@ -70,6 +71,44 @@ describe("promoBannerActions", () => {
       expect(
         getBannerActionDestination({ type: "screen", screen: "add_token" }),
       ).toBe("add_token");
+    });
+  });
+
+  it("names a closing button's destination", () => {
+    expect(getBannerActionDestination({ type: "close" })).toBe("close");
+  });
+
+  describe("getUnmetRequirement", () => {
+    const requires = {
+      trustline: `USDC:${ISSUER}`,
+      prompt: { title: "Add USDC", body: "You need USDC.", button: "Add" },
+    };
+    const receive = { type: "screen", screen: "receive", requires } as const;
+
+    it("reports a trustline the account lacks", () => {
+      expect(getUnmetRequirement(receive, ["XLM"])).toBe(requires);
+    });
+
+    it("reports nothing once the account holds the asset", () => {
+      expect(
+        getUnmetRequirement(receive, ["XLM", `USDC:${ISSUER}`]),
+      ).toBeNull();
+    });
+
+    it("does not take another issuer's asset of the same code", () => {
+      expect(
+        getUnmetRequirement(receive, [`USDC:${CONTRACT.replace("C", "G")}`]),
+      ).toBe(requires);
+    });
+
+    it("reports nothing for an action with no requirement", () => {
+      expect(
+        getUnmetRequirement({ type: "screen", screen: "receive" }, []),
+      ).toBeNull();
+      expect(
+        getUnmetRequirement({ type: "url", url: "https://a.org/" }, []),
+      ).toBeNull();
+      expect(getUnmetRequirement({ type: "close" }, [])).toBeNull();
     });
   });
 });

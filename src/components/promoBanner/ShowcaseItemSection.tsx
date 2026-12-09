@@ -1,10 +1,6 @@
+import { BannerButtonStack } from "components/promoBanner/BannerButtonStack";
 import { BannerRemoteImage } from "components/promoBanner/BannerRemoteImage";
-import {
-  getBannerToneColors,
-  getToneColorScheme,
-} from "components/promoBanner/bannerTheme";
-import { Button } from "components/sds/Button";
-import Icon from "components/sds/Icon";
+import { getBannerToneColors } from "components/promoBanner/bannerTheme";
 import { Text } from "components/sds/Typography";
 import { DEFAULT_PADDING } from "config/constants";
 import { BannerActionAvailability } from "helpers/bannerActionAvailability";
@@ -20,7 +16,6 @@ import React from "react";
 import { StyleSheet, View } from "react-native";
 
 const ICON_SIZE = 40;
-const LINK_ICON_SIZE = 16;
 
 const styles = StyleSheet.create({
   section: {
@@ -37,9 +32,6 @@ const styles = StyleSheet.create({
   },
   headingText: {
     flex: 1,
-  },
-  actions: {
-    gap: pxValue(8),
   },
 });
 
@@ -64,13 +56,6 @@ export const ShowcaseItemSection: React.FC<ShowcaseItemSectionProps> = ({
   getActionAvailability,
 }) => {
   const toneColors = getBannerToneColors(tone);
-  const colorScheme = getToneColorScheme(tone);
-  const buttons = item.buttons
-    .map((button) => ({
-      button,
-      availability: getActionAvailability?.(button.action) ?? "available",
-    }))
-    .filter(({ availability }) => availability !== "hidden");
 
   return (
     <View style={styles.section}>
@@ -102,30 +87,13 @@ export const ShowcaseItemSection: React.FC<ShowcaseItemSectionProps> = ({
         )}
       </View>
 
-      <View style={styles.actions}>
-        {buttons.map(({ button, availability }) => (
-          <Button
-            key={button.id}
-            // The payload's `text` style is the design system's minimal one.
-            variant={button.style === "text" ? "minimal" : button.style}
-            xl
-            isFullWidth
-            colorScheme={colorScheme}
-            // A web link leaves the app, and the arrow says so.
-            icon={
-              button.action.type === "url" ? (
-                <Icon.ArrowUpRight size={pxValue(LINK_ICON_SIZE)} />
-              ) : undefined
-            }
-            // The account cannot use this screen yet, as on Home's tiles.
-            disabled={availability === "disabled"}
-            onPress={() => onButtonPress(button)}
-            testID={`promo-banner-button-${button.id}`}
-          >
-            {bannerText(button.label)}
-          </Button>
-        ))}
-      </View>
+      <BannerButtonStack
+        buttons={item.buttons}
+        tone={tone}
+        bannerText={bannerText}
+        onButtonPress={onButtonPress}
+        getActionAvailability={getActionAvailability}
+      />
     </View>
   );
 };

@@ -11,6 +11,10 @@ import {
   PAGE_GLOW,
 } from "components/promoBanner/bannerTheme";
 import { getScrollCueTargetY } from "components/promoBanner/scrollCue";
+import {
+  BannerScrollInfo,
+  useScrollInfoReporter,
+} from "components/promoBanner/scrollInfo";
 import Icon from "components/sds/Icon";
 import { Text } from "components/sds/Typography";
 import { DEFAULT_COLOR_SCHEME } from "config/theme";
@@ -79,11 +83,7 @@ const styles = StyleSheet.create({
   },
 });
 
-export interface ShowcaseScrollInfo {
-  offsetY: number;
-  contentHeight: number;
-  viewportHeight: number;
-}
+export type ShowcaseScrollInfo = BannerScrollInfo;
 
 interface ShowcasePageViewProps {
   banner: PromoBanner;
@@ -148,23 +148,7 @@ export const ShowcasePageView: React.FC<ShowcasePageViewProps> = ({
   const showsThemeImage =
     !!layers.imageUrl && failedImageUrl !== layers.imageUrl;
 
-  // The scroll view's sizes, so how much of the page is in view can be
-  // reported before the first scroll event.
-  const scrollInfo = useRef<ShowcaseScrollInfo>({
-    offsetY: 0,
-    contentHeight: 0,
-    viewportHeight: 0,
-  });
-  const reportScrollInfo = useCallback(
-    (change: Partial<ShowcaseScrollInfo>) => {
-      scrollInfo.current = { ...scrollInfo.current, ...change };
-      const { contentHeight, viewportHeight } = scrollInfo.current;
-      if (contentHeight > 0 && viewportHeight > 0) {
-        onScrollInfo?.(scrollInfo.current);
-      }
-    },
-    [onScrollInfo],
-  );
+  const reportScrollInfo = useScrollInfoReporter(onScrollInfo);
 
   const handleScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {

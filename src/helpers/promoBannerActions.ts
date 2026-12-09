@@ -1,5 +1,5 @@
 import { NATIVE_TOKEN_CODE } from "config/constants";
-import { BannerAction } from "helpers/promoBanner";
+import { BannerAction, BannerRequirement } from "helpers/promoBanner";
 
 // What a swap started from a banner reports as its `source`.
 export const PROMO_BANNER_SOURCE = "promo_banner";
@@ -79,14 +79,36 @@ export const toSwapTokenId = (token: string): string => {
 };
 
 /**
- * Where an action leads, for metrics: a link's host, or the screen's name.
+ * Where an action leads, for metrics: a link's host, the screen's name, or
+ * `close` for a button that closes the page.
  */
 export const getBannerActionDestination = (action: BannerAction): string => {
   if (action.type === "screen") {
     return action.screen;
   }
+  if (action.type === "close") {
+    return "close";
+  }
   // The validator only lets an https URL with a host through.
   const match = /^https:\/\/([^/?#:]+)/i.exec(action.url);
 
   return match ? match[1].toLowerCase() : "";
+};
+
+/**
+ * The requirement an action declares that the account does not meet, or
+ * null when it can run as it is. A trustline is met once the account holds
+ * the asset, with any balance.
+ */
+export const getUnmetRequirement = (
+  action: BannerAction,
+  balanceIds: string[],
+): BannerRequirement | null => {
+  if (action.type !== "screen" || action.requires === undefined) {
+    return null;
+  }
+
+  return balanceIds.includes(action.requires.trustline)
+    ? null
+    : action.requires;
 };

@@ -1,6 +1,7 @@
 import { PROMO_BANNER_MAX_PAYLOAD_BYTES } from "config/promoBanner";
 import {
   FIXTURE_IMAGE_HOSTS,
+  validPage,
   validPayload,
 } from "helpers/promoBanner/fixtures";
 import {
@@ -32,10 +33,10 @@ describe("promoBannerPreview", () => {
       expect.arrayContaining([
         validPayload.card.title,
         validPayload.card.subtitle,
-        validPayload.page?.hero.scroll_cue,
-        validPayload.page?.items[0].description,
-        validPayload.page?.items[0].buttons[0].label,
-        validPayload.page?.footer_link?.label,
+        validPage.hero.scroll_cue,
+        validPage.items[0].description,
+        validPage.items[0].buttons[0].label,
+        validPage.footer_link?.label,
       ]),
     );
     expect(new Set(texts).size).toBe(texts.length);
@@ -114,7 +115,7 @@ describe("promoBannerPreview", () => {
   });
 
   it("says when a newer schema_version would be hidden without an alert", () => {
-    expect(check({ ...validPayload, schema_version: 3 }).status).toBe(
+    expect(check({ ...validPayload, schema_version: 4 }).status).toBe(
       "unsupported_version",
     );
   });
