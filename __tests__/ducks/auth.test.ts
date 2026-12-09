@@ -2,6 +2,11 @@ import { NavigationContainerRef } from "@react-navigation/native";
 import { Keypair } from "@stellar/stellar-sdk";
 import { act, renderHook } from "@testing-library/react-hooks";
 import {
+  POOL_ID,
+  USDC_SAC,
+  poolPosition,
+} from "__tests__/support/positionFixtures";
+import {
   AUTO_LOCK_TIMER,
   DEFAULT_AUTO_LOCK_TIMER,
   NETWORKS,
@@ -25,6 +30,8 @@ import {
 import { useBalancesStore } from "ducks/balances";
 import { useCollectiblesStore } from "ducks/collectibles";
 import { useHistoryStore } from "ducks/history";
+import { TabType, useHomeTabsStore } from "ducks/homeTabs";
+import { positionsKeyFor, usePositionsStore } from "ducks/positions";
 import { usePreferencesStore } from "ducks/preferences";
 import { usePricesStore } from "ducks/prices";
 import { clearAllWebViewData } from "helpers/browser";
@@ -2615,6 +2622,63 @@ describe("auth duck", () => {
       expect(mockResetAccountsFiatTotals).not.toHaveBeenCalled();
       // The account-scoped stores still reset as usual.
       expect(useBalancesStore.setState).toHaveBeenCalledTimes(1);
+    });
+
+    /** A wallet's Positions on Home: read, with a deposit awaited. */
+    const holdPositions = () => {
+      usePositionsStore.setState({
+        fetchedKey: positionsKeyFor("GA", NETWORKS.PUBLIC),
+        positions: [poolPosition()],
+        hasLoaded: true,
+        pools: [],
+        poolsNetwork: NETWORKS.PUBLIC,
+        awaitedDeposit: {
+          publicKey: "GA",
+          network: NETWORKS.PUBLIC,
+          poolId: POOL_ID,
+          assetId: USDC_SAC,
+          minTokens: "1",
+          expiresAt: Date.now() + 30_000,
+        },
+      });
+      useHomeTabsStore.setState({ activeTab: TabType.POSITIONS });
+    };
+
+    it("should clear Positions and Home's open tab when a wallet ends or begins", () => {
+      // Wipe, sign-up and import: nothing of the last wallet stays in memory,
+      // and the next one's Home opens on Tokens.
+      holdPositions();
+
+      clearAccountData();
+
+      expect(usePositionsStore.getState()).toMatchObject({
+        fetchedKey: null,
+        positions: [],
+        hasLoaded: false,
+        pools: null,
+        poolsNetwork: null,
+        awaitedDeposit: null,
+      });
+      expect(useHomeTabsStore.getState().activeTab).toBe(TabType.TOKENS);
+    });
+
+    it("should keep Positions and Home's open tab when keepAccountsFiatTotals is set", () => {
+      // Same-wallet transitions keep them: positions are kept per account and
+      // network, and Home stays open through an account switch, so dropping
+      // the pool catalog would leave a pool's frozen status unknown until
+      // Home's next visit.
+      holdPositions();
+
+      clearAccountData({ keepAccountsFiatTotals: true });
+
+      expect(usePositionsStore.getState()).toMatchObject({
+        fetchedKey: positionsKeyFor("GA", NETWORKS.PUBLIC),
+        hasLoaded: true,
+        pools: [],
+        poolsNetwork: NETWORKS.PUBLIC,
+      });
+      expect(usePositionsStore.getState().awaitedDeposit).not.toBeNull();
+      expect(useHomeTabsStore.getState().activeTab).toBe(TabType.POSITIONS);
     });
 
     it("should clear every account-scoped store in a single call", () => {

@@ -711,6 +711,47 @@ describe("useSwapTransaction", () => {
       expect(mockScanTransaction).not.toHaveBeenCalled();
     });
 
+    it("names a code-less contract destination by its full contract id when the quote expires", async () => {
+      mockBuildSwapTransaction.mockRejectedValue(apiError(409));
+      const codeless =
+        "CBI7UCH5KGSVQRO5H4SUCZUTZABCITZLRHQQZTWL2TK4RZ72TAR6IHRV";
+      const { findSwapPath: realFindSwapPath } = useSwapStore.getState();
+      act(() => {
+        useSwapStore.setState({ findSwapPath: jest.fn() });
+      });
+      const params = {
+        ...baseParams,
+        destinationTokenInput: {
+          tokenCode: "CBI7...IHRV",
+          contractId: codeless,
+          decimals: 7,
+          token: {
+            code: "CBI7...IHRV",
+            type: "custom_token",
+            issuer: { key: codeless },
+          },
+        } as never,
+      };
+
+      const { result } = renderHook(() => useSwapTransaction(params));
+      try {
+        await act(async () => {
+          await expect(
+            result.current.setupSwapTransaction(),
+          ).rejects.toBeInstanceOf(SwapSetupAnswerError);
+        });
+      } finally {
+        act(() => {
+          useSwapStore.setState({ findSwapPath: realFindSwapPath });
+        });
+      }
+
+      expect(mockTrack).toHaveBeenCalledWith(
+        AnalyticsEvent.SWAP_QUOTE_EXPIRED,
+        expect.objectContaining({ to_asset_code: codeless }),
+      );
+    });
+
     it("shows a rejected request (400) with a translated message", async () => {
       mockBuildSwapTransaction.mockRejectedValue(apiError(400));
 

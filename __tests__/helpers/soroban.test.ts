@@ -26,6 +26,7 @@ import {
   computeTotalFeeXlm,
   getArgsForTokenInvocation,
   getContractFnArgNames,
+  getContractInvocation,
   getAuthEntryBoundAddress,
   getBalanceByKey,
   getInvocationArgs,
@@ -864,6 +865,37 @@ describe("soroban helpers", () => {
         to,
         amount: BigInt(100),
       });
+    });
+
+    // The generic half History and Positions' Activity share: any contract
+    // call, token or not.
+    it("reads any contract call's contract, function and raw arguments", () => {
+      const amount = nativeToScVal(BigInt(5), { type: "i128" });
+
+      expect(
+        getContractInvocation(invokeHostFn("submit", [amount])),
+      ).toStrictEqual({
+        contractId: OWNER_CONTRACT,
+        fnName: "submit",
+        args: [amount],
+      });
+    });
+
+    it("reads no contract call from a non-UTF-8 function name", () => {
+      expect(getContractInvocation(invokeHostFn(invalidFnName(0xff), []))).toBe(
+        null,
+      );
+    });
+
+    it("reads no contract call from another host function", () => {
+      const op = Operation.fromXDRObject(
+        Operation.uploadContractWasm({ wasm: Buffer.from([0, 1, 2]) }),
+      );
+      if (op.type !== "invokeHostFunction") {
+        throw new Error("unreachable");
+      }
+
+      expect(getContractInvocation(op)).toBe(null);
     });
   });
 

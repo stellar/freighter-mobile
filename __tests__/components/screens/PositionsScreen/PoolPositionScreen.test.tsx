@@ -1,0 +1,226 @@
+import { fireEvent } from "@testing-library/react-native";
+import { resetMockSheets } from "__tests__/support/bottomSheetMock";
+import {
+  expectFrozenSheetOpened,
+  findFrozenSheet,
+} from "__tests__/support/poolFrozenSheet";
+import {
+  NATIVE_SAC,
+  POOL_ID,
+  catalogPool,
+  poolPosition,
+  supplyRow,
+} from "__tests__/support/positionFixtures";
+import {
+  expectClosedItself,
+  makeStackNavigation,
+} from "__tests__/support/positionScreens";
+import {
+  setLoadedPositions,
+  setPoolsCatalog,
+} from "__tests__/support/positionsStore";
+import { PoolPositionScreen } from "components/screens/PositionsScreen";
+import { NETWORKS } from "config/constants";
+import { ROOT_NAVIGATOR_ROUTES } from "config/routes";
+import { useAuthenticationStore } from "ducks/auth";
+import { usePositionsStore } from "ducks/positions";
+import { useRemoteConfigStore } from "ducks/remoteConfig";
+import { renderWithProviders } from "helpers/testUtils";
+import React from "react";
+import { trackPositionsRowSelected } from "services/analytics/positions";
+
+jest.mock("hooks/useGetActiveAccount", () => ({
+  __esModule: true,
+  default: () => ({ account: { publicKey: "GACCOUNT" } }),
+}));
+
+// Refreshing runs on focus, which needs a navigator.
+jest.mock("components/screens/PositionsScreen/hooks/usePositionsRefresh");
+jest.mock("services/analytics/positions");
+jest.mock("components/BottomSheet", () =>
+  jest.requireActual("__tests__/support/bottomSheetMock"),
+);
+
+const { track: mockTrack } = jest.requireMock("services/analytics/core");
+
+const navigation = makeStackNavigation();
+
+/** This screen closing itself, wherever it is in the stack. */
+const closedItself = () => expectClosedItself(navigation, "pool-route");
+
+const renderScreen = () =>
+  renderWithProviders(
+    <PoolPositionScreen
+      navigation={navigation as never}
+      route={{ key: "pool-route", params: { poolId: POOL_ID } } as never}
+    />,
+  );
+
+describe("PoolPositionScreen", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resetMockSheets();
+    usePositionsStore.getState().reset();
+    useAuthenticationStore.setState({ network: NETWORKS.PUBLIC });
+    useRemoteConfigStore.setState({
+      isInitialized: true,
+      positions_enabled: true,
+    });
+  });
+
+  it("shows the pool's total, its gain on principal and each supplied token", () => {
+    setLoadedPositions();
+
+    const { getByTestId, getByText } = renderScreen();
+
+    expect(getByText("Blend")).toBeTruthy();
+    expect(getByTestId("pool-position-name")).toHaveTextContent(
+      "Fixed v2.1 Pool",
+    );
+    expect(getByTestId("pool-position-total")).toHaveTextContent("$800.12");
+    expect(getByTestId("pool-position-gain")).toHaveTextContent(
+      "+$0.12 (0.02%)",
+    );
+    expect(getByTestId("position-row-USDC-subtitle")).toHaveTextContent(
+      "16.94% APY",
+    );
+    expect(getByTestId("position-row-USDC-value")).toHaveTextContent("$500.12");
+    expect(getByTestId("position-row-USDC-amount")).toHaveTextContent(
+      "500.1223 USDC",
+    );
+  });
+
+  it("names native XLM as the wallet does", () => {
+    setLoadedPositions([
+      poolPosition({
+        supply: [
+          supplyRow({
+            assetId: NATIVE_SAC,
+            symbol: null,
+            name: null,
+            decimals: null,
+            totalTokens: "15001223000",
+          }),
+        ],
+      }),
+    ]);
+
+    const { getByText, getByTestId } = renderScreen();
+
+    expect(getByText("Stellar Lumens")).toBeTruthy();
+    expect(getByTestId("position-row-XLM-amount")).toHaveTextContent(
+      "1,500.1223 XLM",
+    );
+  });
+
+  it("opens a token's position, reporting the row and the pool details it shows", () => {
+    setLoadedPositions();
+
+    const { getByTestId } = renderScreen();
+    fireEvent.press(getByTestId("position-row-USDC"));
+
+    expect(trackPositionsRowSelected).toHaveBeenCalledWith({
+      poolId: POOL_ID,
+      protocol: "blend",
+      assetCode: "USDC",
+    });
+    expect(mockTrack).toHaveBeenCalledWith("earn.pool_details_opened", {
+      protocol: "blend",
+      pool_id: POOL_ID,
+      source: "position_row",
+    });
+    expect(navigation.navigate).toHaveBeenCalledWith(
+      ROOT_NAVIGATOR_ROUTES.TOKEN_POSITION_SCREEN,
+      {
+        poolId: POOL_ID,
+        assetId: poolPosition().supply![0].assetId,
+        tokenCode: "USDC",
+      },
+    );
+  });
+
+  // A frozen pool takes no deposits, but what the account holds there can
+  // still be withdrawn, so the warning is one quiet line, explaining the
+  // card's Frozen badge.
+  describe("a frozen pool", () => {
+    beforeEach(() => {
+      setLoadedPositions();
+      setPoolsCatalog([catalogPool({ status: "FROZEN" })]);
+    });
+
+    it("says deposits are limited, under its figures and above its tokens", () => {
+      const { getByTestId, getAllByText } = renderScreen();
+
+      expect(getByTestId("earn-pool-frozen-notice")).toHaveTextContent(
+        "Deposits temporarily limited",
+      );
+      expect(
+        getAllByText(/^(Deposits temporarily limited|Supplied tokens)$/).map(
+          (node) => node.props.children,
+        ),
+      ).toEqual(["Deposits temporarily limited", "Supplied tokens"]);
+    });
+
+    it("explains why in a sheet, and reports it", () => {
+      const { getByTestId, getByText } = renderScreen();
+
+      fireEvent.press(getByTestId("earn-pool-frozen-notice"));
+
+      expectFrozenSheetOpened({
+        poolId: POOL_ID,
+        poolStatus: "FROZEN",
+        source: "pool_card",
+      });
+      expect(getByText("Why can't I deposit?")).toBeTruthy();
+    });
+
+    it("closes the sheet with Got it", () => {
+      const { getByTestId } = renderScreen();
+
+      fireEvent.press(getByTestId("earn-pool-frozen-sheet-action"));
+
+      expect(findFrozenSheet()?.ref.dismiss).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("shows no frozen notice while the pool takes deposits, or before its status is known", () => {
+    setLoadedPositions();
+
+    const { queryByTestId, rerender } = renderScreen();
+    expect(queryByTestId("earn-pool-frozen-notice")).toBeNull();
+
+    setPoolsCatalog([catalogPool({ status: "ACTIVE" })]);
+    rerender(
+      <PoolPositionScreen
+        navigation={navigation as never}
+        route={{ key: "pool-route", params: { poolId: POOL_ID } } as never}
+      />,
+    );
+    expect(queryByTestId("earn-pool-frozen-notice")).toBeNull();
+  });
+
+  it("closes when a refresh drops the pool", () => {
+    setLoadedPositions([]);
+
+    renderScreen();
+
+    closedItself();
+  });
+
+  it("closes when Positions go away", () => {
+    setLoadedPositions();
+    useRemoteConfigStore.setState({ positions_enabled: false });
+
+    renderScreen();
+
+    closedItself();
+  });
+
+  it("stays open while this account's positions haven't loaded", () => {
+    setLoadedPositions([], { hasLoaded: false });
+
+    renderScreen();
+
+    expect(navigation.dispatch).not.toHaveBeenCalled();
+  });
+});

@@ -64,7 +64,7 @@ jobs:
       issues: write # create the `preview-degraded-android` label definition if missing
     env:
       NODE_VERSION: "22"
-      RUBY_VERSION: 3.1.4
+      RUBY_VERSION: 3.1.7
       JAVA_VERSION: 17
       # === Telemetry intentionally disabled in previews ===
       SENTRY_PROPERTIES_CONTENT: "disabled-for-preview"
@@ -312,7 +312,7 @@ jobs:
           cache: "yarn"
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@6aaa311d81eba98ae12eaffbcb63296ace0efcde # v1
+        uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
         with:
           ruby-version: ${{ env.RUBY_VERSION }}
           bundler-cache: true
@@ -479,6 +479,8 @@ jobs:
       github.event.action == 'closed' &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    # This job does not use the Actions cache.
+    cache-mode: none
     timeout-minutes: 5
     permissions:
       contents: write

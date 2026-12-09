@@ -3,6 +3,7 @@ import {
   getBlendAppUrl,
   getBlendPoolId,
   isEarnSupportedNetwork,
+  isEarnSupportedPool,
 } from "config/blend";
 import { NETWORKS } from "config/constants";
 
@@ -27,6 +28,25 @@ describe("blend config", () => {
   it("reports Earn supported wherever a pool is allowlisted", () => {
     expect(isEarnSupportedNetwork(details(NETWORKS.PUBLIC))).toBe(true);
     expect(isEarnSupportedNetwork(details(NETWORKS.TESTNET))).toBe(true);
+  });
+
+  it("supports only the network's own Fixed pool", () => {
+    const mainnetPool = getBlendPoolId(details(NETWORKS.PUBLIC))!;
+    const testnetPool = getBlendPoolId(details(NETWORKS.TESTNET))!;
+
+    expect(isEarnSupportedPool(mainnetPool, details(NETWORKS.PUBLIC))).toBe(
+      true,
+    );
+    // Another pool, or this pool on another network, is not supported.
+    expect(isEarnSupportedPool("COTHERPOOL", details(NETWORKS.PUBLIC))).toBe(
+      false,
+    );
+    expect(isEarnSupportedPool(testnetPool, details(NETWORKS.PUBLIC))).toBe(
+      false,
+    );
+    expect(isEarnSupportedPool(mainnetPool, details(NETWORKS.FUTURENET))).toBe(
+      false,
+    );
   });
 
   it("opens Blend's app for the network the user is on", () => {

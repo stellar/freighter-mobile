@@ -3,13 +3,14 @@
  * and buildChangeTrustOperation helper.
  * This test uses the actual functions from stellar.ts
  */
-import { Asset as SdkToken, Operation } from "@stellar/stellar-sdk";
-import { MIN_TRANSACTION_FEE } from "config/constants";
+import { Asset as SdkToken, Horizon, Operation } from "@stellar/stellar-sdk";
+import { MIN_TRANSACTION_FEE, NETWORKS } from "config/constants";
 import { FeePriority, NetworkCongestion } from "config/types";
 import {
   buildChangeTrustOperation,
   calculateBackoffDelay,
   getNetworkFees,
+  getTransactionDetails,
   isHorizonError,
 } from "services/stellar";
 
@@ -207,5 +208,65 @@ describe("buildChangeTrustOperation", () => {
     expect(parseFloat((decoded as any).limit)).toBe(0);
     expect((decoded as any).line.code).toBe("USDC");
     expect((decoded as any).line.issuer).toBe(ISSUER);
+  });
+});
+
+describe("getTransactionDetails", () => {
+  const HASH = "c".repeat(64);
+  const record = {
+    id: "tx-1",
+    hash: HASH,
+    created_at: "2026-08-28T12:00:00Z",
+    successful: true,
+    fee_charged: "1234567",
+  };
+
+  /** Horizon answers with `record`, and with no swap among its operations. */
+  const serveRecord = () => {
+    const transactions = jest
+      .spyOn(Horizon.Server.prototype, "transactions")
+      .mockReturnValue({
+        transaction: () => ({ call: () => Promise.resolve(record) }),
+      } as never);
+    const operations = jest
+      .spyOn(Horizon.Server.prototype, "operations")
+      .mockReturnValue({
+        forTransaction: () => ({
+          call: () => Promise.resolve({ records: [] }),
+        }),
+      } as never);
+    return { transactions, operations };
+  };
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("reads the transaction and its operations, for the swap details", async () => {
+    const { transactions, operations } = serveRecord();
+
+    const details = await getTransactionDetails(HASH, NETWORKS.PUBLIC);
+
+    expect(details).toMatchObject({
+      createdAt: record.created_at,
+      fee: "1234567",
+    });
+    expect(transactions).toHaveBeenCalledTimes(1);
+    expect(operations).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the transaction alone for a caller that needs no swap details", async () => {
+    const { transactions, operations } = serveRecord();
+
+    const details = await getTransactionDetails(HASH, NETWORKS.PUBLIC, {
+      withSwapDetails: false,
+    });
+
+    expect(details).toMatchObject({
+      createdAt: record.created_at,
+      fee: "1234567",
+    });
+    expect(transactions).toHaveBeenCalledTimes(1);
+    expect(operations).not.toHaveBeenCalled();
   });
 });

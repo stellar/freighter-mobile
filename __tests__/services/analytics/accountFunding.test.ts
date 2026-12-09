@@ -4,18 +4,9 @@ import { NETWORKS } from "config/constants";
 import {
   getFundedState,
   reportActiveAccountBalances,
-  reportListAccountBalances,
 } from "services/analytics/accountFunding";
-import {
-  canSendAnalytics,
-  syncIdentifyTraits,
-  track,
-} from "services/analytics/core";
-import {
-  getFundedAccountCount,
-  loadPublicFundedStates,
-  resetFundingRecordsCacheForTests,
-} from "services/analytics/fundingRecords";
+import { canSendAnalytics, track } from "services/analytics/core";
+import { resetFundingRecordsCacheForTests } from "services/analytics/fundingRecords";
 import { dataStorage } from "services/storage/storageFactory";
 
 // In-memory AsyncStorage, so the tests can read the records back.
@@ -36,7 +27,6 @@ jest.mock("services/storage/storageFactory", () => ({
 jest.mock("services/analytics/core", () => ({
   canSendAnalytics: jest.fn(() => true),
   getAccountIdHash: jest.fn((publicKey: string) => `hash-${publicKey}`),
-  syncIdentifyTraits: jest.fn(),
   track: jest.fn(),
 }));
 
@@ -57,7 +47,6 @@ const SPAM_ID = "SPAM:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 
 const mockTrack = track as jest.Mock;
 const mockCanSend = canSendAnalytics as jest.Mock;
-const mockSyncIdentifyTraits = syncIdentifyTraits as jest.Mock;
 
 const recordOf = (publicKey: string, network = NETWORKS.PUBLIC) => {
   const raw = mockStorage.get(
@@ -100,22 +89,6 @@ const reportActive = (
     pricedBalances: pricedBalances as never,
     hiddenTokenIds: [],
     pricesOk: true,
-    ...overrides,
-  });
-
-const reportList = (
-  publicKey: string,
-  totalUsd: string,
-  overrides: Partial<Parameters<typeof reportListAccountBalances>[0]> = {},
-) =>
-  reportListAccountBalances({
-    publicKey,
-    network: NETWORKS.PUBLIC,
-    balances: {} as never,
-    isFunded: true,
-    prices: {},
-    pricesOk: true,
-    totalUsd: new BigNumber(totalUsd),
     ...overrides,
   });
 
@@ -180,23 +153,23 @@ describe("account.funded detection (active-account fetch)", () => {
 
   it("emits one event for an unfunded result, then a funded result (VT-1)", async () => {
     await reportActive(EMPTY);
-    expect(recordOf(PK_A)).toEqual({ funded: false, status: "unfunded" });
+    expect(recordOf(PK_A)).toEqual({ status: "unfunded" });
     expect(fundedEvents()).toHaveLength(0);
 
     await reportActive(FUNDED);
     expect(fundedEvents()).toHaveLength(1);
-    expect(recordOf(PK_A)).toEqual({ funded: true, status: "funded" });
+    expect(recordOf(PK_A)).toEqual({ status: "funded" });
   });
 
   it("treats an account with no ledger entry as unfunded", async () => {
     await reportActive({}, { isFunded: false, pricesOk: false });
-    expect(recordOf(PK_A)).toEqual({ funded: false, status: "unfunded" });
+    expect(recordOf(PK_A)).toEqual({ status: "unfunded" });
   });
 
   it("does not emit for a funded result on first sight (VT-2)", async () => {
     await reportActive(FUNDED);
     expect(fundedEvents()).toHaveLength(0);
-    expect(recordOf(PK_A)).toEqual({ funded: true, status: "funded" });
+    expect(recordOf(PK_A)).toEqual({ status: "funded" });
   });
 
   it("does not emit again for repeated funded results (VT-3)", async () => {
@@ -230,7 +203,7 @@ describe("account.funded detection (active-account fetch)", () => {
       native: nativeBalance("0", "0.1"),
       [USDC_ID]: usdcBalance("0", "1"),
     });
-    expect(recordOf(PK_A)?.funded).toBe(false);
+    expect(recordOf(PK_A)?.status).toBe("unfunded");
   });
 
   it("is funded with zero XLM and a priced USDC balance (VT-8)", async () => {
@@ -238,7 +211,7 @@ describe("account.funded detection (active-account fetch)", () => {
       native: nativeBalance("0", "0.1"),
       [USDC_ID]: usdcBalance("5", "1"),
     });
-    expect(recordOf(PK_A)?.funded).toBe(true);
+    expect(recordOf(PK_A)?.status).toBe("funded");
   });
 
   it("is unfunded when only an unpriced token is above zero (VT-9)", async () => {
@@ -246,7 +219,7 @@ describe("account.funded detection (active-account fetch)", () => {
       native: nativeBalance("0", "0.1"),
       [USDC_ID]: usdcBalance("5"),
     });
-    expect(recordOf(PK_A)?.funded).toBe(false);
+    expect(recordOf(PK_A)?.status).toBe("unfunded");
   });
 
   it("is unfunded when a hidden priced token is the only value (VT-10)", async () => {
@@ -254,7 +227,7 @@ describe("account.funded detection (active-account fetch)", () => {
       { native: nativeBalance("0", "0.1"), [SPAM_ID]: usdcBalance("5", "1") },
       { hiddenTokenIds: [SPAM_ID] },
     );
-    expect(recordOf(PK_A)?.funded).toBe(false);
+    expect(recordOf(PK_A)?.status).toBe("unfunded");
   });
 
   it("ignores testnet data (VT-11, VT-28)", async () => {
@@ -264,7 +237,6 @@ describe("account.funded detection (active-account fetch)", () => {
 
     expect(mockStorage.size).toBe(0);
     expect(fundedEvents()).toHaveLength(0);
-    expect(mockSyncIdentifyTraits).not.toHaveBeenCalled();
   });
 
   it("ignores data for an account that is not active (VT-12)", async () => {
@@ -322,7 +294,7 @@ describe("account.funded detection (active-account fetch)", () => {
     await update;
 
     expect(fundedEvents()).toHaveLength(0);
-    expect(recordOf(PK_A)).toEqual({ funded: false, status: "unfunded" });
+    expect(recordOf(PK_A)).toEqual({ status: "unfunded" });
   });
 
   it.each([
@@ -335,7 +307,7 @@ describe("account.funded detection (active-account fetch)", () => {
       await reportActive(EMPTY, { balancesError });
       await reportActive(EMPTY, { balancesError, isFunded: false });
 
-      expect(recordOf(PK_A)).toEqual({ funded: true, status: "funded" });
+      expect(recordOf(PK_A)).toEqual({ status: "funded" });
     },
   );
 
@@ -365,187 +337,5 @@ describe("account.funded detection (active-account fetch)", () => {
     await reportActive(EMPTY);
     await reportActive(FUNDED);
     expect(fundedEvents()).toHaveLength(2);
-  });
-});
-
-describe("funded_account_count", () => {
-  const hashes = (...keys: string[]) => keys.map((key) => `hash-${key}`);
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-    mockStorage.clear();
-    resetFundingRecordsCacheForTests();
-    mockCanSend.mockReturnValue(true);
-    mockAuthState = {
-      account: { publicKey: PK_A },
-      network: NETWORKS.PUBLIC,
-      allAccounts: [{ publicKey: PK_A }, { publicKey: PK_B }],
-    };
-  });
-
-  it("counts an imported account that is funded on first sight, without an event (VT-21)", async () => {
-    await reportActive(FUNDED);
-
-    expect(fundedEvents()).toHaveLength(0);
-    expect(mockSyncIdentifyTraits).toHaveBeenCalledWith(
-      mockAuthState.allAccounts,
-    );
-    expect(getFundedAccountCount(hashes(PK_A))).toBe(1);
-  });
-
-  it("returns null while a record is not loaded, so no partial count is sent", async () => {
-    await reportActive(FUNDED);
-    expect(getFundedAccountCount(hashes(PK_A, PK_B))).toBeNull();
-  });
-
-  it("sets only `funded` for an all-accounts result (VT-22)", async () => {
-    await reportList(PK_B, "5");
-
-    expect(recordOf(PK_B)).toEqual({ funded: true });
-    expect(fundedEvents()).toHaveLength(0);
-    expect(mockSyncIdentifyTraits).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not emit when the account is funded on its first active result after an all-accounts result (VT-23)", async () => {
-    await reportList(PK_A, "0");
-    await reportActive(FUNDED);
-
-    expect(fundedEvents()).toHaveLength(0);
-    expect(recordOf(PK_A)).toEqual({ funded: true, status: "funded" });
-  });
-
-  it("does not consume a pending transition", async () => {
-    await reportActive(EMPTY);
-    await reportList(PK_A, "5");
-    expect(recordOf(PK_A)).toEqual({ funded: true, status: "unfunded" });
-
-    await reportActive(FUNDED);
-    expect(fundedEvents()).toHaveLength(1);
-  });
-
-  it("goes down when an account becomes unfunded or is removed (VT-24)", async () => {
-    await reportActive(FUNDED);
-    await reportList(PK_B, "5");
-    expect(getFundedAccountCount(hashes(PK_A, PK_B))).toBe(2);
-
-    await reportList(PK_B, "0");
-    expect(getFundedAccountCount(hashes(PK_A, PK_B))).toBe(1);
-
-    // The user removes account A: the count includes only allAccounts.
-    expect(getFundedAccountCount(hashes(PK_B))).toBe(0);
-  });
-
-  it("applies all-accounts results in call order, so an older cycle cannot overwrite a newer one", async () => {
-    // The older cycle reports first. Its storage read is slow, so its write
-    // ends after the newer cycle has already reported.
-    let releaseRead: (() => void) | undefined;
-    (dataStorage.getItem as jest.Mock).mockImplementationOnce(
-      (key: string) =>
-        new Promise((resolve) => {
-          releaseRead = () => resolve(mockStorage.get(key) ?? null);
-        }),
-    );
-    const older = reportList(PK_B, "5");
-    const newer = reportList(PK_B, "0");
-
-    // Wait until the older write is inside the lock, then let it finish.
-    while (!releaseRead) {
-      // eslint-disable-next-line no-await-in-loop
-      await Promise.resolve();
-    }
-    releaseRead();
-    await Promise.all([older, newer]);
-
-    // The newer result wins.
-    expect(recordOf(PK_B)).toEqual({ funded: false });
-  });
-
-  it("does not let a startup read put an older value in the cache", async () => {
-    // The startup read of the record starts first and is slow. It reads the
-    // record before the update below saves it.
-    let releaseRead: (() => void) | undefined;
-    (dataStorage.getItem as jest.Mock).mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          releaseRead = () => resolve(null);
-        }),
-    );
-    const load = loadPublicFundedStates(hashes(PK_B));
-    const update = reportList(PK_B, "5");
-
-    // Give the update time to save, if it could run before the read ends.
-    for (let i = 0; i < 50; i += 1) {
-      // eslint-disable-next-line no-await-in-loop
-      await Promise.resolve();
-    }
-    releaseRead?.();
-    await Promise.all([load, update]);
-
-    // The update runs after the read, so the cache holds its value.
-    expect(getFundedAccountCount(hashes(PK_B))).toBe(1);
-  });
-
-  it("does not sync again when an all-accounts result changes nothing", async () => {
-    await reportList(PK_B, "5");
-    await reportList(PK_B, "5");
-    expect(mockSyncIdentifyTraits).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([
-    ["the fetch for the account failed", { balances: null }],
-    ["the price fetch for the batch failed", { pricesOk: false }],
-    ["isFunded is missing", { isFunded: undefined }],
-  ])("changes no record when %s (VT-27)", async (_name, overrides) => {
-    await reportList(PK_B, "5", overrides);
-    expect(recordOf(PK_B)).toBeNull();
-  });
-
-  it("has no definite result when the all-accounts XLM balance has no price", async () => {
-    await reportList(PK_B, "0", {
-      balances: { native: nativeBalance("10") } as never,
-      prices: {},
-    });
-    expect(recordOf(PK_B)).toBeNull();
-
-    await reportList(PK_B, "1", {
-      balances: { native: nativeBalance("10") } as never,
-      prices: { XLM: { currentPrice: new BigNumber("0.1") } } as never,
-    });
-    expect(recordOf(PK_B)).toEqual({ funded: true });
-  });
-
-  it("changes no record when the all-accounts response has a Soroban error", async () => {
-    await reportList(PK_B, "0", {
-      balancesError: { horizon: null, soroban: new Error("rpc") },
-    });
-    expect(recordOf(PK_B)).toBeNull();
-  });
-
-  it("ignores an unfunded all-accounts result that can omit tokens, but keeps a funded one", async () => {
-    await reportList(PK_B, "5");
-    await reportList(PK_B, "0", { mayOmitTokens: true });
-    expect(recordOf(PK_B)).toEqual({ funded: true });
-
-    await reportList(PK_A, "5", { mayOmitTokens: true });
-    expect(recordOf(PK_A)).toEqual({ funded: true });
-  });
-
-  it("keeps the count unknown when a record cannot be read", async () => {
-    (dataStorage.getItem as jest.Mock).mockRejectedValueOnce(
-      new Error("storage"),
-    );
-
-    await expect(loadPublicFundedStates(hashes(PK_A))).resolves.toBe(false);
-    expect(getFundedAccountCount(hashes(PK_A))).toBeNull();
-
-    // A later read succeeds.
-    await expect(loadPublicFundedStates(hashes(PK_A))).resolves.toBe(true);
-    expect(getFundedAccountCount(hashes(PK_A))).toBe(0);
-  });
-
-  it("ignores testnet results and accounts that are not own accounts (VT-28)", async () => {
-    await reportList(PK_B, "5", { network: NETWORKS.TESTNET });
-    await reportList("GNOTOWN", "5");
-    expect(mockStorage.size).toBe(0);
   });
 });

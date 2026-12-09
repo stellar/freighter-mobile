@@ -1,5 +1,5 @@
 import Blockaid from "@blockaid/client";
-import { NETWORKS, STORAGE_KEYS } from "config/constants";
+import { NATIVE_TOKEN_NAME, NETWORKS, STORAGE_KEYS } from "config/constants";
 import { logger } from "config/logger";
 import {
   BalanceMap,
@@ -127,7 +127,9 @@ const getExistingPricedBalances = (
     } else {
       // Handle regular token balances
       tokenCode = balance.token.code;
-      displayName = isNativeToken(balance.token) ? "Stellar Lumens" : tokenCode;
+      displayName = isNativeToken(balance.token)
+        ? NATIVE_TOKEN_NAME
+        : tokenCode;
     }
 
     // Create the priced balance object and keep existing price data if available
