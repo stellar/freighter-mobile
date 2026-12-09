@@ -133,13 +133,8 @@ platform :ios do
     if testflight?
       notes = release_notes
       UI.message "📝 Using release notes for TestFlight:\n#{notes}"
-      # Wait for App Store Connect to finish processing before setting the notes.
-      # When it skips the wait, pilot sets "What to Test" as soon as the build
-      # appears, but it only updates the build's existing localizations. A build
-      # that appears while still processing has none yet, so the notes were
-      # silently dropped (seen on Xcode 27.2 builds).
       upload_to_testflight(
-        skip_waiting_for_build_processing: false,
+        skip_waiting_for_build_processing: true,
         changelog: notes
       )
     else
