@@ -8,17 +8,14 @@ on:
     branches: [main, release, emergency-release, "v*.*.*"]
   push:
     branches: [main, release, emergency-release]
+  # Run manually from the "Use workflow from" menu. Do not add an input that
+  # picks another commit: the job would run that code with this branch's
+  # secrets and cache scope.
   workflow_dispatch:
-    inputs:
-      ref:
-        description:
-          "Commit hash to run tests on (leave empty for default workflow branch)"
-        required: false
-        type: string
 
 env:
   NODE_VERSION: "22"
-  RUBY_VERSION: 3.1.4
+  RUBY_VERSION: 3.1.7
   APP_ID: "org.stellar.freighterdev"
   APPLE_CONNECT_KEY_ID: "skip-android-16kb-setup"
 
@@ -82,8 +79,6 @@ jobs:
     steps:
       - name: Checkout repo
         uses: actions/checkout@v5
-        with:
-          ref: ${{ github.event.inputs.ref || github.ref }}
 
       - name: Make scripts executable
         run: find scripts -type f -exec chmod +x {} \;
@@ -293,8 +288,6 @@ jobs:
     steps:
       - name: Checkout repo
         uses: actions/checkout@v5
-        with:
-          ref: ${{ github.event.inputs.ref || github.ref }}
 
       - name: Make scripts executable
         run: find scripts -type f -exec chmod +x {} \;

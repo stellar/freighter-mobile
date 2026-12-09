@@ -109,8 +109,8 @@ describe("EarnReviewBottomSheet", () => {
     expect(getByTestId("earn-review-transaction-details")).toBeTruthy();
   });
 
-  it("renders a 0 -> n position for a first deposit", () => {
-    // currentPositionTokens defaults to "0" after resetEarn().
+  it("renders a 0 -> n position for a first deposit, or a balance not read", () => {
+    // currentPositionTokens is unknown (null) after resetEarn(): shown as 0.
     const { getByTestId } = renderWithProviders(
       <EarnReviewBottomSheet {...defaultProps} />,
     );
