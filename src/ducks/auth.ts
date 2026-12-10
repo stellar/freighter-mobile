@@ -1066,15 +1066,6 @@ const storeAccount = async ({
   });
 
   await Promise.all([
-    shouldSetActiveAccount
-      ? dataStorage.setItem(STORAGE_KEYS.ACTIVE_ACCOUNT_ID, keyStore.id)
-      : Promise.resolve(),
-    appendAccount({
-      id: keyStore.id,
-      name: accountName,
-      publicKey,
-      importedFromSecretKey,
-    }),
     createTemporaryStore({
       password,
       mnemonicPhrase,
@@ -1091,6 +1082,24 @@ const storeAccount = async ({
       password,
     ),
   ]);
+
+  // List the account only once the hash key and temporary store are stored.
+  // A listed account is what tells getAuthStatus a wallet exists, and
+  // useAuthCheck calls it every few seconds, during onboarding too. Listed
+  // sooner, a new wallet would read as expired before its hash key landed,
+  // opening the lock screen, or as signed in before its temporary store did,
+  // so Home would open and fail to load the account. The active account is
+  // set first, so a read that finds the wallet also finds which account to
+  // load.
+  if (shouldSetActiveAccount) {
+    await dataStorage.setItem(STORAGE_KEYS.ACTIVE_ACCOUNT_ID, keyStore.id);
+  }
+  await appendAccount({
+    id: keyStore.id,
+    name: accountName,
+    publicKey,
+    importedFromSecretKey,
+  });
 };
 
 /**

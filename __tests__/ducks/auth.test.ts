@@ -2023,6 +2023,158 @@ describe("auth duck", () => {
       });
     });
 
+    describe("a wallet being stored", () => {
+      // Creating or importing a wallet stores it in several steps, and
+      // useAuthCheck reads the auth status from storage every few seconds,
+      // during onboarding too. A read between two of those steps must leave
+      // the app in onboarding: one that found the wallet half stored would
+      // open the lock screen, or a Home whose account can't load yet.
+      let secureMemory: Record<string, string>;
+      let finishStoringHeldKey = () => {};
+
+      /** Holds the first write of `heldKey` until finishStoringHeldKey(). */
+      const holdSecureWrite = (heldKey: string) => {
+        let isHeld = false;
+        (secureDataStorage.setItem as jest.Mock).mockImplementation(
+          (key: string, value: string) => {
+            if (key !== heldKey || isHeld) {
+              secureMemory[key] = value;
+              return Promise.resolve();
+            }
+            isHeld = true;
+            return new Promise<void>((resolve) => {
+              finishStoringHeldKey = () => {
+                secureMemory[key] = value;
+                resolve();
+              };
+            });
+          },
+        );
+      };
+
+      beforeEach(() => {
+        secureMemory = {};
+        (secureDataStorage.getItem as jest.Mock).mockImplementation(
+          (key: string) => Promise.resolve(secureMemory[key] ?? null),
+        );
+        (secureDataStorage.remove as jest.Mock).mockImplementation(
+          (key: string) => {
+            delete secureMemory[key];
+            return Promise.resolve();
+          },
+        );
+        (getHashKey as jest.Mock).mockImplementation(() => {
+          const hashKey = secureMemory[SENSITIVE_STORAGE_KEYS.HASH_KEY];
+          return Promise.resolve(hashKey ? JSON.parse(hashKey) : null);
+        });
+
+        // The store holds the key manager its module created on import, so
+        // stub that instance to store the new wallet's key
+        const { __mockKeyManager: moduleKeyManager } = jest.requireMock<{
+          __mockKeyManager: typeof mockKeyManager;
+        }>("helpers/keyManager/keyManager");
+        moduleKeyManager.storeKey.mockResolvedValue({ id: mockAccountId });
+
+        act(() => {
+          useAuthenticationStore.setState({
+            signUp: originalStoreMethods.signUp,
+            importWallet: originalStoreMethods.importWallet,
+            fetchActiveAccount: originalStoreMethods.fetchActiveAccount,
+            getAuthStatus: originalStoreMethods.getAuthStatus,
+          });
+        });
+      });
+
+      it.each([
+        ["hash key", SENSITIVE_STORAGE_KEYS.HASH_KEY],
+        ["temporary store", SENSITIVE_STORAGE_KEYS.TEMPORARY_STORE],
+      ])(
+        "keeps the app in onboarding while sign-up stores the %s",
+        async (_, heldKey) => {
+          holdSecureWrite(heldKey);
+
+          let signUpResult = Promise.resolve(false);
+          await act(async () => {
+            signUpResult = useAuthenticationStore.getState().signUp({
+              mnemonicPhrase: mockMnemonicPhrase,
+              password: mockPassword,
+            });
+            await new Promise((resolve) => {
+              setTimeout(resolve, 50);
+            });
+          });
+
+          // useAuthCheck's periodic read
+          await act(async () => {
+            await useAuthenticationStore.getState().getAuthStatus();
+          });
+          expect(useAuthenticationStore.getState().authStatus).toBe(
+            AUTH_STATUS.NOT_AUTHENTICATED,
+          );
+
+          let signedUp = false;
+          await act(async () => {
+            finishStoringHeldKey();
+            signedUp = await signUpResult;
+          });
+          expect(signedUp).toBe(true);
+          expect(useAuthenticationStore.getState()).toMatchObject({
+            authStatus: AUTH_STATUS.AUTHENTICATED,
+            account: expect.objectContaining({ id: mockAccountId }),
+            accountError: null,
+          });
+        },
+      );
+
+      it("keeps the app in onboarding while an import stores the temporary store", async () => {
+        // Import checks the recovery phrase's accounts against the network.
+        // With real keys already in the session it finds them all stored
+        // locally and skips the network.
+        const keypair = Keypair.random();
+        (StellarHDWallet.fromMnemonic as jest.Mock).mockReturnValue({
+          getPublicKey: jest.fn().mockReturnValue(keypair.publicKey()),
+          getSecret: jest.fn().mockReturnValue(keypair.secret()),
+        });
+        (decryptDataWithDerivedKey as jest.Mock).mockReturnValue(
+          JSON.stringify({
+            privateKeys: { [mockAccountId]: keypair.secret() },
+            mnemonicPhrase: mockMnemonicPhrase,
+          }),
+        );
+        holdSecureWrite(SENSITIVE_STORAGE_KEYS.TEMPORARY_STORE);
+
+        let importResult = Promise.resolve(false);
+        await act(async () => {
+          importResult = useAuthenticationStore.getState().importWallet({
+            mnemonicPhrase: mockMnemonicPhrase,
+            password: mockPassword,
+          });
+          await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+          });
+        });
+
+        // useAuthCheck's periodic read
+        await act(async () => {
+          await useAuthenticationStore.getState().getAuthStatus();
+        });
+        expect(useAuthenticationStore.getState().authStatus).toBe(
+          AUTH_STATUS.NOT_AUTHENTICATED,
+        );
+
+        let imported = false;
+        await act(async () => {
+          finishStoringHeldKey();
+          imported = await importResult;
+        });
+        expect(imported).toBe(true);
+        expect(useAuthenticationStore.getState()).toMatchObject({
+          authStatus: AUTH_STATUS.AUTHENTICATED,
+          accountError: null,
+        });
+      });
+    });
+
     describe("getAuthStatus with LOCKED state", () => {
       it("should return LOCKED when persisted status is LOCKED and temp store exists", async () => {
         const { result } = renderHook(() => useAuthenticationStore());
