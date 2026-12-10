@@ -698,6 +698,99 @@ describe("auth duck", () => {
     });
   });
 
+  describe("importSecretKey", () => {
+    // The store holds the key manager its module created on import
+    const { __mockKeyManager: moduleKeyManager } = jest.requireMock<{
+      __mockKeyManager: typeof mockKeyManager;
+    }>("helpers/keyManager/keyManager");
+    const activeKey = {
+      id: mockAccountId,
+      publicKey: mockPublicKey,
+      privateKey: mockPrivateKey,
+      extra: { mnemonicPhrase: mockMnemonicPhrase },
+    };
+    const importedAccountId = "imported_account_id";
+    const secretKey = Keypair.random().secret();
+
+    beforeEach(() => {
+      dataStorageMemory[STORAGE_KEYS.ACTIVE_ACCOUNT_ID] = mockAccountId;
+      dataStorageMemory[STORAGE_KEYS.ACCOUNT_LIST] = JSON.stringify([
+        { id: mockAccountId, name: mockAccountName, publicKey: mockPublicKey },
+      ]);
+      // Only the wallet's password opens the active account's key
+      moduleKeyManager.loadKey.mockImplementation(
+        (id: string, password: string) =>
+          id === mockAccountId && password === mockPassword
+            ? Promise.resolve(activeKey)
+            : Promise.reject(new Error("Decryption failed")),
+      );
+      moduleKeyManager.storeKey.mockResolvedValue({ id: importedAccountId });
+      (secureDataStorage.getItem as jest.Mock).mockImplementation(
+        (key: SENSITIVE_STORAGE_KEYS) =>
+          Promise.resolve(
+            key === SENSITIVE_STORAGE_KEYS.TEMPORARY_STORE
+              ? mockEncryptedData
+              : null,
+          ),
+      );
+      act(() => {
+        useAuthenticationStore.setState({
+          authStatus: AUTH_STATUS.AUTHENTICATED,
+        });
+      });
+    });
+
+    afterEach(() => {
+      // Back to the module mock's defaults
+      moduleKeyManager.loadKey.mockReset();
+      moduleKeyManager.loadKey.mockResolvedValue(activeKey);
+      moduleKeyManager.storeKey.mockReset();
+      moduleKeyManager.storeKey.mockResolvedValue(undefined);
+    });
+
+    it("rejects a password that doesn't unlock the wallet, and stores nothing", async () => {
+      await act(async () => {
+        await expect(
+          useAuthenticationStore.getState().importSecretKey({
+            secretKey,
+            password: "not the wallet password",
+          }),
+        ).rejects.toThrow("authStore.error.invalidPassword");
+      });
+
+      expect(useAuthenticationStore.getState().error).toBe(
+        "authStore.error.invalidPassword",
+      );
+      expect(moduleKeyManager.storeKey).not.toHaveBeenCalled();
+      expect(dataStorageMemory[STORAGE_KEYS.ACTIVE_ACCOUNT_ID]).toBe(
+        mockAccountId,
+      );
+      expect(
+        JSON.parse(dataStorageMemory[STORAGE_KEYS.ACCOUNT_LIST]),
+      ).toHaveLength(1);
+      expect(biometricDataStorage.setItem).not.toHaveBeenCalled();
+    });
+
+    it("imports the key when the password unlocks the active account", async () => {
+      await act(async () => {
+        await useAuthenticationStore.getState().importSecretKey({
+          secretKey,
+          password: mockPassword,
+        });
+      });
+
+      expect(moduleKeyManager.loadKey).toHaveBeenCalledWith(
+        mockAccountId,
+        mockPassword,
+      );
+      expect(moduleKeyManager.storeKey).toHaveBeenCalledTimes(1);
+      expect(dataStorageMemory[STORAGE_KEYS.ACTIVE_ACCOUNT_ID]).toBe(
+        importedAccountId,
+      );
+      expect(useAuthenticationStore.getState().error).toBeNull();
+    });
+  });
+
   describe("logout", () => {
     it("should clear sensitive data and set HASH_KEY_EXPIRED status for users with accounts", () => {
       const { result } = renderHook(() => useAuthenticationStore());

@@ -2008,6 +2008,16 @@ const importSecretKeyLocal = async (
     const publicKey = keypair.publicKey();
     const privateKey = keypair.secret();
 
+    // The imported key is stored under this password, which also becomes the
+    // biometric password, and the imported account becomes the active one,
+    // whose key unlocking checks. So check it the same way unlocking does,
+    // against the active account's key, before storing anything: a different
+    // password would otherwise become the one that unlocks the wallet.
+    const activeAccountId = await dataStorage.getItem(
+      STORAGE_KEYS.ACTIVE_ACCOUNT_ID,
+    );
+    await getKeyFromKeyManager(password, activeAccountId);
+
     const existingAccounts = await getAllAccounts();
     const accountExists = hasAccountInAccountList(existingAccounts, {
       publicKey,
