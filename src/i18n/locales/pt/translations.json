@@ -838,6 +838,53 @@
       "gotIt": "Entendi"
     }
   },
+  "earnWithdraw": {
+    "withdraw": "Sacar",
+    "restrictedBadge": "Restrito",
+    "line": {
+      "limited": "Saques temporariamente limitados",
+      "unavailable": "Saques temporariamente indisponíveis"
+    },
+    "rowLabel": {
+      "limited": "Saques limitados",
+      "unavailable": "Saques indisponíveis"
+    },
+    "alert": {
+      "restrictedTitle": "Restrições de depósitos e saques",
+      "restrictedPoolBody": "Os depósitos estão temporariamente indisponíveis. Os saques podem estar limitados ou indisponíveis para alguns tokens.",
+      "restrictedTokenBody": "Os depósitos estão temporariamente indisponíveis. Apenas saques parciais estão disponíveis.",
+      "unavailableTitle": "Depósitos e saques indisponíveis",
+      "unavailableBody": "Este pool está congelado e não tem liquidez suficiente para saques."
+    },
+    "sheet": {
+      "totalPosition": "Posição total",
+      "availableToWithdraw": "Disponível para saque",
+      "limited": {
+        "title": "Por que meu saque está limitado?",
+        "intro": "O pool está com alta demanda por empréstimos no momento, o que limita quanto você pode sacar.",
+        "lead": "Seu saldo restante continua rendendo juros.",
+        "rest": "Mais fundos ficam disponíveis conforme os tomadores pagam empréstimos ou novos depósitos são feitos."
+      },
+      "unavailable": {
+        "title": "Por que não consigo sacar?",
+        "intro": "O pool está com alta demanda por empréstimos no momento, sem liquidez disponível para saques.",
+        "lead": "Seus fundos depositados continuam rendendo juros.",
+        "rest": "Os saques ficam disponíveis conforme os tomadores pagam empréstimos ou outras pessoas depositam no pool."
+      },
+      "restricted": {
+        "title": "Por que depósitos e saques estão restritos?",
+        "intro": "Este pool está congelado no momento e não está aceitando novos depósitos.",
+        "lead": "Você ainda pode sacar parte dos seus depósitos existentes,",
+        "rest": "sujeito à liquidez disponível."
+      },
+      "restrictedUnavailable": {
+        "title": "Por que não consigo depositar nem sacar?",
+        "intro": "Este pool está congelado no momento e não está aceitando novos depósitos.",
+        "lead": "Os saques também estão indisponíveis",
+        "rest": "devido à liquidez insuficiente. Novos depósitos poderão ser retomados quando o pool for descongelado, e os saques dependem da liquidez disponível."
+      }
+    }
+  },
   "earnPoolDetails": {
     "byBlend": "por Blend",
     "description": "Descrição",

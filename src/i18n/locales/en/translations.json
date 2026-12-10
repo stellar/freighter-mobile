@@ -873,6 +873,53 @@
       "gotIt": "Got it"
     }
   },
+  "earnWithdraw": {
+    "withdraw": "Withdraw",
+    "restrictedBadge": "Restricted",
+    "line": {
+      "limited": "Withdrawals temporarily limited",
+      "unavailable": "Withdrawals temporarily unavailable"
+    },
+    "rowLabel": {
+      "limited": "Limited withdrawals",
+      "unavailable": "Withdrawals unavailable"
+    },
+    "alert": {
+      "restrictedTitle": "Deposits and withdrawals restrictions",
+      "restrictedPoolBody": "Deposits are temporarily unavailable. Withdrawals may be limited or unavailable for some tokens.",
+      "restrictedTokenBody": "Deposits are temporarily unavailable. Only partial withdrawals are available.",
+      "unavailableTitle": "Deposits and withdrawals unavailable",
+      "unavailableBody": "This pool is frozen and has insufficient liquidity for withdrawals."
+    },
+    "sheet": {
+      "totalPosition": "Total position",
+      "availableToWithdraw": "Available to withdraw",
+      "limited": {
+        "title": "Why is my withdrawal limited?",
+        "intro": "The pool is currently experiencing high borrowing demand, limiting how much you can withdraw.",
+        "lead": "Your remaining balance continues to earn interest.",
+        "rest": "More funds become available as borrowers repay loans or new deposits are made."
+      },
+      "unavailable": {
+        "title": "Why can't I withdraw?",
+        "intro": "The pool is currently experiencing high borrowing demand, leaving no liquidity available for withdrawals.",
+        "lead": "Your deposited funds continue to earn interest.",
+        "rest": "Withdrawals become available as borrowers repay loans or others deposit into the pool."
+      },
+      "restricted": {
+        "title": "Why are deposits and withdrawals restricted?",
+        "intro": "This pool is currently frozen and isn't accepting new deposits.",
+        "lead": "You can still withdraw a portion of your existing deposits",
+        "rest": "subject to available liquidity."
+      },
+      "restrictedUnavailable": {
+        "title": "Why can't I deposit or withdraw?",
+        "intro": "This pool is currently frozen and isn't accepting new deposits.",
+        "lead": "Withdrawals are also unavailable",
+        "rest": "due to insufficient liquidity. New deposits may resume once the pool is unfrozen, and withdrawals depend on available liquidity."
+      }
+    }
+  },
   "earnPoolDetails": {
     "byBlend": "by Blend",
     "description": "Description",
