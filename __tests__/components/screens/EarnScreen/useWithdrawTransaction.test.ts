@@ -5,6 +5,7 @@ import {
 } from "components/screens/EarnScreen/hooks/useWithdrawTransaction";
 import { readWithdrawAvailable } from "components/screens/PositionsScreen/helpers/withdrawLiquidity";
 import { NETWORKS } from "config/constants";
+import { logger } from "config/logger";
 import { ActiveAccount } from "ducks/auth";
 import { SubmitTransactionOutcome } from "ducks/transactionBuilder";
 import { BlendWithdrawAuthMismatchError } from "helpers/blendWithdrawGuard";
@@ -86,6 +87,30 @@ const withdrawal: WithdrawSubmission = {
   collateralRaw: usdc(300),
   plainRaw: usdc(500),
   beforeTokens: "800",
+  transactionFee: "0.00001",
+  transactionTimeout: 180,
+};
+
+/** The submit-stage liquidity read for `withdrawal`: it carries the amount. */
+const withdrawalRead = {
+  poolId: "CPOOL",
+  assetId: "CUSDC",
+  publicKey: account.publicKey,
+  network: NETWORKS.PUBLIC,
+  totalRaw: usdc(800),
+  amountRaw: usdc(500),
+};
+
+/** `withdrawal` asked of the pool again, with the same fee and timeout. */
+const withdrawalResimulation = {
+  senderAddress: account.publicKey,
+  poolId: "CPOOL",
+  assetId: "CUSDC",
+  amountRaw: usdc(500),
+  totalRaw: usdc(800),
+  collateralRaw: usdc(300),
+  plainRaw: usdc(500),
+  network: NETWORKS.PUBLIC,
   transactionFee: "0.00001",
   transactionTimeout: 180,
 };
@@ -172,15 +197,7 @@ describe("useWithdrawTransaction", () => {
         kind: "liquidity",
         availableRaw: usdc(100),
       });
-      // A submit-stage read: it carries the amount.
-      expect(mockRead).toHaveBeenCalledWith({
-        poolId: "CPOOL",
-        assetId: "CUSDC",
-        publicKey: account.publicKey,
-        network: NETWORKS.PUBLIC,
-        totalRaw: usdc(800),
-        amountRaw: usdc(500),
-      });
+      expect(mockRead).toHaveBeenCalledWith(withdrawalRead);
       expect(mockResimulate).not.toHaveBeenCalled();
     });
 
@@ -229,18 +246,7 @@ describe("useWithdrawTransaction", () => {
 
         const result = await submit();
 
-        expect(mockResimulate).toHaveBeenCalledWith({
-          senderAddress: account.publicKey,
-          poolId: "CPOOL",
-          assetId: "CUSDC",
-          amountRaw: usdc(500),
-          totalRaw: usdc(800),
-          collateralRaw: usdc(300),
-          plainRaw: usdc(500),
-          network: NETWORKS.PUBLIC,
-          transactionFee: "0.00001",
-          transactionTimeout: 180,
-        });
+        expect(mockResimulate).toHaveBeenCalledWith(withdrawalResimulation);
         expect(result.current.failure).toEqual({
           kind: "liquidity",
           availableRaw: null,
@@ -283,6 +289,35 @@ describe("useWithdrawTransaction", () => {
           kind: "other",
           availableRaw: null,
         });
+      });
+
+      // As the builder store logs it when the Review tap's build meets it.
+      it("logs the signing guard's refusal", async () => {
+        const refusal = new BlendWithdrawAuthMismatchError(
+          "Blend withdraw auth mismatch: auth entries",
+        );
+        mockResimulate.mockRejectedValue(refusal);
+
+        await submit();
+
+        expect(logger.error).toHaveBeenCalledTimes(1);
+        expect(logger.error).toHaveBeenCalledWith(
+          "useWithdrawTransaction",
+          expect.stringContaining("auth guard"),
+          refusal,
+        );
+      });
+
+      it.each([
+        ["for liquidity (#1207)", "HostError: Error(Contract, #1207)"],
+        ["for another reason (#1205)", "HostError: Error(Contract, #1205)"],
+      ])("logs nothing when the pool refuses it %s", async (_, message) => {
+        mockResimulate.mockRejectedValue(new Error(message));
+
+        await submit();
+
+        expect(mockResimulate).toHaveBeenCalledTimes(1);
+        expect(logger.error).not.toHaveBeenCalled();
       });
     });
   });
@@ -352,7 +387,8 @@ describe("useWithdrawTransaction", () => {
       expect(mockFetchAccountHistory).toHaveBeenCalledTimes(1);
     });
 
-    it("reads and asks the pool nothing when the withdrawal fails late", async () => {
+    // Its failure is still classified, so it can still be reported.
+    it("still reads the pool's liquidity, writing nothing, when the withdrawal fails late", async () => {
       let land: (outcome: SubmitTransactionOutcome) => void = () => {};
       mockSubmitTransaction.mockImplementation(
         () =>
@@ -360,6 +396,7 @@ describe("useWithdrawTransaction", () => {
             land = resolve;
           }),
       );
+      mockRead.mockResolvedValue(usdc(100));
       const result = renderWithdrawTransaction();
       let pending: Promise<void> = Promise.resolve();
       act(() => {
@@ -374,13 +411,12 @@ describe("useWithdrawTransaction", () => {
         await pending;
       });
 
-      expect(mockRead).not.toHaveBeenCalled();
-      expect(mockResimulate).not.toHaveBeenCalled();
+      expect(mockRead).toHaveBeenCalledWith(withdrawalRead);
       expect(result.current.status).toBe("submitting");
       expect(result.current.failure).toBeNull();
     });
 
-    it("asks the pool nothing, and writes nothing, when abandoned during the fresh read", async () => {
+    it("still asks the pool again after an unknown read, writing nothing, when abandoned during the read", async () => {
       mockSubmitTransaction.mockResolvedValue(TRAPPED);
       let answerRead: (value: bigint | null) => void = () => {};
       mockRead.mockImplementation(
@@ -389,13 +425,16 @@ describe("useWithdrawTransaction", () => {
             answerRead = resolve;
           }),
       );
+      mockResimulate.mockRejectedValue(
+        new Error("HostError: Error(Contract, #1207)"),
+      );
       const result = renderWithdrawTransaction();
       let pending: Promise<void> = Promise.resolve();
       act(() => {
         pending = result.current.submit(withdrawal);
       });
       await act(async () => {});
-      expect(mockRead).toHaveBeenCalledTimes(1);
+      expect(mockRead).toHaveBeenCalledWith(withdrawalRead);
 
       act(() => {
         result.current.abandon();
@@ -405,7 +444,7 @@ describe("useWithdrawTransaction", () => {
         await pending;
       });
 
-      expect(mockResimulate).not.toHaveBeenCalled();
+      expect(mockResimulate).toHaveBeenCalledWith(withdrawalResimulation);
       expect(result.current.status).toBe("submitting");
       expect(result.current.failure).toBeNull();
     });

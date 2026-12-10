@@ -26,12 +26,11 @@ export interface SignAndSubmitEarnSteps<Failure> {
   onSuccess?: () => void;
   /**
    * The network refused the transaction, or gave no verdict. Returns the
-   * failure to show. Async work in here checks `isCurrent()` before each
-   * step, so a request the user has closed away from does nothing more.
+   * failure to show. Like every step, it runs to the end for a request the
+   * user has closed away from, so that failure is still reported.
    */
   onSubmitFailed: (
     outcome: SubmitTransactionOutcome,
-    isCurrent: () => boolean,
   ) => Failure | Promise<Failure>;
   /**
    * Anything thrown on the way: signing failed, or the submit threw (the
@@ -157,10 +156,7 @@ export const useSignAndSubmitEarnTransaction = <Failure>({
         const { hash } = submitOutcome;
 
         if (!hash) {
-          const submitFailure = await steps.onSubmitFailed(
-            submitOutcome,
-            isCurrent,
-          );
+          const submitFailure = await steps.onSubmitFailed(submitOutcome);
 
           // The `await`s above are the abandonment window (see below).
           if (!isCurrent()) {

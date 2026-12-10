@@ -4,12 +4,14 @@ import {
 } from "components/screens/EarnScreen/hooks/useSignAndSubmitEarnTransaction";
 import { readWithdrawAvailable } from "components/screens/PositionsScreen/helpers/withdrawLiquidity";
 import { NETWORKS } from "config/constants";
+import { logger } from "config/logger";
 import { ActiveAccount } from "ducks/auth";
 import { SubmitTransactionOutcome } from "ducks/transactionBuilder";
 import {
   BLEND_INVALID_UTIL_RATE,
   getBlendContractErrorCode,
 } from "helpers/blend";
+import { BlendWithdrawAuthMismatchError } from "helpers/blendWithdrawGuard";
 import { useCallback } from "react";
 import { buildBlendWithdrawTransaction } from "services/transactionService";
 
@@ -61,27 +63,21 @@ const otherFailure = (availableRaw: bigint | null = null): WithdrawFailure => ({
  * that read is unknown is the pool asked again with the same withdrawal, and
  * only its #1207 then means liquidity (re-asking when the read shows enough
  * couldn't return #1207 from the same ledger state). Anything else is
- * `other`. Nothing more runs once the request is abandoned.
+ * `other`. It runs to the end even when the user has closed away from the
+ * request, so that failure is still classified for reporting.
  */
 const classifyWithdrawFailure = async ({
   outcome,
   submission,
   publicKey,
   network,
-  isCurrent,
 }: {
   outcome: SubmitTransactionOutcome;
   submission: WithdrawSubmission;
   publicKey: string;
   network: NETWORKS;
-  isCurrent: () => boolean;
 }): Promise<WithdrawFailure> => {
   if (!outcome.resultCodes?.operations?.includes(FUNCTION_TRAPPED)) {
-    return otherFailure();
-  }
-
-  // Abandoned: what this returns is dropped, so nothing is read or asked.
-  if (!isCurrent()) {
     return otherFailure();
   }
 
@@ -98,10 +94,6 @@ const classifyWithdrawFailure = async ({
     return availableRaw < amountRaw
       ? { kind: "liquidity", availableRaw }
       : otherFailure(availableRaw);
-  }
-
-  if (!isCurrent()) {
-    return otherFailure();
   }
 
   // The service, not the duck: the duck would replace the staged
@@ -121,6 +113,18 @@ const classifyWithdrawFailure = async ({
     });
     return otherFailure();
   } catch (error) {
+    // A guard refusal means the backend's simulation authorizes something
+    // other than the call built here: logged, as the builder store logs it at
+    // the Review tap. Nothing else is: #1207 is the answer this asks for, and
+    // any other failure is classified as `other`.
+    if (error instanceof BlendWithdrawAuthMismatchError) {
+      logger.error(
+        "useWithdrawTransaction",
+        "Re-simulated withdrawal failed the auth guard",
+        error,
+      );
+    }
+
     const message = error instanceof Error ? error.message : String(error);
     return getBlendContractErrorCode(message) === BLEND_INVALID_UTIL_RATE
       ? { kind: "liquidity", availableRaw: null }
@@ -145,8 +149,9 @@ interface UseWithdrawTransactionResult {
   /** Returns `status` to "idle" and clears the failure; a no-op mid-submit. */
   reset: () => void;
   /**
-   * Abandons the submit in flight: when it settles it writes nothing, and a
-   * failure it meets reads and simulates nothing more.
+   * Abandons the submit in flight: when it settles it writes no state. Its
+   * outcome is still handled: a landed withdrawal still refreshes History
+   * while its account is the active one, and a failure is still classified.
    */
   abandon: () => void;
 }
@@ -170,13 +175,12 @@ export const useWithdrawTransaction = ({
       }
 
       await signAndSubmit({
-        onSubmitFailed: (outcome, isCurrent) =>
+        onSubmitFailed: (outcome) =>
           classifyWithdrawFailure({
             outcome,
             submission,
             publicKey: account.publicKey,
             network,
-            isCurrent,
           }),
         // Signing failed, or the submit threw: nothing reached the network.
         onThrown: () => otherFailure(),
