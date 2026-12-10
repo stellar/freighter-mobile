@@ -5,6 +5,7 @@ import { DEFAULT_COLOR_SCHEME } from "config/theme";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
 
+const COLORS = getThemeColors(DEFAULT_COLOR_SCHEME);
 const TITLE = "Deposits and withdrawals restrictions";
 const BODY =
   "Deposits are temporarily unavailable. Only partial withdrawals are available.";
@@ -34,16 +35,26 @@ describe("PositionWarningAlert", () => {
     expect(getByTestId("alert-body")).toHaveTextContent(BODY);
   });
 
+  it("is an amber card, its title in amber after the warning icon", () => {
+    const { getByTestId, getByText } = renderAlert();
+
+    expect(getByTestId("alert")).toHaveStyle({
+      backgroundColor: COLORS.amber[2],
+      borderColor: COLORS.amber[6],
+      borderWidth: 1,
+    });
+    expect(getByTestId("alert-icon")).toHaveProp("color", COLORS.amber[9]);
+    expect(getByText(TITLE)).toHaveStyle({ color: COLORS.amber[11] });
+  });
+
   it("runs its link on from the body by default", () => {
     const { getByTestId, getByText } = renderAlert({ linkText: LINK });
 
     expect(getByTestId("alert-body")).toHaveTextContent(`${BODY} ${LINK}`);
-    expect(getByText(LINK)).toHaveStyle({
-      color: getThemeColors(DEFAULT_COLOR_SCHEME).lilac[9],
-    });
+    expect(getByText(LINK)).toHaveStyle({ color: COLORS.lilac[9] });
   });
 
-  it("puts its link on a line of its own when it isn't inline", () => {
+  it("puts its link on a line of its own, in amber, when it isn't inline", () => {
     const link = "Why is my withdrawal limited?";
     const { getByTestId } = renderAlert({
       linkText: link,
@@ -53,7 +64,7 @@ describe("PositionWarningAlert", () => {
     expect(getByTestId("alert-body")).toHaveTextContent(BODY);
     expect(getByTestId("alert-link")).toHaveTextContent(link);
     expect(getByTestId("alert-link")).toHaveStyle({
-      color: getThemeColors(DEFAULT_COLOR_SCHEME).lilac[9],
+      color: COLORS.amber[11],
     });
   });
 
@@ -63,14 +74,30 @@ describe("PositionWarningAlert", () => {
     expect(queryByTestId("alert-link")).toBeNull();
   });
 
-  it("opens from anywhere on it, its title as much as its link", () => {
-    const { getByText, onPress } = renderAlert({ linkText: LINK });
+  it("opens from anywhere on it, its title and body as much as its link", () => {
+    const { getByText, getByTestId, onPress } = renderAlert({
+      linkText: LINK,
+    });
 
     fireEvent.press(getByText(TITLE));
     expect(onPress).toHaveBeenCalledTimes(1);
 
-    fireEvent.press(getByText(LINK));
+    fireEvent.press(getByTestId("alert-body"));
     expect(onPress).toHaveBeenCalledTimes(2);
+
+    fireEvent.press(getByText(LINK));
+    expect(onPress).toHaveBeenCalledTimes(3);
+  });
+
+  it("opens from its own-line link too", () => {
+    const { getByTestId, onPress } = renderAlert({
+      linkText: LINK,
+      isLinkInline: false,
+    });
+
+    fireEvent.press(getByTestId("alert-link"));
+
+    expect(onPress).toHaveBeenCalledTimes(1);
   });
 
   it("reads as one button, announcing all of it", () => {
