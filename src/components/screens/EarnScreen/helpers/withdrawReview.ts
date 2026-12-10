@@ -1,0 +1,78 @@
+import Blockaid from "@blockaid/client";
+import { SimulateWithdrawResult } from "components/screens/EarnScreen/hooks/useSimulateEarnWithdraw";
+import { BLEND_INVALID_UTIL_RATE, SAC_TRUSTLINE_MISSING } from "helpers/blend";
+
+/** What the "Review withdraw" tap leads to. */
+export type WithdrawReviewDecision = (
+  | {
+      kind: "review";
+      preparedXdr: string;
+      scanResult: Blockaid.StellarTransactionScanResponse | null;
+    }
+  /** Review in its warning state: the amount no longer fits `availableRaw`. */
+  | { kind: "warning"; availableRaw: bigint }
+  | {
+      kind: "error";
+      error: "poolRefusedSmaller" | "poolRefused" | "addTrustline";
+    }
+) & {
+  /** The failed simulation's message, else null. */
+  simulationFailure: string | null;
+};
+
+/**
+ * Decides what the "Review withdraw" tap opens.
+ *
+ * 1. Reads liquidity again: an amount that no longer fits opens Review in its
+ *    warning state, with nothing built. An unknown read leaves it to the
+ *    simulation.
+ * 2. Otherwise builds and simulates: a success opens Review.
+ * 3. The pool's liquidity refusal (#1207) means liquidity dropped in between:
+ *    a fresh read that's short opens the warning with that number; any other
+ *    read asks for a smaller amount, since "Only 500 … is available" would
+ *    mislead someone asking for 500.
+ * 4. A missing trustline (#13) asks to add the token; anything else, the
+ *    signing guard's refusal included, is the pool's generic refusal.
+ *
+ * `amountRaw` is the amount shown, in raw units. `readAvailable` is a
+ * submit-stage read; the caller also keeps the value it reads.
+ */
+export const decideWithdrawReview = async ({
+  amountRaw,
+  readAvailable,
+  simulate,
+}: {
+  amountRaw: bigint;
+  readAvailable: () => Promise<bigint | null>;
+  simulate: () => Promise<SimulateWithdrawResult>;
+}): Promise<WithdrawReviewDecision> => {
+  const availableRaw = await readAvailable();
+  if (availableRaw !== null && availableRaw < amountRaw) {
+    return { kind: "warning", availableRaw, simulationFailure: null };
+  }
+
+  const simulation = await simulate();
+  if (simulation.ok) {
+    return {
+      kind: "review",
+      preparedXdr: simulation.preparedXdr,
+      scanResult: simulation.scanResult,
+      simulationFailure: null,
+    };
+  }
+
+  const simulationFailure = simulation.message;
+  switch (simulation.contractErrorCode) {
+    case BLEND_INVALID_UTIL_RATE: {
+      const freshRaw = await readAvailable();
+      if (freshRaw !== null && freshRaw < amountRaw) {
+        return { kind: "warning", availableRaw: freshRaw, simulationFailure };
+      }
+      return { kind: "error", error: "poolRefusedSmaller", simulationFailure };
+    }
+    case SAC_TRUSTLINE_MISSING:
+      return { kind: "error", error: "addTrustline", simulationFailure };
+    default:
+      return { kind: "error", error: "poolRefused", simulationFailure };
+  }
+};

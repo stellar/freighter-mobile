@@ -1,0 +1,101 @@
+import Blockaid from "@blockaid/client";
+import { logger } from "config/logger";
+import { useTransactionBuilderStore } from "ducks/transactionBuilder";
+import { getBlendContractErrorCode } from "helpers/blend";
+import { isBlendWithdrawAuthMismatchMessage } from "helpers/blendWithdrawGuard";
+import { useBlockaidTransaction } from "hooks/blockaid/useBlockaidTransaction";
+import { useCallback, useState } from "react";
+import { BuildBlendWithdrawParams } from "services/transactionService";
+
+/**
+ * The message of a withdrawal the signing guard refused. The guard's own text
+ * names what it compared; nothing downstream needs more than "this wasn't
+ * the transaction the app built".
+ */
+const UNEXPECTED_TRANSACTION = "unexpected_transaction";
+
+export type SimulateWithdrawResult =
+  | {
+      ok: true;
+      preparedXdr: string;
+      /** Null when the scan failed or was unavailable (e.g. testnet). */
+      scanResult: Blockaid.StellarTransactionScanResponse | null;
+    }
+  | {
+      ok: false;
+      /** The contract error in the failure, e.g. 1207, or null. */
+      contractErrorCode: number | null;
+      /** The builder store's error, or "unexpected_transaction" for the guard. */
+      message: string | null;
+    };
+
+/**
+ * Builds, simulates and scans a Blend withdrawal, as `useSimulateEarnDeposit`
+ * does a deposit.
+ *
+ * The prepared XDR lands in the transactionBuilder duck, which is where the
+ * submit step reads it from. A failure is returned with its contract error
+ * code, which the Review tap's decision reads.
+ *
+ * The Blockaid scan has its own try/catch: `scanTransaction` throws on every
+ * network but mainnet, and an unavailable scan must never fail the
+ * withdrawal. It resolves with `scanResult: null` instead: no verdict, which
+ * means "unable to scan", never a clean result.
+ */
+export const useSimulateEarnWithdraw = () => {
+  const buildBlendWithdrawTransaction = useTransactionBuilderStore(
+    (state) => state.buildBlendWithdrawTransaction,
+  );
+  const { scanTransaction } = useBlockaidTransaction();
+  const [isSimulating, setIsSimulating] = useState(false);
+
+  const simulate = useCallback(
+    async (
+      params: BuildBlendWithdrawParams,
+    ): Promise<SimulateWithdrawResult> => {
+      setIsSimulating(true);
+
+      try {
+        const preparedXdr = await buildBlendWithdrawTransaction(params);
+
+        if (!preparedXdr) {
+          // The duck keeps the failure as text and has already logged it.
+          const { error } = useTransactionBuilderStore.getState();
+          if (isBlendWithdrawAuthMismatchMessage(error)) {
+            return {
+              ok: false,
+              contractErrorCode: null,
+              message: UNEXPECTED_TRANSACTION,
+            };
+          }
+          return {
+            ok: false,
+            contractErrorCode: getBlendContractErrorCode(error),
+            message: error,
+          };
+        }
+
+        // Scanned on the prepared (assembled) transaction, the one the user
+        // signs. The service casts the backend's data unchecked, so a missing
+        // verdict can arrive as undefined.
+        let scanResult: Blockaid.StellarTransactionScanResponse | null = null;
+        try {
+          scanResult = (await scanTransaction(preparedXdr, "internal")) ?? null;
+        } catch (scanError) {
+          logger.error(
+            "useSimulateEarnWithdraw",
+            "Transaction scan failed",
+            scanError,
+          );
+        }
+
+        return { ok: true, preparedXdr, scanResult };
+      } finally {
+        setIsSimulating(false);
+      }
+    },
+    [buildBlendWithdrawTransaction, scanTransaction],
+  );
+
+  return { simulate, isSimulating };
+};
