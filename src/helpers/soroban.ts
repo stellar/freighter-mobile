@@ -725,7 +725,10 @@ export interface ContractInvocation {
  * function name that isn't text.
  *
  * Read-only decoding, for History and Positions' Activity. The signing
- * screens decode their own (`getInvocationArgs`).
+ * screens decode their own (`getInvocationArgs`). The Blend withdraw signing
+ * guard (`assertBlendWithdrawAuth`) also reads the call through this, so a
+ * display-driven change here must keep the decoding strict: no lenient
+ * name decoding, no guessing at other host function types.
  */
 export const getContractInvocation = (
   hostFn: Operation.InvokeHostFunction,

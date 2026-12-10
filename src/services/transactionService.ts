@@ -937,6 +937,8 @@ const getSimulateTxFailureReason = (error: unknown): string | null => {
 interface BuildBlendSubmitParams {
   senderAddress: string;
   poolId: string;
+  /** Names the transaction in the "no prepared transaction" error. */
+  label: "deposit" | "withdrawal";
   requests: {
     requestType: BlendRequestType;
     assetId: string;
@@ -961,6 +963,7 @@ interface BuildBlendSubmitParams {
 const buildBlendSubmitTransaction = async ({
   senderAddress,
   poolId,
+  label,
   requests,
   network,
   transactionFee,
@@ -1023,7 +1026,7 @@ const buildBlendSubmitTransaction = async ({
     // simulateTransaction throws on HTTP failure (it's an axios call), so
     // this only guards a 200 response that lacks preparedTransaction.
     // There is no `error` field on SimulateTransactionResponse to surface.
-    throw new Error("Failed to simulate the Blend transaction");
+    throw new Error(`Failed to simulate the Blend ${label}`);
   }
 
   return {
@@ -1050,6 +1053,7 @@ export const buildBlendDepositTransaction = async ({
   buildBlendSubmitTransaction({
     senderAddress,
     poolId,
+    label: "deposit",
     requests: [
       {
         requestType: BlendRequestType.SupplyCollateral,
@@ -1108,6 +1112,7 @@ export const buildBlendWithdrawTransaction = async ({
   const built = await buildBlendSubmitTransaction({
     senderAddress,
     poolId,
+    label: "withdrawal",
     requests: requests.map((request) => ({
       requestType: request.requestType,
       assetId,

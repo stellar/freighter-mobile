@@ -1,36 +1,22 @@
-import {
-  Operation,
-  Transaction,
-  TransactionBuilder,
-  scValToNative,
-  xdr,
-} from "@stellar/stellar-sdk";
+import { Transaction, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 import { addressToString, getContractInvocation } from "helpers/soroban";
+
+const MISMATCH_PREFIX = "Blend withdraw auth mismatch: ";
 
 export class BlendWithdrawAuthMismatchError extends Error {}
 
-const mismatch = (what: string): never => {
-  throw new BlendWithdrawAuthMismatchError(
-    `Blend withdraw auth mismatch: ${what}`,
-  );
-};
+/**
+ * Whether a stored error message is the guard's. The transaction builder keeps
+ * a failure as text, so callers can't use `instanceof`.
+ */
+export const isBlendWithdrawAuthMismatchMessage = (
+  message: string | null | undefined,
+): boolean => !!message && message.startsWith(MISMATCH_PREFIX);
 
-// Contract, function and args as one comparable string. Bigints are strings,
-// since JSON can't carry them.
-const describeCall = (
-  contractAddress: string,
-  functionName: string,
-  args: xdr.ScVal[],
-): string =>
-  JSON.stringify([
-    contractAddress,
-    functionName,
-    args.map((arg) =>
-      JSON.stringify(scValToNative(arg), (_key, value: unknown) =>
-        typeof value === "bigint" ? value.toString() : value,
-      ),
-    ),
-  ]);
+// Annotated so TypeScript narrows past a call to it.
+const mismatch: (what: string) => never = (what) => {
+  throw new BlendWithdrawAuthMismatchError(`${MISMATCH_PREFIX}${what}`);
+};
 
 const onlyInvoke = (txXdr: string, networkPassphrase: string) => {
   const tx = TransactionBuilder.fromXDR(
@@ -43,27 +29,16 @@ const onlyInvoke = (txXdr: string, networkPassphrase: string) => {
   ) {
     mismatch("operation");
   }
-  return tx.operations[0] as Operation.InvokeHostFunction;
-};
-
-const describeHostFunction = (op: Operation.InvokeHostFunction): string => {
-  const invocation = getContractInvocation(op);
-  if (!invocation) {
-    return mismatch("host function");
-  }
-  return describeCall(
-    invocation.contractId,
-    invocation.fnName,
-    invocation.args,
-  );
+  return tx.operations[0];
 };
 
 /**
  * Refuses a prepared Blend withdrawal that is anything but the call the app
- * built: one `invokeHostFunction`, the same host function, and exactly one
- * source-account auth entry whose root is that `submit` call with nothing
- * nested. The prepared transaction comes from the backend's simulation, so
- * this is what stops it from authorizing more than the user was shown.
+ * built: one `invokeHostFunction`, the same host function byte for byte, and
+ * exactly one source-account auth entry whose root is that `submit` call with
+ * nothing nested. The prepared transaction comes from the backend's
+ * simulation, so this is what stops it from authorizing more than the user
+ * was shown.
  */
 export const assertBlendWithdrawAuth = ({
   builtXdr,
@@ -81,13 +56,9 @@ export const assertBlendWithdrawAuth = ({
   const built = onlyInvoke(builtXdr, networkPassphrase);
   const prepared = onlyInvoke(preparedXdr, networkPassphrase);
 
-  // 1. The prepared call is the one built: submit(user, user, user, requests)
-  // on the picked pool.
-  const builtCall = describeHostFunction(built);
-  if (describeHostFunction(prepared) !== builtCall) {
-    mismatch("host function");
-  }
-  const invocation = getContractInvocation(prepared);
+  // 1. What the app built is submit(user, user, user, requests) on the picked
+  // pool.
+  const invocation = getContractInvocation(built);
   if (
     !invocation ||
     invocation.contractId !== poolId ||
@@ -95,7 +66,7 @@ export const assertBlendWithdrawAuth = ({
   ) {
     mismatch("call");
   }
-  const { args } = invocation!;
+  const { args } = invocation;
   if (
     args.length < 3 ||
     args
@@ -110,7 +81,12 @@ export const assertBlendWithdrawAuth = ({
     mismatch("addresses");
   }
 
-  // 2. Exactly one source-account auth entry authorizing that call, with
+  // 2. The prepared host function is the built one, byte for byte.
+  if (prepared.func.toXDR("base64") !== built.func.toXDR("base64")) {
+    mismatch("host function");
+  }
+
+  // 3. Exactly one source-account auth entry authorizing that call, with
   // nothing nested.
   const auth = prepared.auth ?? [];
   if (auth.length !== 1) {
@@ -123,16 +99,11 @@ export const assertBlendWithdrawAuth = ({
   if (root.function.type !== "sorobanAuthorizedFunctionTypeContractFn") {
     mismatch("root function");
   }
-  const rootFn = xdr.expectUnionVariant(
-    root.function,
-    "sorobanAuthorizedFunctionTypeContractFn",
-  ).contractFn;
   if (
-    describeCall(
-      addressToString(rootFn.contractAddress),
-      rootFn.functionName.toString(),
-      rootFn.args,
-    ) !== builtCall
+    root.function.contractFn.toXDR("base64") !==
+    xdr
+      .expectUnionVariant(built.func, "hostFunctionTypeInvokeContract")
+      .invokeContract.toXDR("base64")
   ) {
     mismatch("root call");
   }

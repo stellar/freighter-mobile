@@ -1080,7 +1080,7 @@ describe("buildBlendDepositTransaction", () => {
     });
 
     await expect(buildBlendDepositTransaction(baseParams)).rejects.toThrow(
-      /simulate/i,
+      "Failed to simulate the Blend deposit",
     );
   });
 });

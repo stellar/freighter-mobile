@@ -17,6 +17,7 @@ import {
 import {
   BlendWithdrawAuthMismatchError,
   assertBlendWithdrawAuth,
+  isBlendWithdrawAuthMismatchMessage,
 } from "helpers/blendWithdrawGuard";
 
 const POOL = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
@@ -26,15 +27,19 @@ const USER = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
 const OTHER_USER = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 1)).publicKey();
 const PASSPHRASE = Networks.PUBLIC;
 
-const requests = () => [
-  buildBlendRequestScVal({
-    assetId: TOKEN,
-    amount: "5000000",
-    requestType: BlendRequestType.WithdrawCollateral,
-  }),
-];
+const request = (
+  amount = "5000000",
+  requestType = BlendRequestType.WithdrawCollateral,
+) => buildBlendRequestScVal({ assetId: TOKEN, amount, requestType });
 
-const invokeArgs = (pool = POOL, to = USER, fnName = "submit") =>
+const requests = () => [request()];
+
+const invokeArgs = (
+  pool = POOL,
+  to = USER,
+  fnName = "submit",
+  requestVals = requests(),
+) =>
   new xdr.InvokeContractArgs({
     contractAddress: new Address(pool).toScAddress(),
     functionName: fnName,
@@ -42,7 +47,7 @@ const invokeArgs = (pool = POOL, to = USER, fnName = "submit") =>
       new Address(USER).toScVal(),
       new Address(USER).toScVal(),
       new Address(to).toScVal(),
-      xdr.ScVal.scvVec(requests()),
+      xdr.ScVal.scvVec(requestVals),
     ],
   });
 
@@ -115,25 +120,122 @@ const check = (preparedXdr: string) =>
     publicKey: USER,
   });
 
+const changedRequest = () => [request("5000001")];
+
+const subInvocation = () =>
+  invocation(
+    contractFn(
+      new xdr.InvokeContractArgs({
+        contractAddress: new Address(TOKEN).toScAddress(),
+        functionName: "transfer",
+        args: [
+          new Address(USER).toScVal(),
+          new Address(POOL).toScVal(),
+          xdr.ScVal.scvVoid(),
+        ],
+      }),
+    ),
+  );
+
+const createContractRoot = () =>
+  invocation(
+    xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeCreateContractHostFn(
+      new xdr.CreateContractArgs({
+        contractIdPreimage:
+          xdr.ContractIdPreimage.contractIdPreimageFromAddress(
+            new xdr.ContractIdPreimageFromAddress({
+              address: new Address(USER).toScAddress(),
+              salt: Buffer.alloc(32),
+            }),
+          ),
+        executable: xdr.ContractExecutable.contractExecutableStellarAsset(),
+      }),
+    ),
+  );
+
+const expectMismatch = (run: () => void, reason: string) => {
+  expect(run).toThrow(BlendWithdrawAuthMismatchError);
+  expect(run).toThrow(`Blend withdraw auth mismatch: ${reason}`);
+};
+
 describe("assertBlendWithdrawAuth", () => {
   it("accepts the call the app built with its one source-account auth entry", () => {
     expect(() => check(prepared([sourceAuth(goodRoot())]))).not.toThrow();
   });
 
-  const rejects: [string, () => string][] = [
-    ["no auth entries", () => prepared([])],
+  // Each row trips exactly one check; the rest of the prepared transaction
+  // is the good one.
+  const rejects: [string, string, () => string][] = [
+    [
+      "a prepared transaction with two operations",
+      "operation",
+      () =>
+        txXdr([
+          hostFunctionOp(invokeArgs(), [sourceAuth(goodRoot())]),
+          hostFunctionOp(invokeArgs()),
+        ]),
+    ],
+    [
+      "a single operation that is not invokeHostFunction",
+      "operation",
+      () => txXdr([Operation.bumpSequence({ bumpTo: "100" })]),
+    ],
+    [
+      "a prepared host function with a changed request",
+      "host function",
+      () =>
+        prepared(
+          [sourceAuth(goodRoot())],
+          invokeArgs(POOL, USER, "submit", changedRequest()),
+        ),
+    ],
+    [
+      "a prepared host function on another pool",
+      "host function",
+      () => prepared([sourceAuth(goodRoot())], invokeArgs(OTHER_POOL)),
+    ],
+    [
+      "a prepared host function with a different to",
+      "host function",
+      () => prepared([sourceAuth(goodRoot())], invokeArgs(POOL, OTHER_USER)),
+    ],
+    ["no auth entries", "auth entries", () => prepared([])],
     [
       "two auth entries",
+      "auth entries",
       () => prepared([sourceAuth(goodRoot()), sourceAuth(goodRoot())]),
     ],
-    ["address credentials", () => prepared([addressAuth(goodRoot())])],
+    [
+      "address credentials",
+      "credentials",
+      () => prepared([addressAuth(goodRoot())]),
+    ],
+    [
+      "a create-contract root",
+      "root function",
+      () => prepared([sourceAuth(createContractRoot())]),
+    ],
+    [
+      "a root with a changed request",
+      "root call",
+      () =>
+        prepared([
+          sourceAuth(
+            invocation(
+              contractFn(invokeArgs(POOL, USER, "submit", changedRequest())),
+            ),
+          ),
+        ]),
+    ],
     [
       "a root on another contract",
+      "root call",
       () =>
         prepared([sourceAuth(invocation(contractFn(invokeArgs(OTHER_POOL))))]),
     ],
     [
       "a root function that is not submit",
+      "root call",
       () =>
         prepared([
           sourceAuth(
@@ -143,6 +245,7 @@ describe("assertBlendWithdrawAuth", () => {
     ],
     [
       "root args with a different to",
+      "root call",
       () =>
         prepared([
           sourceAuth(invocation(contractFn(invokeArgs(POOL, OTHER_USER)))),
@@ -150,79 +253,71 @@ describe("assertBlendWithdrawAuth", () => {
     ],
     [
       "a sub-invocation",
+      "sub-invocations",
       () =>
         prepared([
-          sourceAuth(
-            invocation(contractFn(invokeArgs()), [
-              invocation(
-                contractFn(
-                  new xdr.InvokeContractArgs({
-                    contractAddress: new Address(TOKEN).toScAddress(),
-                    functionName: "transfer",
-                    args: [
-                      new Address(USER).toScVal(),
-                      new Address(POOL).toScVal(),
-                      xdr.ScVal.scvVoid(),
-                    ],
-                  }),
-                ),
-              ),
-            ]),
-          ),
-        ]),
-    ],
-    [
-      "a prepared host function on another pool",
-      () =>
-        prepared(
-          [sourceAuth(invocation(contractFn(invokeArgs(OTHER_POOL))))],
-          invokeArgs(OTHER_POOL),
-        ),
-    ],
-    [
-      "a prepared host function with a different to",
-      () =>
-        prepared(
-          [sourceAuth(invocation(contractFn(invokeArgs(POOL, OTHER_USER))))],
-          invokeArgs(POOL, OTHER_USER),
-        ),
-    ],
-    [
-      "a prepared transaction with two operations",
-      () =>
-        txXdr([
-          hostFunctionOp(invokeArgs(), [sourceAuth(goodRoot())]),
-          hostFunctionOp(invokeArgs()),
+          sourceAuth(invocation(contractFn(invokeArgs()), [subInvocation()])),
         ]),
     ],
   ];
 
-  it.each(rejects)("throws for %s", (_name, makePrepared) => {
+  it.each(rejects)("throws for %s", (_name, reason, makePrepared) => {
     const preparedXdr = makePrepared();
-    expect(() => check(preparedXdr)).toThrow(BlendWithdrawAuthMismatchError);
+    expectMismatch(() => check(preparedXdr), reason);
   });
 
   it("throws when the built call is not on the picked pool", () => {
-    expect(() =>
-      assertBlendWithdrawAuth({
-        builtXdr: built(),
-        preparedXdr: prepared([sourceAuth(goodRoot())]),
-        networkPassphrase: PASSPHRASE,
-        poolId: OTHER_POOL,
-        publicKey: USER,
-      }),
-    ).toThrow(BlendWithdrawAuthMismatchError);
+    expectMismatch(
+      () =>
+        assertBlendWithdrawAuth({
+          builtXdr: built(),
+          preparedXdr: prepared([sourceAuth(goodRoot())]),
+          networkPassphrase: PASSPHRASE,
+          poolId: OTHER_POOL,
+          publicKey: USER,
+        }),
+      "call",
+    );
   });
 
   it("throws when the addresses are not the user's", () => {
-    expect(() =>
-      assertBlendWithdrawAuth({
-        builtXdr: built(),
-        preparedXdr: prepared([sourceAuth(goodRoot())]),
-        networkPassphrase: PASSPHRASE,
-        poolId: POOL,
-        publicKey: OTHER_USER,
-      }),
-    ).toThrow(BlendWithdrawAuthMismatchError);
+    expectMismatch(
+      () =>
+        assertBlendWithdrawAuth({
+          builtXdr: built(),
+          preparedXdr: prepared([sourceAuth(goodRoot())]),
+          networkPassphrase: PASSPHRASE,
+          poolId: POOL,
+          publicKey: OTHER_USER,
+        }),
+      "addresses",
+    );
+  });
+});
+
+describe("isBlendWithdrawAuthMismatchMessage", () => {
+  it("recognizes the guard's own message", () => {
+    const { message } = new BlendWithdrawAuthMismatchError(
+      "Blend withdraw auth mismatch: auth entries",
+    );
+    expect(isBlendWithdrawAuthMismatchMessage(message)).toBe(true);
+  });
+
+  it("recognizes a message thrown by the guard itself", () => {
+    let message = "";
+    try {
+      check(prepared([]));
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(isBlendWithdrawAuthMismatchMessage(message)).toBe(true);
+  });
+
+  it("rejects any other message", () => {
+    expect(
+      isBlendWithdrawAuthMismatchMessage("HostError: Error(Contract, #1207)"),
+    ).toBe(false);
+    expect(isBlendWithdrawAuthMismatchMessage(null)).toBe(false);
+    expect(isBlendWithdrawAuthMismatchMessage(undefined)).toBe(false);
   });
 });
