@@ -1237,4 +1237,105 @@ describe("transactionBuilder Duck", () => {
       expect(logger.error).not.toHaveBeenCalled();
     });
   });
+
+  describe("buildBlendWithdrawTransaction", () => {
+    const params = {
+      senderAddress: mockPublicKey,
+      poolId: "CPOOL",
+      assetId: "CASSET",
+      amountRaw: BigInt(100),
+      totalRaw: BigInt(500),
+      collateralRaw: BigInt(300),
+      plainRaw: BigInt(200),
+      network: mockNetwork,
+      transactionFee: "0.00001",
+      transactionTimeout: 180,
+    };
+    const built = (preparedXdr: string) => ({
+      xdr: "builtXdr",
+      preparedXdr,
+      minResourceFee: "100000",
+    });
+    const buildWithdraw =
+      transactionService.buildBlendWithdrawTransaction as jest.Mock;
+
+    it("sets isBuilding, then stores the prepared XDR and the Soroban fees", async () => {
+      let release!: (value: unknown) => void;
+      buildWithdraw.mockReturnValue(
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+      );
+
+      let pending!: Promise<string | null>;
+      act(() => {
+        pending = store.getState().buildBlendWithdrawTransaction(params);
+      });
+      expect(store.getState().isBuilding).toBe(true);
+      expect(store.getState().isSoroban).toBe(true);
+
+      await act(async () => {
+        release(built(mockPreparedXDR));
+        await pending;
+      });
+
+      const state = store.getState();
+      expect(await pending).toBe(mockPreparedXDR);
+      expect(buildWithdraw).toHaveBeenCalledWith(params);
+      expect(state.isBuilding).toBe(false);
+      expect(state.transactionXDR).toBe(mockPreparedXDR);
+      expect(state.isSoroban).toBe(true);
+      expect(state.sorobanInclusionFeeXlm).toBe("0.00001");
+      expect(state.sorobanResourceFeeXlm).toBe("0.0100000");
+      expect(state.error).toBeNull();
+    });
+
+    it("stores the error and logs it when the build fails", async () => {
+      const failure = new Error("HostError: Error(Contract, #1207)");
+      buildWithdraw.mockRejectedValue(failure);
+
+      let result: string | null = "unset";
+      await act(async () => {
+        result = await store.getState().buildBlendWithdrawTransaction(params);
+      });
+
+      const state = store.getState();
+      expect(result).toBeNull();
+      expect(state.error).toBe(failure.message);
+      expect(state.isBuilding).toBe(false);
+      expect(state.transactionXDR).toBeNull();
+      expect(logger.error).toHaveBeenCalledWith(
+        "TransactionBuilderStore",
+        "Failed to build Blend withdraw transaction",
+        failure,
+      );
+    });
+
+    it("does not let a stale build overwrite a newer one", async () => {
+      let releaseFirst!: (value: unknown) => void;
+      buildWithdraw
+        .mockReturnValueOnce(
+          new Promise((resolve) => {
+            releaseFirst = resolve;
+          }),
+        )
+        .mockResolvedValueOnce(built("newerXdr"));
+
+      let first!: Promise<string | null>;
+      act(() => {
+        first = store.getState().buildBlendWithdrawTransaction(params);
+      });
+      await act(async () => {
+        await store.getState().buildBlendWithdrawTransaction(params);
+      });
+      expect(store.getState().transactionXDR).toBe("newerXdr");
+
+      await act(async () => {
+        releaseFirst(built("olderXdr"));
+        await first;
+      });
+
+      expect(store.getState().transactionXDR).toBe("newerXdr");
+    });
+  });
 });

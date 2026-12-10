@@ -30,7 +30,9 @@ import {
   BlendRequestType,
   buildBlendRequestScVal,
   buildBlendSubmitOp,
+  getBlendWithdrawRequests,
 } from "helpers/blend";
+import { assertBlendWithdrawAuth } from "helpers/blendWithdrawGuard";
 import { getBalanceInWholeUnits, xlmToStroop } from "helpers/formatAmount";
 import {
   determineMuxedDestination,
@@ -932,27 +934,38 @@ const getSimulateTxFailureReason = (error: unknown): string | null => {
   return message || null;
 };
 
+interface BuildBlendSubmitParams {
+  senderAddress: string;
+  poolId: string;
+  requests: {
+    requestType: BlendRequestType;
+    assetId: string;
+    /** Base-10 string in the asset's smallest unit. */
+    amount: string;
+  }[];
+  network: NETWORKS;
+  transactionFee: string;
+  transactionTimeout: number;
+}
+
 /**
- * Builds and simulates a Blend deposit — `pool.submit` with one
- * SupplyCollateral request.
+ * Builds and simulates a Blend `pool.submit` with the given requests.
  *
- * Returns the prepared (assembled) XDR ready to sign, plus `minResourceFee` so
- * callers can render the fee breakdown.
+ * Returns the built XDR, the prepared (assembled) XDR ready to sign, plus
+ * `minResourceFee` so callers can render the fee breakdown.
  *
  * The account is loaded from Horizon rather than soroban-rpc: the app does not
  * call Soroban RPC directly, which is why simulation goes through the v1
  * backend's `/simulate-tx` proxy.
  */
-export const buildBlendDepositTransaction = async ({
+const buildBlendSubmitTransaction = async ({
   senderAddress,
   poolId,
-  assetId,
-  amount,
-  decimals,
+  requests,
   network,
   transactionFee,
   transactionTimeout,
-}: BuildBlendDepositParams): Promise<BuildBlendDepositTransactionResult> => {
+}: BuildBlendSubmitParams): Promise<BuildBlendDepositTransactionResult> => {
   const networkDetails = mapNetworkToNetworkDetails(network);
 
   if (!poolId) {
@@ -970,21 +983,13 @@ export const buildBlendDepositTransaction = async ({
   const server = stellarSdkServer(networkDetails.networkUrl);
   const sourceAccount = await server.loadAccount(senderAddress);
 
-  const request = buildBlendRequestScVal({
-    assetId,
-    // Blend takes the amount in the asset's smallest unit. toFixed(0) because
-    // an i128 cannot carry a fraction, and exponential notation would not parse.
-    amount: new BigNumber(amount).multipliedBy(10 ** decimals).toFixed(0),
-    requestType: BlendRequestType.SupplyCollateral,
-  });
-
   const builtTx = new TransactionBuilder(sourceAccount, {
     // Inclusion fee only — the prepared transaction carries the resource fee
     // once simulation reports it.
     fee: xlmToStroop(transactionFee).toString(),
-    // A finite expiry, so a deposit priced against a live APY expires rather
-    // than sitting signable. Taken from the server's clock, as the other
-    // builders do, so a phone whose clock is off can't skew it.
+    // A finite expiry, so a transaction priced against a live APY expires
+    // rather than sitting signable. Taken from the server's clock, as the
+    // other builders do, so a phone whose clock is off can't skew it.
     timebounds: await server.fetchTimebounds(transactionTimeout),
     networkPassphrase: networkDetails.networkPassphrase,
   })
@@ -992,7 +997,7 @@ export const buildBlendDepositTransaction = async ({
       buildBlendSubmitOp({
         poolId,
         publicKey: senderAddress,
-        requests: [request],
+        requests: requests.map((request) => buildBlendRequestScVal(request)),
       }),
     )
     .build();
@@ -1006,7 +1011,7 @@ export const buildBlendDepositTransaction = async ({
     });
   } catch (error) {
     // Without this the user saw only axios's "Request failed with status
-    // code 400", never why the pool refused the deposit.
+    // code 400", never why the pool refused the request.
     const reason = getSimulateTxFailureReason(error);
     if (reason) {
       throw new Error(reason);
@@ -1018,7 +1023,7 @@ export const buildBlendDepositTransaction = async ({
     // simulateTransaction throws on HTTP failure (it's an axios call), so
     // this only guards a 200 response that lacks preparedTransaction.
     // There is no `error` field on SimulateTransactionResponse to surface.
-    throw new Error("Failed to simulate the Blend deposit");
+    throw new Error("Failed to simulate the Blend transaction");
   }
 
   return {
@@ -1026,4 +1031,100 @@ export const buildBlendDepositTransaction = async ({
     preparedXdr: simulation.preparedTransaction,
     minResourceFee: simulation.simulationResponse?.minResourceFee ?? null,
   };
+};
+
+/**
+ * Builds and simulates a Blend deposit — `pool.submit` with one
+ * SupplyCollateral request.
+ */
+export const buildBlendDepositTransaction = async ({
+  senderAddress,
+  poolId,
+  assetId,
+  amount,
+  decimals,
+  network,
+  transactionFee,
+  transactionTimeout,
+}: BuildBlendDepositParams): Promise<BuildBlendDepositTransactionResult> =>
+  buildBlendSubmitTransaction({
+    senderAddress,
+    poolId,
+    requests: [
+      {
+        requestType: BlendRequestType.SupplyCollateral,
+        assetId,
+        // Blend takes the amount in the asset's smallest unit. toFixed(0)
+        // because an i128 cannot carry a fraction, and exponential notation
+        // would not parse.
+        amount: new BigNumber(amount).multipliedBy(10 ** decimals).toFixed(0),
+      },
+    ],
+    network,
+    transactionFee,
+    transactionTimeout,
+  });
+
+export type BuildBlendWithdrawParams = {
+  senderAddress: string;
+  /** The pool the flow chose and shows on Review. */
+  poolId: string;
+  assetId: string;
+  /** Raw token units, as in `getBlendWithdrawRequests`. */
+  amountRaw: bigint;
+  totalRaw: bigint;
+  collateralRaw: bigint;
+  plainRaw: bigint;
+  network: NETWORKS;
+  transactionFee: string;
+  transactionTimeout: number;
+};
+
+/**
+ * Builds and simulates a Blend withdrawal — `pool.submit` with the requests
+ * `getBlendWithdrawRequests` derives — then checks the prepared transaction
+ * authorizes nothing but that call. A failed simulation rejects with the host
+ * error's first line, so `getBlendContractErrorCode` can read it.
+ */
+export const buildBlendWithdrawTransaction = async ({
+  senderAddress,
+  poolId,
+  assetId,
+  amountRaw,
+  totalRaw,
+  collateralRaw,
+  plainRaw,
+  network,
+  transactionFee,
+  transactionTimeout,
+}: BuildBlendWithdrawParams): Promise<BuildBlendDepositTransactionResult> => {
+  const requests = getBlendWithdrawRequests({
+    amountRaw,
+    totalRaw,
+    collateralRaw,
+    plainRaw,
+  });
+
+  const built = await buildBlendSubmitTransaction({
+    senderAddress,
+    poolId,
+    requests: requests.map((request) => ({
+      requestType: request.requestType,
+      assetId,
+      amount: request.amount.toString(),
+    })),
+    network,
+    transactionFee,
+    transactionTimeout,
+  });
+
+  assertBlendWithdrawAuth({
+    builtXdr: built.xdr,
+    preparedXdr: built.preparedXdr,
+    networkPassphrase: mapNetworkToNetworkDetails(network).networkPassphrase,
+    poolId,
+    publicKey: senderAddress,
+  });
+
+  return built;
 };

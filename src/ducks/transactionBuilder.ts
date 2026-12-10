@@ -21,6 +21,8 @@ import { BuildSwapTxParams, buildSwapTx } from "services/backend";
 import { isHorizonError, signTransaction, submitTx } from "services/stellar";
 import {
   buildBlendDepositTransaction,
+  buildBlendWithdrawTransaction,
+  BuildBlendWithdrawParams,
   buildPaymentTransaction,
   buildSendCollectibleTransaction,
   simulateCollectibleTransfer,
@@ -165,6 +167,10 @@ interface TransactionBuilderState {
     senderAddress: string;
   }) => Promise<string | null>;
 
+  buildBlendWithdrawTransaction: (
+    params: BuildBlendWithdrawParams,
+  ) => Promise<string | null>;
+
   signTransaction: (params: {
     secretKey: string;
     network: NETWORKS;
@@ -183,6 +189,7 @@ const initialState: Omit<
   | "buildSwapTransaction"
   | "buildSendCollectibleTransaction"
   | "buildBlendDepositTransaction"
+  | "buildBlendWithdrawTransaction"
   | "signTransaction"
   | "submitTransaction"
   | "resetTransaction"
@@ -641,6 +648,66 @@ export const useTransactionBuilderStore = create<TransactionBuilderState>(
         logger.error(
           "TransactionBuilderStore",
           "Failed to build Blend deposit transaction",
+          error,
+        );
+
+        if (get().requestId === newRequestId) {
+          set({ error: errorMessage, isBuilding: false, transactionXDR: null });
+        }
+
+        return null;
+      }
+    },
+
+    buildBlendWithdrawTransaction: async (params) => {
+      const newRequestId = createRequestId();
+
+      // A Blend withdrawal is always a Soroban invoke, so the fee UI should show
+      // the inclusion/resource split from the start. Clear stale Soroban fees
+      // so the UI does not show outdated numbers mid-build.
+      set({
+        isBuilding: true,
+        error: null,
+        requestId: newRequestId,
+        isSoroban: true,
+        sorobanResourceFeeXlm: null,
+        sorobanInclusionFeeXlm: null,
+      });
+
+      try {
+        const built = await buildBlendWithdrawTransaction({
+          senderAddress: params.senderAddress,
+          poolId: params.poolId,
+          assetId: params.assetId,
+          amountRaw: params.amountRaw,
+          totalRaw: params.totalRaw,
+          collateralRaw: params.collateralRaw,
+          plainRaw: params.plainRaw,
+          network: params.network,
+          transactionFee: params.transactionFee,
+          transactionTimeout: params.transactionTimeout,
+        });
+
+        const sorobanResourceFeeXlm = resourceFeeToXlm(built.minResourceFee);
+
+        // Only update the store if this build is still the latest one.
+        if (get().requestId === newRequestId) {
+          set({
+            transactionXDR: built.preparedXdr,
+            isBuilding: false,
+            signedTransactionXDR: null,
+            transactionHash: null,
+            sorobanInclusionFeeXlm: params.transactionFee,
+            sorobanResourceFeeXlm,
+          });
+        }
+
+        return built.preparedXdr;
+      } catch (error) {
+        const errorMessage = extractErrorMessage(error);
+        logger.error(
+          "TransactionBuilderStore",
+          "Failed to build Blend withdraw transaction",
           error,
         );
 

@@ -18,12 +18,19 @@ import { BigNumber } from "bignumber.js";
 import { BLEND_FIXED_POOL_IDS } from "config/blend";
 import { NETWORKS, mapNetworkToNetworkDetails } from "config/constants";
 import { TokenTypeWithCustomToken, type PricedBalance } from "config/types";
-import { BlendRequestType } from "helpers/blend";
+import {
+  BlendRequestType,
+  buildBlendRequestScVal,
+  getBlendContractErrorCode,
+  getBlendWithdrawRequests,
+} from "helpers/blend";
+import { BlendWithdrawAuthMismatchError } from "helpers/blendWithdrawGuard";
 import { analytics } from "services/analytics";
 import * as backend from "services/backend";
 import { stellarSdkServer } from "services/stellar";
 import {
   buildBlendDepositTransaction,
+  buildBlendWithdrawTransaction,
   buildPaymentTransaction,
   buildSendCollectibleTransaction,
   BuildSendCollectibleParams,
@@ -1074,6 +1081,155 @@ describe("buildBlendDepositTransaction", () => {
 
     await expect(buildBlendDepositTransaction(baseParams)).rejects.toThrow(
       /simulate/i,
+    );
+  });
+});
+
+describe("buildBlendWithdrawTransaction", () => {
+  const USDC_SAC = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
+  const SENDER = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
+  const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
+
+  const baseParams = {
+    senderAddress: SENDER,
+    poolId: POOL_ID,
+    assetId: USDC_SAC,
+    amountRaw: BigInt(301),
+    totalRaw: BigInt(500),
+    collateralRaw: BigInt(300),
+    plainRaw: BigInt(200),
+    network: NETWORKS.PUBLIC,
+    transactionFee: "0.00001",
+    transactionTimeout: 180,
+  };
+
+  const rootFor = (builtXdr: string) => {
+    const tx = TransactionBuilder.fromXDR(
+      builtXdr,
+      Networks.PUBLIC,
+    ) as Transaction;
+    const op = tx.operations[0] as Operation.InvokeHostFunction;
+    const invokeArgs = xdr.expectUnionVariant(
+      op.func,
+      "hostFunctionTypeInvokeContract",
+    ).invokeContract;
+    return { tx, invokeArgs };
+  };
+
+  // What simulation returns: the built call plus `authCount` source-account
+  // auth entries, each authorizing that call.
+  const prepareFrom = (builtXdr: string, authCount: number) => {
+    const { tx, invokeArgs } = rootFor(builtXdr);
+    const auth = Array.from(
+      { length: authCount },
+      () =>
+        new xdr.SorobanAuthorizationEntry({
+          credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
+          rootInvocation: new xdr.SorobanAuthorizedInvocation({
+            function:
+              xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
+                invokeArgs,
+              ),
+            subInvocations: [],
+          }),
+        }),
+    );
+    return new TransactionBuilder(new Account(SENDER, "1000"), {
+      fee: tx.fee,
+      networkPassphrase: Networks.PUBLIC,
+      timebounds: { minTime: 0, maxTime: 0 },
+    })
+      .addOperation(
+        Operation.invokeHostFunction({
+          func: xdr.HostFunction.hostFunctionTypeInvokeContract(invokeArgs),
+          auth,
+        }),
+      )
+      .build()
+      .toXDR();
+  };
+
+  const simulateWithAuthCount = (authCount: number) =>
+    (backend.simulateTransaction as jest.Mock).mockImplementation(
+      ({ xdr: builtXdr }: { xdr: string }) =>
+        Promise.resolve({
+          preparedTransaction: prepareFrom(builtXdr, authCount),
+          simulationResponse: { minResourceFee: "546395" },
+        }),
+    );
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    simulateWithAuthCount(1);
+  });
+
+  it("simulates one submit on the pool with the requests derived from the buckets", async () => {
+    const result = await buildBlendWithdrawTransaction(baseParams);
+
+    expect(result.minResourceFee).toBe("546395");
+
+    const sent = (backend.simulateTransaction as jest.Mock).mock.calls[0][0]
+      .xdr as string;
+    const { tx, invokeArgs } = rootFor(sent);
+    expect(tx.operations).toHaveLength(1);
+    expect(invokeArgs.functionName.toString()).toBe("submit");
+    expect(Address.fromScAddress(invokeArgs.contractAddress).toString()).toBe(
+      POOL_ID,
+    );
+
+    const user = new Address(SENDER).toScVal().toXdr("base64");
+    expect(invokeArgs.args.slice(0, 3).map((a) => a.toXdr("base64"))).toEqual([
+      user,
+      user,
+      user,
+    ]);
+
+    const requestVals = xdr.expectUnionVariant(
+      invokeArgs.args[3],
+      "scvVec",
+    ).vec!;
+    expect(requestVals).toHaveLength(2);
+    expect(requestVals.map((v) => v.toXdr("base64"))).toEqual(
+      getBlendWithdrawRequests(baseParams).map((request) =>
+        buildBlendRequestScVal({
+          assetId: USDC_SAC,
+          amount: request.amount.toString(),
+          requestType: request.requestType,
+        }).toXdr("base64"),
+      ),
+    );
+  });
+
+  it("rejects with a message getBlendContractErrorCode reads when the pool refuses", async () => {
+    (backend.simulateTransaction as jest.Mock).mockRejectedValue({
+      message: "Request failed with status code 400",
+      status: 400,
+      isNetworkError: false,
+      data: `Error: Error - simulation incorrect: ${JSON.stringify({
+        error: "HostError: Error(Contract, #1207)\n\nEvent log",
+      })}\n    at assembleTransaction (/app/x.js:1:1)`,
+    });
+
+    const error = await buildBlendWithdrawTransaction(baseParams).catch(
+      (e: Error) => e,
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect(getBlendContractErrorCode((error as Error).message)).toBe(1207);
+  });
+
+  it("rejects a prepared response with two auth entries", async () => {
+    simulateWithAuthCount(2);
+
+    await expect(buildBlendWithdrawTransaction(baseParams)).rejects.toThrow(
+      BlendWithdrawAuthMismatchError,
+    );
+  });
+
+  it("rejects a prepared response with no auth entries", async () => {
+    simulateWithAuthCount(0);
+
+    await expect(buildBlendWithdrawTransaction(baseParams)).rejects.toThrow(
+      BlendWithdrawAuthMismatchError,
     );
   });
 });
