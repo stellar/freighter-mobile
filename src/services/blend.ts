@@ -1,3 +1,10 @@
+import {
+  Account,
+  Address,
+  BASE_FEE,
+  Contract,
+  TransactionBuilder,
+} from "@stellar/stellar-sdk";
 import { isEarnSupportedPool } from "config/blend";
 import {
   ApiAccountPositions,
@@ -17,9 +24,14 @@ import {
   BlendPoolPosition,
   BlendSupplyPosition,
 } from "config/blendTypes";
-import { NetworkDetails } from "config/constants";
+import {
+  NETWORKS,
+  NetworkDetails,
+  mapNetworkToNetworkDetails,
+} from "config/constants";
 import { logger } from "config/logger";
-import { freighterBackendV2 } from "services/backend";
+import { BlendReserveData, parseReserveRetval } from "helpers/blendLiquidity";
+import { freighterBackendV2, simulateTransaction } from "services/backend";
 
 /**
  * Clients for freighter-backend-v2's Blend endpoints.
@@ -157,6 +169,29 @@ export const getBlendPools = async ({
     .filter((pool) => isEarnSupportedPool(pool.id, networkDetails));
 };
 
+const isRawAmount = (value: unknown): value is string =>
+  typeof value === "string" && /^\d+$/.test(value);
+
+/**
+ * The two buckets of a supply row. When neither is usable the whole total is
+ * collateral, since deposits only create collateral; when only one is, the
+ * other reads zero.
+ */
+const getSupplyBuckets = (row: ApiBlendSupplyRow) => {
+  const hasCollateral = isRawAmount(row.collateral_tokens);
+  const hasPlain = isRawAmount(row.supplied_tokens);
+  if (!hasCollateral && !hasPlain) {
+    return {
+      collateralTokens: row.total_tokens || "0",
+      plainSupplyTokens: "0",
+    };
+  }
+  return {
+    collateralTokens: hasCollateral ? row.collateral_tokens : "0",
+    plainSupplyTokens: hasPlain ? row.supplied_tokens : "0",
+  };
+};
+
 const mapSupplyPosition = (row: ApiBlendSupplyRow): BlendSupplyPosition => ({
   assetId: row.asset_id,
   symbol: row.symbol,
@@ -165,6 +200,7 @@ const mapSupplyPosition = (row: ApiBlendSupplyRow): BlendSupplyPosition => ({
   // Plain supply plus collateral: deposits use SupplyCollateral, so the
   // balance lands in `collateral_tokens` and `supplied_tokens` reads zero.
   totalTokens: row.total_tokens || "0",
+  ...getSupplyBuckets(row),
   usdValue: row.usd_value,
   apy: row.apy,
   emissionsApr: row.emissions_apr,
@@ -272,4 +308,54 @@ export const getBlendSuppliedTokens = async ({
     ?.supply?.find((row) => row.assetId === assetId);
 
   return supplied?.totalTokens || "0";
+};
+
+/**
+ * A reserve's live rates and supplies, read by simulating the pool's
+ * `get_reserve`, which accrues interest up to the current ledger. Any
+ * account works as the source, so none is loaded. Null when the read fails
+ * or the answer isn't the expected shape: the liquidity is then unknown. A
+ * failed read is expected, so it isn't logged as an error.
+ */
+export const readBlendReserve = async ({
+  poolId,
+  assetId,
+  publicKey,
+  network,
+}: {
+  poolId: string;
+  assetId: string;
+  publicKey: string;
+  network: NETWORKS;
+}): Promise<BlendReserveData | null> => {
+  try {
+    const { networkPassphrase, sorobanRpcUrl } =
+      mapNetworkToNetworkDetails(network);
+    if (!sorobanRpcUrl) {
+      return null;
+    }
+
+    const tx = new TransactionBuilder(new Account(publicKey, "0"), {
+      fee: BASE_FEE,
+      networkPassphrase,
+    })
+      .addOperation(
+        new Contract(poolId).call(
+          "get_reserve",
+          new Address(assetId).toScVal(),
+        ),
+      )
+      .setTimeout(30)
+      .build();
+
+    const response = await simulateTransaction({
+      xdr: tx.toXdr(),
+      network_url: sorobanRpcUrl,
+      network_passphrase: networkPassphrase,
+    });
+
+    return parseReserveRetval(response?.simulationResponse?.result?.retval);
+  } catch {
+    return null;
+  }
 };

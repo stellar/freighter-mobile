@@ -1420,6 +1420,8 @@ export interface SimulateTransactionResponse {
 
 export interface SorobanSimulationResponse {
   minResourceFee?: string;
+  /** The simulated call's return value, as JSON. */
+  result?: { retval?: unknown };
 }
 
 /**

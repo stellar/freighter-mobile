@@ -1,20 +1,24 @@
+import { Address, Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
 import { OTHER_POOL_ID, USDC_SAC } from "__tests__/support/positionFixtures";
 import { BLEND_FIXED_POOL_IDS } from "config/blend";
-import { NETWORKS } from "config/constants";
-import { freighterBackendV2 } from "services/backend";
+import { NETWORKS, mapNetworkToNetworkDetails } from "config/constants";
+import { freighterBackendV2, simulateTransaction } from "services/backend";
 import {
   getBlendEarnOptions,
   getBlendPools,
   getBlendPositions,
   getBlendSuppliedTokens,
+  readBlendReserve,
 } from "services/blend";
 
 jest.mock("services/backend", () => ({
   freighterBackendV2: { get: jest.fn(), post: jest.fn() },
+  simulateTransaction: jest.fn(),
 }));
 
 const mockGet = freighterBackendV2.get as jest.Mock;
 const mockPost = freighterBackendV2.post as jest.Mock;
+const mockSimulate = simulateTransaction as jest.Mock;
 const networkDetails = { network: NETWORKS.PUBLIC } as never;
 const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
 const OTHER_SAC = "CDTKPWPLOURQA2SGTKTUQOWRCBZEORB4BWBOMJ3D3ZTQQSGE5F6JBQLV";
@@ -292,6 +296,8 @@ describe("getBlendPositions", () => {
         name: supplyRow.name,
         decimals: 7,
         totalTokens: "5001223000",
+        collateralTokens: "5001223000",
+        plainSupplyTokens: "0",
         usdValue: 500.12,
         apy: 0.1694,
         emissionsApr: null,
@@ -455,5 +461,149 @@ describe("getBlendPositions", () => {
     await expect(
       getBlendPositions({ publicKey: "GABC", networkDetails }),
     ).rejects.toThrow("Failed to fetch Blend positions");
+  });
+});
+
+describe("supply buckets", () => {
+  const positionWith = (bucket: Record<string, unknown>) => {
+    mockPost.mockResolvedValue({
+      data: {
+        data: [
+          {
+            address: "GABC",
+            total_value_usd: 1,
+            net_apy: null,
+            positions: [
+              {
+                protocol: "blend",
+                id: POOL_ID,
+                blend: {
+                  supply: [
+                    { asset_id: USDC_SAC, total_tokens: "500", ...bucket },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      },
+    });
+    return getBlendPositions({ publicKey: "GABC", networkDetails }).then(
+      (result) => result.positions[0].supply![0],
+    );
+  };
+
+  it("maps collateral_tokens and supplied_tokens to the two buckets", async () => {
+    const row = await positionWith({
+      collateral_tokens: "300",
+      supplied_tokens: "200",
+    });
+    expect(row.collateralTokens).toBe("300");
+    expect(row.plainSupplyTokens).toBe("200");
+  });
+
+  it("counts the whole total as collateral when both are missing or invalid", async () => {
+    const missing = await positionWith({});
+    expect(missing.collateralTokens).toBe("500");
+    expect(missing.plainSupplyTokens).toBe("0");
+
+    const invalid = await positionWith({
+      collateral_tokens: "abc",
+      supplied_tokens: "-1",
+    });
+    expect(invalid.collateralTokens).toBe("500");
+    expect(invalid.plainSupplyTokens).toBe("0");
+  });
+
+  it("reads the bucket that is missing as zero", async () => {
+    const onlyCollateral = await positionWith({ collateral_tokens: "500" });
+    expect(onlyCollateral.collateralTokens).toBe("500");
+    expect(onlyCollateral.plainSupplyTokens).toBe("0");
+
+    const onlyPlain = await positionWith({ supplied_tokens: "500" });
+    expect(onlyPlain.collateralTokens).toBe("0");
+    expect(onlyPlain.plainSupplyTokens).toBe("500");
+  });
+});
+
+describe("readBlendReserve", () => {
+  const PUBLIC_KEY = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const symbolEntry = (key: string, val: unknown) => ({
+    key: { symbol: key },
+    val,
+  });
+  const retval = {
+    map: [
+      symbolEntry("data", {
+        map: [
+          symbolEntry("b_rate", { i128: "1100000000000" }),
+          symbolEntry("b_supply", { i128: "1000000000" }),
+          symbolEntry("d_rate", { i128: "1050000000000" }),
+          symbolEntry("d_supply", { i128: "500000000" }),
+        ],
+      }),
+    ],
+  };
+  const args = {
+    poolId: POOL_ID,
+    assetId: USDC_SAC,
+    publicKey: PUBLIC_KEY,
+    network: NETWORKS.PUBLIC,
+  };
+
+  it("simulates one get_reserve call from an unloaded account", async () => {
+    mockSimulate.mockResolvedValue({
+      simulationResponse: { result: { retval } },
+    });
+
+    await readBlendReserve(args);
+
+    const sent = mockSimulate.mock.calls[0][0];
+    expect(sent.network_passphrase).toBe(
+      mapNetworkToNetworkDetails(NETWORKS.PUBLIC).networkPassphrase,
+    );
+    expect(sent.network_url).toBe(
+      mapNetworkToNetworkDetails(NETWORKS.PUBLIC).sorobanRpcUrl,
+    );
+    const tx = TransactionBuilder.fromXDR(
+      sent.xdr,
+      sent.network_passphrase,
+    ) as Transaction;
+    expect(tx.source).toBe(PUBLIC_KEY);
+    expect(tx.sequence).toBe("1");
+    expect(tx.operations).toHaveLength(1);
+    const [op] = tx.operations as unknown as { type: string; func: any }[];
+    expect(op.type).toBe("invokeHostFunction");
+    const invoke = op.func.invokeContract;
+    expect(Address.fromScAddress(invoke.contractAddress).toString()).toBe(
+      POOL_ID,
+    );
+    expect(invoke.functionName.toString()).toBe("get_reserve");
+    expect(invoke.args).toHaveLength(1);
+    expect(invoke.args[0].toXDR("base64")).toBe(
+      new Address(USDC_SAC).toScVal().toXDR("base64"),
+    );
+  });
+
+  it("returns the parsed reserve", async () => {
+    mockSimulate.mockResolvedValue({
+      simulationResponse: { result: { retval } },
+    });
+    await expect(readBlendReserve(args)).resolves.toEqual({
+      bRate: BigInt("1100000000000"),
+      bSupply: BigInt("1000000000"),
+      dRate: BigInt("1050000000000"),
+      dSupply: BigInt("500000000"),
+    });
+  });
+
+  it("returns null when the simulation rejects", async () => {
+    mockSimulate.mockRejectedValue(new Error("boom"));
+    await expect(readBlendReserve(args)).resolves.toBeNull();
+  });
+
+  it("returns null when the simulation has no result", async () => {
+    mockSimulate.mockResolvedValue({ simulationResponse: {} });
+    await expect(readBlendReserve(args)).resolves.toBeNull();
   });
 });

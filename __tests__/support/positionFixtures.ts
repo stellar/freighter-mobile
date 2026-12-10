@@ -37,6 +37,8 @@ export const supplyRow = (
   name: `USDC:${USDC_ISSUER}`,
   decimals: 7,
   totalTokens: "5001223000",
+  collateralTokens: "3001223000",
+  plainSupplyTokens: "2000000000",
   usdValue: 500.12,
   apy: 0.1694,
   emissionsApr: 0.02,
