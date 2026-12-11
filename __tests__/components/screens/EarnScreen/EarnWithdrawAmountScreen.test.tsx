@@ -643,12 +643,18 @@ describe("EarnWithdrawAmountScreen", () => {
       });
     });
 
-    it("opens Review for an amount the read offers less than but the pool can still pay, saying nothing of the limit until the amount changes", async () => {
-      const screen = await renderAfterRead(null);
-      typeAmount(screen, "300");
+    // Max on a limited pool, then Review a few ledgers later: interest has
+    // lowered what the read offers below the amount, but the pool can still
+    // pay it.
+    it("opens Review for an amount the pool can still pay though its read offers less, keeping the limit, with Review withdraw still on after Cancel", async () => {
+      const screen = await renderAfterRead(
+        liquidityRead(usdc("300"), usdc("300.91")),
+      );
+      fireEvent.press(screen.getByTestId("percentage-100"));
+      expect(amountValue(screen)).toBe("300");
       decideForReal();
       mockRead.mockResolvedValueOnce(
-        liquidityRead(usdc("299.9"), usdc("300.1")),
+        liquidityRead(usdc("299.95"), usdc("300.86")),
       );
       mockSimulate.mockResolvedValueOnce({
         ok: true,
@@ -662,20 +668,25 @@ describe("EarnWithdrawAmountScreen", () => {
       expect(mockSimulate).toHaveBeenCalledTimes(1);
       expect(reviewSheet()?.ref.present).toHaveBeenCalledTimes(1);
       expect(reviewProps().mode).toBe("normal");
-      expectAvailable(screen, "299.9 USDC available");
-      expect(mockShowToast).not.toHaveBeenCalledWith(
-        expect.objectContaining({ toastId: "earn-insufficient-balance" }),
-      );
+      expectAvailable(screen, "300 USDC available");
 
       act(() => {
         reviewProps().onCancel();
       });
-      typeAmount(screen, "300.05");
-
-      toastWith({
-        title: ABOVE_LIQUIDITY("299.9"),
-        toastId: "earn-insufficient-balance",
+      act(() => {
+        (
+          reviewSheet()?.props as {
+            bottomSheetModalProps: { onDismiss: () => void };
+          }
+        ).bottomSheetModalProps.onDismiss();
       });
+
+      expect(amountValue(screen)).toBe("300");
+      expectAvailable(screen, "300 USDC available");
+      expect(screen.getByTestId("earn-withdraw-amount-cta")).not.toBeDisabled();
+      expect(mockShowToast).not.toHaveBeenCalledWith(
+        expect.objectContaining({ toastId: "earn-insufficient-balance" }),
+      );
     });
 
     it("says a shortfall the read after the pool's liquidity refusal finds once too", async () => {
