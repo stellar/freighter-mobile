@@ -1629,6 +1629,14 @@
     }
   },
   "stateChanges": {
+    "title": "Estimated changes",
+    "notice": "These changes are estimates and may be incomplete or differ from actual results.",
+    "noticeAuthEntry": "These changes are estimates and show only what this authorization allows. The transaction that uses it can do more.",
+    "noRows": "This preview may not show all changes to your account.",
+    "noRowsAuthEntry": "This preview may not show all changes this authorization allows.",
+    "mayFail": "This transaction may fail",
+    "mayFailAuthEntry": "This authorization may fail",
+    "unavailable": "Unable to preview changes",
     "youSend": "You send",
     "youReceive": "You receive",
     "youApprove": "You approve",

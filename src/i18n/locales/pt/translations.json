@@ -1629,6 +1629,14 @@
     }
   },
   "stateChanges": {
+    "title": "Alterações estimadas",
+    "notice": "Estas alterações são estimativas e podem estar incompletas ou diferir dos resultados reais.",
+    "noticeAuthEntry": "Estas alterações são estimativas e mostram apenas o que esta autorização permite. A transação que a utiliza pode fazer mais.",
+    "noRows": "Esta prévia pode não mostrar todas as alterações na sua conta.",
+    "noRowsAuthEntry": "Esta prévia pode não mostrar todas as alterações que esta autorização permite.",
+    "mayFail": "Esta transação pode falhar",
+    "mayFailAuthEntry": "Esta autorização pode falhar",
+    "unavailable": "Não foi possível prever as alterações",
     "youSend": "Você envia",
     "youReceive": "Você recebe",
     "youApprove": "Você aprova",
