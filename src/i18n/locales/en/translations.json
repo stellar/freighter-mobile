@@ -1627,5 +1627,49 @@
       "deposit": "Deposit",
       "withdraw": "Withdraw"
     }
+  },
+  "stateChanges": {
+    "youSend": "You send",
+    "youReceive": "You receive",
+    "youApprove": "You approve",
+    "allowanceRevoked": "Allowance revoked",
+    "spender": "Spender",
+    "accountMerged": "Account merged",
+    "destination": "Destination",
+    "signerAdded": "Signer added",
+    "signerUpdated": "Signer updated",
+    "signerRemoved": "Signer removed",
+    "weight": "Weight: {{weight}}",
+    "previousWeight": "Previous weight: {{weight}}",
+    "thresholdUpdated": "Threshold updated",
+    "thresholds": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High"
+    },
+    "flagsSet": "Flags set",
+    "flagsCleared": "Flags cleared",
+    "flags": {
+      "authRequired": "Auth required",
+      "authRevocable": "Auth revocable",
+      "authImmutable": "Auth immutable",
+      "clawbackEnabled": "Clawback enabled"
+    },
+    "homeDomainSet": "Home domain set",
+    "homeDomainUpdated": "Home domain updated",
+    "homeDomainRemoved": "Home domain removed",
+    "dataEntryAdded": "Data entry added",
+    "dataEntryUpdated": "Data entry updated",
+    "dataEntryRemoved": "Data entry removed",
+    "dataEntryKey": "Key",
+    "dataEntryValue": "Value",
+    "trustlineAdded": "Trustline added",
+    "trustlineUpdated": "Trustline updated",
+    "trustlineRemoved": "Trustline removed",
+    "limit": "Limit: {{limit}}",
+    "unlimited": "Unlimited",
+    "liquidityPool": "Liquidity pool",
+    "balanceAuthorized": "Balance authorized",
+    "balanceUnauthorized": "Balance unauthorized"
   }
 }
