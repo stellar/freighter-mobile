@@ -372,37 +372,29 @@ and the detailed guides in `e2e/docs/`.
 ### iOS simulator does not paste from Mac clipboard
 
 **Symptom:** Copying text on your Mac (e.g. a test mnemonic, `.env` value, or
-address) and pressing Cmd+V inside the iOS Simulator does nothing, or the paste
-option is greyed out.
+address) and pressing Cmd+V inside an iOS simulator in Device Hub does nothing,
+or the paste option is greyed out.
 
 **Root cause:** Since Xcode 14, the simulator uses an isolated pasteboard by
-default and does not automatically sync with the Mac clipboard. macOS 14+
-(Sonoma) also shows a one-time permission prompt when the Simulator first
-requests clipboard access — if dismissed, sync stops working silently.
+default and does not automatically sync with the Mac clipboard.
 
 **Solutions:**
 
-1. **Enable automatic pasteboard sync (most common fix):** In the Simulator menu
-   bar, go to **Edit > Automatically Sync Pasteboard**. This must be checked for
-   Mac → Simulator paste to work. It resets per Simulator session.
+1. **Share the Mac clipboard (most common fix):** In Device Hub's menu bar, turn
+   on **Edit > Use Shared Clipboard**.
 
-2. **macOS permission was denied:** If you previously dismissed the _"Simulator
-   would like to access your clipboard"_ system prompt, re-grant it:
+2. **Send it once:** **Edit > Send Clipboard** pushes the current Mac clipboard
+   into the running simulator; then paste normally. **Edit > Get Clipboard**
+   goes the other way.
 
-   - Open **System Settings > Privacy & Security > Pasteboard** and confirm
-     Simulator is allowed
-   - If it doesn't appear there, quit and relaunch the Simulator — the prompt
-     will reappear on next clipboard access
+3. **macOS permission was denied:** If macOS asked whether Device Hub may paste
+   from other apps and it was declined, allow it again in **System Settings >
+   Privacy & Security**.
 
-3. **Manual paste via menu:** Even without auto-sync, you can paste discrete
-   values using the Simulator's **Edit > Paste** menu item (or Cmd+Shift+V),
-   which pushes the current Mac clipboard into the simulator and pastes it in
-   the focused field.
-
-4. **Paste via simctl (scriptable):** Push a value directly to the simulator
+4. **Paste via simctl (scriptable):** Push the Mac clipboard to the simulator
    pasteboard from the terminal:
    ```bash
-   xcrun simctl pasteboard sync booted
+   xcrun simctl pbsync host booted
    ```
    Run this after copying on the Mac, then paste normally in the simulator.
 
