@@ -32,10 +32,13 @@ export const getWithdrawRefusal = (
 };
 
 /** What the "Review withdraw" tap leads to. */
-export type WithdrawReviewDecision = (
+export type WithdrawReviewDecision =
+  /**
+   * Review, with the built withdrawal's scan. The withdrawal itself is
+   * staged in the transaction builder, and Confirm signs what's staged there.
+   */
   | {
       kind: "review";
-      preparedXdr: string;
       scanResult: Blockaid.StellarTransactionScanResponse | null;
     }
   /**
@@ -43,11 +46,7 @@ export type WithdrawReviewDecision = (
    * offers `availableRaw`.
    */
   | { kind: "warning"; availableRaw: bigint }
-  | { kind: "error"; error: WithdrawRefusal }
-) & {
-  /** The failed simulation's message, else null. */
-  simulationFailure: string | null;
-};
+  | { kind: "error"; error: WithdrawRefusal };
 
 /**
  * Decides what the "Review withdraw" tap opens. An amount fits a read while
@@ -81,34 +80,20 @@ export const decideWithdrawReview = async ({
 }): Promise<WithdrawReviewDecision> => {
   const liquidity = await readAvailable();
   if (liquidity !== null && liquidity.payableRaw < amountRaw) {
-    return {
-      kind: "warning",
-      availableRaw: liquidity.availableRaw,
-      simulationFailure: null,
-    };
+    return { kind: "warning", availableRaw: liquidity.availableRaw };
   }
 
   const simulation = await simulate();
   if (simulation.ok) {
-    return {
-      kind: "review",
-      preparedXdr: simulation.preparedXdr,
-      scanResult: simulation.scanResult,
-      simulationFailure: null,
-    };
+    return { kind: "review", scanResult: simulation.scanResult };
   }
 
-  const simulationFailure = simulation.message;
   const refusal = getWithdrawRefusal(simulation.contractErrorCode);
   if (refusal === "poolRefusedSmaller") {
     const fresh = await readAvailable();
     if (fresh !== null && fresh.payableRaw < amountRaw) {
-      return {
-        kind: "warning",
-        availableRaw: fresh.availableRaw,
-        simulationFailure,
-      };
+      return { kind: "warning", availableRaw: fresh.availableRaw };
     }
   }
-  return { kind: "error", error: refusal, simulationFailure };
+  return { kind: "error", error: refusal };
 };

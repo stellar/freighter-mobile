@@ -21,10 +21,12 @@ import { useCallback } from "react";
 import { analytics } from "services/analytics";
 import { buildBlendWithdrawTransaction } from "services/transactionService";
 
-/** What Confirm withdraws, as Review showed it. */
+/**
+ * What Confirm withdraws, as Review showed it. Signing uses the transaction
+ * staged in the transaction builder, the one Review showed, so none is
+ * handed in here.
+ */
 export type WithdrawSubmission = {
-  /** The transaction Review showed, staged in the transaction builder. */
-  preparedXdr: string;
   poolId: string;
   assetId: string;
   tokenCode: string;

@@ -58,7 +58,6 @@ describe("decideWithdrawReview", () => {
     expect(decision).toEqual({
       kind: "warning",
       availableRaw: BigInt(280),
-      simulationFailure: null,
     });
     expect(simulate).not.toHaveBeenCalled();
   });
@@ -74,7 +73,7 @@ describe("decideWithdrawReview", () => {
     // A failed read never blocks the user: the simulation judges.
     ["is unknown", null],
   ])(
-    "opens Review with the simulated transaction when the read %s",
+    "opens Review with the built withdrawal's scan when the read %s",
     async (_, read) => {
       const { decision, readAvailable, simulate } = await decide(
         [read],
@@ -83,9 +82,7 @@ describe("decideWithdrawReview", () => {
 
       expect(decision).toEqual({
         kind: "review",
-        preparedXdr: "prepared-xdr",
         scanResult: SCAN,
-        simulationFailure: null,
       });
       expect(readAvailable).toHaveBeenCalledTimes(1);
       expect(simulate).toHaveBeenCalledTimes(1);
@@ -102,7 +99,6 @@ describe("decideWithdrawReview", () => {
       expect(decision).toEqual({
         kind: "warning",
         availableRaw: BigInt(90),
-        simulationFailure: POOL_LIQUIDITY,
       });
       expect(readAvailable).toHaveBeenCalledTimes(2);
     });
@@ -128,7 +124,6 @@ describe("decideWithdrawReview", () => {
         expect(decision).toEqual({
           kind: "error",
           error: "poolRefusedSmaller",
-          simulationFailure: POOL_LIQUIDITY,
         });
         expect(readAvailable).toHaveBeenCalledTimes(2);
       },
@@ -144,7 +139,6 @@ describe("decideWithdrawReview", () => {
     expect(decision).toEqual({
       kind: "error",
       error: "addTrustline",
-      simulationFailure: NO_TRUSTLINE,
     });
     expect(readAvailable).toHaveBeenCalledTimes(1);
   });
@@ -172,7 +166,6 @@ describe("decideWithdrawReview", () => {
       expect(decision).toEqual({
         kind: "error",
         error: "poolRefused",
-        simulationFailure: message,
       });
       expect(readAvailable).toHaveBeenCalledTimes(1);
     },

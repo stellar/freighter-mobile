@@ -302,7 +302,7 @@ const tapReview = async (
   decision: Record<string, unknown>,
 ) => {
   typeAmount(screen, amount);
-  mockDecide.mockResolvedValueOnce({ simulationFailure: null, ...decision });
+  mockDecide.mockResolvedValueOnce(decision);
   fireEvent.press(screen.getByTestId("earn-withdraw-amount-cta"));
   await flush();
 };
@@ -590,7 +590,6 @@ describe("EarnWithdrawAmountScreen", () => {
 
       await tapReview(screen, "300", {
         kind: "review",
-        preparedXdr: XDR,
         scanResult: null,
       });
 
@@ -801,7 +800,7 @@ describe("EarnWithdrawAmountScreen", () => {
       await flush();
 
       screen.unmount();
-      decide({ kind: "error", error: "poolRefused", simulationFailure: "x" });
+      decide({ kind: "error", error: "poolRefused" });
       await flush();
 
       expect(mockShowToast).not.toHaveBeenCalledWith(
@@ -852,7 +851,6 @@ describe("EarnWithdrawAmountScreen", () => {
 
       await tapReview(screen, "100", {
         kind: "review",
-        preparedXdr: XDR,
         scanResult: null,
       });
 
@@ -913,7 +911,6 @@ describe("EarnWithdrawAmountScreen", () => {
       const screen = await renderAfterRead(null);
       await tapReview(screen, "300", {
         kind: "review",
-        preparedXdr: XDR,
         scanResult: null,
       });
       return screen;
@@ -928,7 +925,6 @@ describe("EarnWithdrawAmountScreen", () => {
 
       expect(reviewSheet()?.ref.dismiss).toHaveBeenCalledTimes(1);
       expect(mockSubmit).toHaveBeenCalledWith({
-        preparedXdr: XDR,
         poolId: POOL_ID,
         assetId: USDC_SAC,
         tokenCode: "USDC",
@@ -973,7 +969,6 @@ describe("EarnWithdrawAmountScreen", () => {
 
       await tapReview(screen, "300", {
         kind: "review",
-        preparedXdr: XDR,
         scanResult: null,
       });
       act(() => {
@@ -1062,7 +1057,6 @@ describe("EarnWithdrawAmountScreen", () => {
       const screen = await renderAfterRead(null);
       await tapReview(screen, "300", {
         kind: "review",
-        preparedXdr: XDR,
         scanResult: null,
       });
       mockSimulate.mockResolvedValueOnce({
@@ -1097,7 +1091,6 @@ describe("EarnWithdrawAmountScreen", () => {
       const screen = await renderAfterRead(null);
       await tapReview(screen, "300", {
         kind: "review",
-        preparedXdr: XDR,
         scanResult: null,
       });
       mockSimulate.mockResolvedValueOnce({
@@ -1157,7 +1150,6 @@ describe("EarnWithdrawAmountScreen", () => {
         const screen = await renderAfterRead(null);
         await tapReview(screen, "300", {
           kind: "review",
-          preparedXdr: XDR,
           scanResult: null,
         });
         return screen;
@@ -1259,7 +1251,6 @@ describe("EarnWithdrawAmountScreen", () => {
       const screen = await renderAfterRead(null);
       await tapReview(screen, "300", {
         kind: "review",
-        preparedXdr: XDR,
         scanResult: null,
       });
       act(() => {
@@ -1330,7 +1321,6 @@ describe("EarnWithdrawAmountScreen", () => {
         const screen = await renderAfterRead(null);
         await tapReview(screen, "300", {
           kind: "review",
-          preparedXdr: XDR,
           scanResult: null,
         });
         act(() => {
@@ -1349,9 +1339,7 @@ describe("EarnWithdrawAmountScreen", () => {
         const screen = await failConfirm();
         mockDecide.mockResolvedValueOnce({
           kind: "review",
-          preparedXdr: XDR,
           scanResult: null,
-          simulationFailure: null,
         });
 
         fireEvent.press(screen.getByTestId("earn-withdraw-amount-cta"));
@@ -1508,7 +1496,6 @@ describe("EarnWithdrawAmountScreen", () => {
 
         await tapReview(screen, "300", {
           kind: "review",
-          preparedXdr: XDR,
           scanResult: null,
         });
 
@@ -1701,7 +1688,6 @@ describe("EarnWithdrawAmountScreen", () => {
 
         await tapReview(screen, "100", {
           kind: "review",
-          preparedXdr: XDR,
           scanResult: null,
         });
 

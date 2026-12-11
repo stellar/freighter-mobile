@@ -356,7 +356,8 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
   // An amount above the limit reads as Deposit's does: a toast with the
   // maximum, re-shown as the user keeps typing, and taken down once the
   // amount fits. Above the position, Deposit's own words; above what the
-  // pool can pay out, that number. Not while a withdrawal is under way.
+  // app offers, a margin below what the pool can pay out, that number. Not
+  // while a withdrawal is under way.
   const isAboveLimitToastShownRef = useRef(false);
   useEffect(() => {
     if (
@@ -407,7 +408,8 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
 
   // A failed withdrawal comes back to the amount, kept, with a toast rather
   // than a failure step, as a deposit's does. A liquidity failure also keeps
-  // what the pool can pay out now, so the card and the chips show it.
+  // what the app offers now, a margin below what the pool can pay out, so
+  // the card and the chips show it.
   useEffect(() => {
     if (status !== "error") {
       return;
@@ -468,8 +470,9 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
     ],
   );
 
-  // Explains a limit of `limitRaw`: why the pool can pay out only that, and
-  // the position beside it.
+  // Explains a limit of `limitRaw`, what the app offers, a margin below what
+  // the pool can pay out: why only that can be withdrawn, and the position
+  // beside it.
   const explainLimit = useCallback(
     (source: WithdrawInfoSource, limitRaw: bigint) => {
       openLiquiditySheet({
@@ -484,7 +487,7 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
     [openLiquiditySheet, totalRaw, poolId, tokenCode, formatAmount],
   );
 
-  // The card's available text, while the pool can't pay out the whole
+  // The card's available text, while the app offers less than the whole
   // position. Every sheet on this screen opens over a dismissed keyboard, as
   // on Deposit.
   const handleAvailablePress = useCallback(() => {
@@ -762,7 +765,6 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
       const { transactionFee, transactionTimeout } =
         useTransactionSettingsStore.getState();
       submit({
-        preparedXdr,
         poolId,
         assetId,
         tokenCode,
@@ -1174,11 +1176,12 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
 
 /**
  * How much of a supplied token to withdraw from a Blend position, up to what
- * the pool can pay out now: the amount screen of the withdrawal, opened from
- * a position's Withdraw. It reads the pool's liquidity on open and limits the
- * amount, its chips and its toasts by it; the "Review withdraw" tap reads it
- * again and builds the withdrawal (`decideWithdrawReview`), and Confirm
- * submits it, with the processing screen in place of this one.
+ * the app offers now, a margin below what the pool can pay out: the amount
+ * screen of the withdrawal, opened from a position's Withdraw. It reads the
+ * pool's liquidity on open and limits the amount, its chips and its toasts by
+ * it; the "Review withdraw" tap reads it again and builds the withdrawal
+ * (`decideWithdrawReview`), and Confirm submits it, with the processing screen
+ * in place of this one.
  *
  * The row is the position as the screen opened on it: the positions keep
  * re-polling while it's open, and withdrawing the whole position drops the

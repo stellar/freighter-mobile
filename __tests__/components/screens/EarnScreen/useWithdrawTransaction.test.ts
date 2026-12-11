@@ -121,7 +121,6 @@ const account: ActiveAccount = {
 
 /** 500 USDC out of an 800 USDC position (300 collateral, 500 plain). */
 const withdrawal: WithdrawSubmission = {
-  preparedXdr: "prepared-xdr",
   poolId: "CPOOL",
   assetId: "CUSDC",
   tokenCode: "USDC",
