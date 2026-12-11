@@ -1039,6 +1039,114 @@ describe("EarnWithdrawAmountScreen", () => {
 
       expect(mockSimulate).not.toHaveBeenCalled();
     });
+
+    describe("a rebuild whose simulation fails", () => {
+      const SIMULATION_FAILED = {
+        protocol: "blend",
+        asset_code: "USDC",
+        pool_id: POOL_ID,
+      };
+
+      /** Review is open for a built 300 USDC withdrawal. */
+      const openReview = async () => {
+        const screen = await renderAfterRead(null);
+        await tapReview(screen, "300", {
+          kind: "review",
+          preparedXdr: XDR,
+          scanResult: null,
+        });
+        return screen;
+      };
+
+      it.each([
+        {
+          failure: "the pool's refusal, with any address masked",
+          result: {
+            ok: false,
+            contractErrorCode: 1205,
+            message: `HostError: pool ${POOL_ID} Error(Contract, #1205)`,
+          },
+          reasonCode: "HostError: pool C*** Error(Contract, #1205)",
+        },
+        {
+          failure: "the signing guard's refusal, as an unexpected transaction",
+          result: {
+            ok: false,
+            contractErrorCode: null,
+            message: "unexpected_transaction",
+          },
+          reasonCode: "unexpected_transaction",
+        },
+        {
+          failure: "a failure the builder kept no message for, as unknown",
+          result: { ok: false, contractErrorCode: null, message: null },
+          reasonCode: "unknown",
+        },
+      ])(
+        "is reported once, as a Review tap's is: $failure",
+        async ({ result, reasonCode }) => {
+          await openReview();
+          mockSimulate.mockResolvedValueOnce(result);
+          useTransactionSettingsStore.setState({ transactionFee: "0.001" });
+
+          changeSettings();
+          await flush();
+
+          expect(mockSimulate).toHaveBeenCalledTimes(1);
+          expect(tracked("earn.withdraw_simulation_failed")).toEqual([
+            { ...SIMULATION_FAILED, reason_code: reasonCode },
+          ]);
+          // Never as a deposit.
+          expect(tracked("earn.simulation_failed")).toEqual([]);
+        },
+      );
+
+      it("is reported even when the screen closed before it settled", async () => {
+        const screen = await openReview();
+        let finishSimulation: (result: unknown) => void = () => {};
+        mockSimulate.mockReturnValueOnce(
+          new Promise((resolve) => {
+            finishSimulation = resolve;
+          }),
+        );
+        changeSettings();
+        await flush();
+
+        screen.unmount();
+        finishSimulation({
+          ok: false,
+          contractErrorCode: 1205,
+          message: "HostError: Error(Contract, #1205)",
+        });
+        await flush();
+
+        expect(tracked("earn.withdraw_simulation_failed")).toEqual([
+          {
+            ...SIMULATION_FAILED,
+            reason_code: "HostError: Error(Contract, #1205)",
+          },
+        ]);
+        expect(mockShowToast).not.toHaveBeenCalledWith(
+          expect.objectContaining({ toastId: "earn-simulate-failed" }),
+        );
+      });
+
+      it("isn't reported for a rebuild that succeeds", async () => {
+        await openReview();
+        mockSimulate.mockResolvedValueOnce({
+          ok: true,
+          preparedXdr: XDR,
+          scanResult: null,
+        });
+        useTransactionSettingsStore.setState({ transactionFee: "0.001" });
+
+        changeSettings();
+        await flush();
+
+        expect(mockSimulate).toHaveBeenCalledTimes(1);
+        expect(tracked("earn.withdraw_simulation_failed")).toEqual([]);
+      });
+    });
   });
 
   describe("after Confirm", () => {

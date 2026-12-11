@@ -813,8 +813,9 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
   // read from the store: the values closed over here are still the ones
   // before the save. A higher fee leaves less XLM, so the rebuilt withdrawal
   // gets the Review tap's fee check, and a shortfall closes Review for the
-  // fee sheet. A refusal shows the tap's toast, and Review stays open with
-  // nothing to confirm. The warning built nothing, so it rebuilds nothing.
+  // fee sheet. A refusal is reported as the tap's is and shows the tap's
+  // toast, and Review stays open with nothing to confirm. The warning built
+  // nothing, so it rebuilds nothing.
   const handleSettingsChange = useCallback(() => {
     if (review?.mode !== "normal" || isSimulating || !account) {
       return;
@@ -837,6 +838,16 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
       transactionFee,
       transactionTimeout,
     }).then((result) => {
+      // Reported for every rebuild that failed, even one dropped below, as
+      // the Review tap's failed simulations are: Deposit counts its rebuilds'
+      // failures too.
+      if (!result.ok) {
+        trackEarnWithdrawSimulationFailed({
+          assetCode: tokenCode,
+          poolId,
+          message: result.message,
+        });
+      }
       if (requestIdRef.current !== requestId) {
         return;
       }
@@ -861,6 +872,7 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
     collateralRaw,
     plainRaw,
     network,
+    tokenCode,
     showRefusal,
     getBuiltWithdrawalFeeShortfall,
   ]);

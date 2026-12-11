@@ -257,7 +257,8 @@ export const trackEarnWithdrawLiquidityChangedShown = ({
 };
 
 /**
- * Simulating the withdrawal at the Review tap failed. As for a deposit,
+ * Simulating the withdrawal failed, at the Review tap or on Review's rebuild
+ * after a settings change: every failed simulation, as for a deposit.
  * `reason_code` is the failure's own message with any Stellar address masked;
  * a failure that kept no message is "unknown".
  */
