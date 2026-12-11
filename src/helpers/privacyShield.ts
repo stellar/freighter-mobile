@@ -3,7 +3,7 @@ import { NativeModules } from "react-native";
 interface PrivacyShieldModule {
   hide?: () => Promise<void>;
   // iOS only.
-  setBiometricPromptActive?: (active: boolean) => Promise<void>;
+  setSystemPromptActive?: (active: boolean) => Promise<void>;
 }
 
 const getModule = (): PrivacyShieldModule | undefined =>
@@ -68,26 +68,27 @@ export const hidePrivacyShield = (): void => {
     .finally(finish);
 };
 
-const setBiometricPromptActive = async (active: boolean): Promise<void> => {
+const setSystemPromptActive = async (active: boolean): Promise<void> => {
   try {
-    await getModule()?.setBiometricPromptActive?.(active);
+    await getModule()?.setSystemPromptActive?.(active);
   } catch {
     // Best effort — native expires the flag on its own
   }
 };
 
 /**
- * Runs a biometric prompt with the native side told it's the app's own, so
- * iOS doesn't raise the privacy shield behind the Face ID sheet (the sheet
- * makes the app inactive, which otherwise raises the shield).
+ * Runs something that may show a system prompt (Face ID, the paste permission
+ * alert) with the native side told it's the app's own, so iOS doesn't raise
+ * the privacy shield behind it (the prompt makes the app inactive, which
+ * otherwise raises the shield).
  */
-export const withBiometricPrompt = async <T>(
+export const withSystemPrompt = async <T>(
   prompt: () => Promise<T>,
 ): Promise<T> => {
-  await setBiometricPromptActive(true);
+  await setSystemPromptActive(true);
   try {
     return await prompt();
   } finally {
-    await setBiometricPromptActive(false);
+    await setSystemPromptActive(false);
   }
 };

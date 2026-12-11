@@ -15,8 +15,8 @@ class PrivacyShield: NSObject {
 
   // Must match the name AppDelegate observes.
   static let hideNotificationName = Notification.Name("FreighterPrivacyShieldHide")
-  static let biometricPromptNotificationName =
-    Notification.Name("FreighterBiometricPromptChange")
+  static let systemPromptNotificationName =
+    Notification.Name("FreighterSystemPromptChange")
 
   @objc
   static func requiresMainQueueSetup() -> Bool {
@@ -35,18 +35,19 @@ class PrivacyShield: NSObject {
     resolver(nil)
   }
 
-  // Tells AppDelegate the app's own Face ID prompt is opening or closing, so
-  // the inactive-state shield isn't raised behind it. Posts on main before
+  // Tells AppDelegate a system prompt the app opened (Face ID, the paste
+  // permission alert) is opening or closing, so the inactive-state shield
+  // isn't raised behind it. Posts on main before
   // resolving so the flag is in place before JS starts the prompt.
   @objc
-  func setBiometricPromptActive(
+  func setSystemPromptActive(
     _ active: Bool,
     resolver: @escaping RCTPromiseResolveBlock,
     rejecter: @escaping RCTPromiseRejectBlock
   ) {
     DispatchQueue.main.async {
       NotificationCenter.default.post(
-        name: PrivacyShield.biometricPromptNotificationName,
+        name: PrivacyShield.systemPromptNotificationName,
         object: nil,
         userInfo: ["active": active]
       )

@@ -1,10 +1,13 @@
 import { act, renderHook } from "@testing-library/react-hooks";
 import { useClipboard } from "hooks/useClipboard";
+import { NativeModules } from "react-native";
 
 // Mock the Clipboard module
 const mockSetString = jest.fn();
+const mockGetString = jest.fn();
 jest.mock("@react-native-clipboard/clipboard", () => ({
   setString: (text: string) => mockSetString(text),
+  getString: () => mockGetString(),
 }));
 
 // Mock the useToast hook
@@ -117,5 +120,26 @@ describe("useClipboard", () => {
       variant: "error",
       toastId: "copy-error-toast",
     });
+  });
+
+  it("flags the paste as a system prompt while reading the clipboard", async () => {
+    const calls: string[] = [];
+    (NativeModules as Record<string, unknown>).PrivacyShield = {
+      setSystemPromptActive: jest.fn((active: boolean) => {
+        calls.push(`native:${active}`);
+        return Promise.resolve();
+      }),
+    };
+    mockGetString.mockImplementation(() => {
+      calls.push("read");
+      return Promise.resolve("GABC");
+    });
+
+    const { result } = renderHook(() => useClipboard());
+    const text = await result.current.getClipboardText();
+
+    expect(text).toBe("GABC");
+    expect(calls).toEqual(["native:true", "read", "native:false"]);
+    (NativeModules as Record<string, unknown>).PrivacyShield = undefined;
   });
 });
