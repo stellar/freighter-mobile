@@ -22,8 +22,11 @@ import {
 import { isNativeAssetId } from "helpers/assetIdentity";
 import { getLPShareCode } from "helpers/balances";
 import { fsValue, pxValue } from "helpers/dimensions";
-import { formatBalanceAmount, formatFiatAmount } from "helpers/formatAmount";
-import { formatPriceHistoryLabel } from "helpers/priceHistoryChart";
+import {
+  formatBalanceAmount,
+  formatFiatAmount,
+  formatTokenPrice,
+} from "helpers/formatAmount";
 import { isContractId } from "helpers/soroban";
 import { truncateAddress } from "helpers/stellar";
 import useAppTranslation from "hooks/useAppTranslation";
@@ -204,8 +207,8 @@ const TokenBalanceHeader: React.FC<TokenBalanceHeaderProps> = ({
     <View className="gap-1">
       <Display xs medium testID="token-price-header-price">
         {inspectedHeaderPrice !== undefined
-          ? formatPriceHistoryLabel(inspectedHeaderPrice)
-          : formatFiatAmount(tokenBalance.currentPrice ?? "0")}
+          ? formatTokenPrice(inspectedHeaderPrice)
+          : formatTokenPrice(tokenBalance.currentPrice)}
       </Display>
       <TokenPriceDelta
         tokenId={tokenId}
