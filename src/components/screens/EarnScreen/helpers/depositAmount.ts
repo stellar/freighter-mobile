@@ -5,6 +5,7 @@ import { PricedBalance } from "config/types";
 import { isNativeBalance } from "helpers/assetIdentity";
 import { calculateSpendableAmount } from "helpers/balances";
 import { hasDecimals } from "helpers/formatAmount";
+import type { UseTokenFiatConverterResult } from "hooks/useTokenFiatConverter";
 
 /**
  * Whether the wallet has some of a token to deposit, as the extension decides
@@ -67,6 +68,32 @@ export const getPercentageAmount = ({
     .multipliedBy(new BigNumber(pct).dividedBy(100))
     .decimalPlaces(decimals, BigNumber.ROUND_DOWN)
     .toFixed();
+
+/**
+ * Puts a token amount in an Earn amount field, as a percentage button does,
+ * on the deposit and the withdrawal amount screens. In fiat mode the fiat
+ * line follows it, at the token's price.
+ */
+export const setFieldTokenAmount = ({
+  converter,
+  amount,
+  tokenPrice,
+}: {
+  converter: Pick<
+    UseTokenFiatConverterResult,
+    "showFiatAmount" | "updateFiatDisplay" | "setTokenAmount"
+  >;
+  amount: string;
+  /** The token's price; none (null or undefined) leaves the fiat line. */
+  tokenPrice: BigNumber | null | undefined;
+}): void => {
+  if (converter.showFiatAmount && tokenPrice && !tokenPrice.isZero()) {
+    converter.updateFiatDisplay(
+      new BigNumber(amount).multipliedBy(tokenPrice).toFixed(2),
+    );
+  }
+  converter.setTokenAmount(amount);
+};
 
 /**
  * The precision a deposit is scaled to before it is signed, taken from the

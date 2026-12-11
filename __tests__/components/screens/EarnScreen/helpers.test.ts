@@ -5,11 +5,13 @@ import {
   formatAccountUsd,
   formatCompactUsd,
   formatRate,
+  getBuiltXlmFeeShortfall,
   getEarnCtaState,
   getNotEnoughVariant,
   getDepositDecimals,
   getPercentageAmount,
   getCatalogTokenCode,
+  getSpendableXlm,
   getXlmFeeShortfall,
   hasDepositableBalance,
   hasSwappableBalance,
@@ -18,8 +20,10 @@ import {
   needsXlmForFee,
   projectEarnings,
   getPoolDisplayName,
+  setFieldTokenAmount,
 } from "components/screens/EarnScreen/helpers";
 import { NETWORKS } from "config/constants";
+import { logger } from "config/logger";
 import { formatFiatOrUnknown } from "helpers/formatAmount";
 import * as ReactNativeLocalize from "react-native-localize";
 
@@ -150,6 +154,69 @@ describe("UNKNOWN_RESOURCE_FEE_FLOOR_XLM", () => {
   });
 });
 
+describe("getSpendableXlm", () => {
+  const xlm = (total: string) =>
+    ({
+      token: { type: "native", code: "XLM" },
+      total: new BigNumber(total),
+      available: new BigNumber(total),
+    }) as never;
+
+  it("leaves out the reserve and the inclusion fee", () => {
+    // 10 XLM, 1 subentry: 1.5 XLM reserved, 0.00001 for the fee.
+    expect(
+      getSpendableXlm({
+        xlmBalance: xlm("10"),
+        subentryCount: 1,
+        fee: "0.00001",
+      }).toFixed(),
+    ).toBe("8.49999");
+  });
+
+  it("is 0 without an XLM balance", () => {
+    expect(
+      getSpendableXlm({
+        xlmBalance: undefined,
+        subentryCount: 1,
+        fee: "0.00001",
+      }).toFixed(),
+    ).toBe("0");
+  });
+});
+
+describe("getBuiltXlmFeeShortfall", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("checks the spendable XLM against the measured resource fee", () => {
+    expect(
+      getBuiltXlmFeeShortfall({
+        spendableXlm: "0.05",
+        amount: "0",
+        resourceFeeXlm: "0.0546",
+        logSource: "Test",
+      }),
+    ).toBe("0.0046");
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the floor for an unreported fee, and logs it", () => {
+    expect(
+      getBuiltXlmFeeShortfall({
+        spendableXlm: "0.08",
+        amount: "0",
+        resourceFeeXlm: null,
+        logSource: "Test",
+      }),
+    ).toBe("0.02");
+    expect(logger.warn).toHaveBeenCalledWith(
+      "Test",
+      expect.stringContaining("sorobanResourceFeeXlm is null"),
+    );
+  });
+});
+
 describe("isInsufficientBalanceFailure", () => {
   it("matches the asset contract's BalanceError", () => {
     expect(
@@ -268,6 +335,49 @@ describe("getPercentageAmount", () => {
         decimals: 2,
       }),
     ).toBe("10.99");
+  });
+});
+
+describe("setFieldTokenAmount", () => {
+  const field = (showFiatAmount: boolean) => ({
+    showFiatAmount,
+    updateFiatDisplay: jest.fn(),
+    setTokenAmount: jest.fn(),
+  });
+
+  it("puts the amount in the field", () => {
+    const converter = field(false);
+
+    setFieldTokenAmount({
+      converter,
+      amount: "280",
+      tokenPrice: new BigNumber("0.5"),
+    });
+
+    expect(converter.setTokenAmount).toHaveBeenCalledWith("280");
+    expect(converter.updateFiatDisplay).not.toHaveBeenCalled();
+  });
+
+  it("keeps the fiat line in step in fiat mode", () => {
+    const converter = field(true);
+
+    setFieldTokenAmount({
+      converter,
+      amount: "280",
+      tokenPrice: new BigNumber("0.5"),
+    });
+
+    expect(converter.updateFiatDisplay).toHaveBeenCalledWith("140.00");
+    expect(converter.setTokenAmount).toHaveBeenCalledWith("280");
+  });
+
+  it("leaves the fiat line alone without a price", () => {
+    const converter = field(true);
+
+    setFieldTokenAmount({ converter, amount: "280", tokenPrice: undefined });
+
+    expect(converter.updateFiatDisplay).not.toHaveBeenCalled();
+    expect(converter.setTokenAmount).toHaveBeenCalledWith("280");
   });
 });
 

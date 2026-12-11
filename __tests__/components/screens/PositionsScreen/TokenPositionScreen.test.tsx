@@ -87,6 +87,7 @@ describe("TokenPositionScreen", () => {
       isInitialized: true,
       positions_enabled: true,
       earn_deposit: true,
+      earn_withdraw: false,
     });
     useBalancesStore.setState({
       pricedBalances: pricedUsdcBalance(25) as never,
@@ -368,6 +369,99 @@ describe("TokenPositionScreen", () => {
       expect(getByTestId("token-position-cta").props.pointerEvents).toBe(
         "box-none",
       );
+    });
+  });
+
+  describe("Withdraw", () => {
+    beforeEach(() => {
+      useRemoteConfigStore.setState({ earn_withdraw: true });
+    });
+
+    it("sits beside Deposit in Earn's pool", () => {
+      const { getByTestId } = renderScreen();
+
+      const footer = getByTestId("token-position-cta");
+      expect(within(footer).getByTestId("token-position-deposit")).toBeTruthy();
+      expect(
+        within(footer).getByTestId("token-position-withdraw-button"),
+      ).toHaveTextContent("Withdraw");
+      expect(getByTestId("token-position-withdraw-button")).not.toBeDisabled();
+    });
+
+    it("stands alone in a pool Earn doesn't offer", () => {
+      setLoadedPositions([poolPosition({ poolId: OTHER_POOL_ID })]);
+
+      const { getByTestId, queryByTestId } = renderScreen(OTHER_POOL_ID);
+
+      expect(getByTestId("token-position-withdraw-button")).not.toBeDisabled();
+      expect(queryByTestId("token-position-deposit")).toBeNull();
+    });
+
+    it("stands alone while deposits are off", () => {
+      useRemoteConfigStore.setState({ earn_deposit: false });
+
+      const { getByTestId, queryByTestId } = renderScreen();
+
+      expect(getByTestId("token-position-withdraw-button")).toBeTruthy();
+      expect(queryByTestId("token-position-deposit")).toBeNull();
+    });
+
+    it("opens the withdraw amount screen for the token and its pool", () => {
+      const { getByTestId } = renderScreen();
+
+      fireEvent.press(getByTestId("token-position-withdraw-button"));
+
+      expect(navigation.navigate).toHaveBeenCalledWith(
+        ROOT_NAVIGATOR_ROUTES.EARN_STACK,
+        {
+          screen: EARN_ROUTES.EARN_WITHDRAW_AMOUNT_SCREEN,
+          params: { poolId: POOL_ID, assetId: USDC_SAC, tokenCode: "USDC" },
+        },
+      );
+      // Withdrawing leaves the deposit flow's state alone.
+      expect(useEarnStore.getState().pool).toBeNull();
+      expect(useEarnStore.getState().selectedAssetId).toBe("");
+    });
+
+    // Without the token's scale there's no amount to withdraw from.
+    it("is disabled while the token's decimals are unknown", () => {
+      setLoadedPositions([
+        poolPosition({ supply: [supplyRow({ name: null, decimals: null })] }),
+      ]);
+
+      const { getByTestId } = renderScreen();
+
+      expect(getByTestId("token-position-withdraw-button")).toBeDisabled();
+      fireEvent.press(getByTestId("token-position-withdraw-button"));
+      expect(navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it("stays enabled in a frozen pool, under the notice over Deposit", () => {
+      setPoolsCatalog([catalogPool({ status: "ADMIN_FROZEN" })]);
+
+      const { getByTestId } = renderScreen();
+
+      expect(getByTestId("earn-pool-frozen-notice")).toBeTruthy();
+      expect(getByTestId("token-position-deposit")).toBeDisabled();
+      expect(getByTestId("token-position-withdraw-button")).not.toBeDisabled();
+    });
+
+    it("isn't offered while the flag is off, leaving today's footer", () => {
+      useRemoteConfigStore.setState({ earn_withdraw: false });
+
+      const { getByTestId, queryByTestId } = renderScreen();
+
+      expect(getByTestId("token-position-deposit")).not.toBeDisabled();
+      expect(queryByTestId("token-position-withdraw-button")).toBeNull();
+    });
+
+    it("leaves no footer in another pool while the flag is off", () => {
+      useRemoteConfigStore.setState({ earn_withdraw: false });
+      setLoadedPositions([poolPosition({ poolId: OTHER_POOL_ID })]);
+
+      const { queryByTestId } = renderScreen(OTHER_POOL_ID);
+
+      expect(queryByTestId("token-position-cta")).toBeNull();
     });
   });
 

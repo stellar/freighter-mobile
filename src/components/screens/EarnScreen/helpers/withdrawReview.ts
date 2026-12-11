@@ -2,6 +2,34 @@ import Blockaid from "@blockaid/client";
 import { SimulateWithdrawResult } from "components/screens/EarnScreen/hooks/useSimulateEarnWithdraw";
 import { BLEND_INVALID_UTIL_RATE, SAC_TRUSTLINE_MISSING } from "helpers/blend";
 
+/**
+ * How the pool refused a withdrawal's simulation, as the app words it: ask for
+ * a smaller amount, ask to add the token, or the generic refusal.
+ */
+export type WithdrawRefusal =
+  | "poolRefusedSmaller"
+  | "poolRefused"
+  | "addTrustline";
+
+/**
+ * The refusal a failed withdrawal simulation's contract error stands for: the
+ * pool's liquidity refusal (#1207) asks for a smaller amount, a missing
+ * trustline (#13) asks to add the token, and anything else, the signing
+ * guard's refusal included, is the generic one.
+ */
+export const getWithdrawRefusal = (
+  contractErrorCode: number | null,
+): WithdrawRefusal => {
+  switch (contractErrorCode) {
+    case BLEND_INVALID_UTIL_RATE:
+      return "poolRefusedSmaller";
+    case SAC_TRUSTLINE_MISSING:
+      return "addTrustline";
+    default:
+      return "poolRefused";
+  }
+};
+
 /** What the "Review withdraw" tap leads to. */
 export type WithdrawReviewDecision = (
   | {
@@ -11,10 +39,7 @@ export type WithdrawReviewDecision = (
     }
   /** Review in its warning state: the amount no longer fits `availableRaw`. */
   | { kind: "warning"; availableRaw: bigint }
-  | {
-      kind: "error";
-      error: "poolRefusedSmaller" | "poolRefused" | "addTrustline";
-    }
+  | { kind: "error"; error: WithdrawRefusal }
 ) & {
   /** The failed simulation's message, else null. */
   simulationFailure: string | null;
@@ -62,17 +87,12 @@ export const decideWithdrawReview = async ({
   }
 
   const simulationFailure = simulation.message;
-  switch (simulation.contractErrorCode) {
-    case BLEND_INVALID_UTIL_RATE: {
-      const freshRaw = await readAvailable();
-      if (freshRaw !== null && freshRaw < amountRaw) {
-        return { kind: "warning", availableRaw: freshRaw, simulationFailure };
-      }
-      return { kind: "error", error: "poolRefusedSmaller", simulationFailure };
+  const refusal = getWithdrawRefusal(simulation.contractErrorCode);
+  if (refusal === "poolRefusedSmaller") {
+    const freshRaw = await readAvailable();
+    if (freshRaw !== null && freshRaw < amountRaw) {
+      return { kind: "warning", availableRaw: freshRaw, simulationFailure };
     }
-    case SAC_TRUSTLINE_MISSING:
-      return { kind: "error", error: "addTrustline", simulationFailure };
-    default:
-      return { kind: "error", error: "poolRefused", simulationFailure };
   }
+  return { kind: "error", error: refusal, simulationFailure };
 };

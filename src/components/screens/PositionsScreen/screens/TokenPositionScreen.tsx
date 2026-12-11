@@ -6,6 +6,7 @@ import {
   PoolFrozenSheet,
   usePoolFrozenSheet,
 } from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
+import { PoolFrozenNotice } from "components/screens/EarnScreen/components/PoolFrozenNotice";
 import {
   formatAccountUsd,
   formatRate,
@@ -32,9 +33,13 @@ import {
   getGainPercent,
   getPositionSummary,
 } from "components/screens/PositionsScreen/helpers/positionSummaries";
+import { getTokenWithdrawView } from "components/screens/PositionsScreen/helpers/withdrawView";
 import { useCatalogPool } from "components/screens/PositionsScreen/hooks/useCatalogPool";
 import { useCloseWhenGone } from "components/screens/PositionsScreen/hooks/useCloseWhenGone";
-import { useIsEarnDepositAvailable } from "components/screens/PositionsScreen/hooks/useEarnAvailability";
+import {
+  useIsEarnDepositAvailable,
+  useIsEarnWithdrawAvailable,
+} from "components/screens/PositionsScreen/hooks/useEarnAvailability";
 import {
   holdsTokenToDeposit,
   useEarnEntry,
@@ -82,14 +87,18 @@ type TokenPositionScreenProps = NativeStackScreenProps<
  * One supplied token's position: what it's worth and has earned, then a
  * "Your position" tab with its deposits, earnings and activity, and an
  * "Overview" tab about the pool. Deposits are principal and earnings are
- * interest, so the two add up to the balance at the top. Withdraw is not
- * offered yet, so Deposit takes the whole width.
+ * interest, so the two add up to the balance at the top.
  *
  * Deposit is offered for the pool Earn offers alone, with its catalog entry
  * listing the token, and the `earn_deposit` flag on: this entry skips the
  * token picker, so it must not open deposits the flow hasn't vetted. While
  * the pool is frozen, Deposit stays in view, disabled, under a line saying
  * why, both pinned to the bottom.
+ *
+ * Withdraw is offered in any pool while the `earn_withdraw` flag is on:
+ * beside Deposit, or alone across the width where Deposit isn't offered. It's
+ * disabled while the token's decimals are unknown, as there's then no amount
+ * to withdraw from.
  *
  * In any other pool the screen shows the position alone, with no tabs: the
  * Overview describes Earn's pool.
@@ -116,6 +125,7 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
     rows,
   } = usePoolPosition(poolId);
   const isEarnDepositAvailable = useIsEarnDepositAvailable();
+  const isEarnWithdrawAvailable = useIsEarnWithdrawAvailable();
   const row = rows.find((candidate) => candidate.assetId === assetId) ?? null;
 
   // A drained token, its pool gone, or Positions going away close this
@@ -161,7 +171,8 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
   const transactionFee = useTransactionSettingsStore(
     (state) => state.transactionFee,
   );
-  const { depositFromPosition } = useEarnEntry(navigation);
+  const { depositFromPosition, withdrawFromPosition } =
+    useEarnEntry(navigation);
   const handleDepositPress = useCallback(() => {
     if (!row || !catalogPool) {
       return;
@@ -186,6 +197,12 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
     account?.subentryCount,
     transactionFee,
   ]);
+
+  const handleWithdrawPress = useCallback(() => {
+    if (row) {
+      withdrawFromPosition(row);
+    }
+  }, [row, withdrawFromPosition]);
 
   const [ctaHeight, setCtaHeight] = useState(0);
   const handleCtaLayout = useCallback((event: LayoutChangeEvent) => {
@@ -212,6 +229,21 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
   const token = getPositionRowToken(row);
   const tokenName = getPositionRowName(row);
   const sidePadding = pxValue(DEFAULT_PADDING);
+  const hasFooter = canDeposit || isEarnWithdrawAvailable;
+  // The pool's liquidity isn't read here yet, so the token reads as fully
+  // withdrawable.
+  const withdrawView = getTokenWithdrawView({
+    state: "normal",
+    isFrozen,
+    isDepositOffered: canDeposit,
+    isTrustlineMissing: false,
+  });
+  const openFrozenSheetFromRow = () =>
+    openFrozenSheet(POOL_FROZEN_INFO_SOURCE.POSITION_ROW);
+  const withdrawLine =
+    withdrawView.line === "frozen" ? (
+      <PoolFrozenNotice onPress={openFrozenSheetFromRow} />
+    ) : null;
 
   return (
     <BaseLayout
@@ -220,7 +252,7 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
-          paddingBottom: canDeposit ? ctaHeight : bottomInset + sidePadding,
+          paddingBottom: hasFooter ? ctaHeight : bottomInset + sidePadding,
         }}
         refreshControl={
           <RefreshControl
@@ -366,15 +398,28 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
         </View>
       </ScrollView>
 
-      {canDeposit ? (
+      {hasFooter ? (
         <PositionDepositFooter
           isFrozen={isFrozen}
-          onFrozenNoticePress={() =>
-            openFrozenSheet(POOL_FROZEN_INFO_SOURCE.POSITION_ROW)
-          }
+          onFrozenNoticePress={openFrozenSheetFromRow}
           onDepositPress={handleDepositPress}
           onLayout={handleCtaLayout}
           testIDPrefix="token-position"
+          // While Withdraw is off, today's footer: Deposit alone, under the
+          // frozen notice when the pool is frozen.
+          withdraw={
+            isEarnWithdrawAvailable
+              ? {
+                  onPress: handleWithdrawPress,
+                  isDisabled:
+                    withdrawView.isWithdrawDisabled ||
+                    row.suppliedTokens === null,
+                  isPrimary: withdrawView.isWithdrawPrimary,
+                }
+              : undefined
+          }
+          isDepositOffered={canDeposit}
+          line={isEarnWithdrawAvailable ? withdrawLine : undefined}
         />
       ) : null}
       <PoolFrozenSheet modalRef={frozenSheetRef} />

@@ -1,4 +1,7 @@
 import BigNumber from "bignumber.js";
+import { logger } from "config/logger";
+import { PricedBalance } from "config/types";
+import { calculateSpendableAmount } from "helpers/balances";
 
 /**
  * Pure CTA state machine for the deposit amount screen. Precedence matters:
@@ -108,6 +111,70 @@ export const getXlmFeeShortfall = ({
  * enterable.
  */
 export const UNKNOWN_RESOURCE_FEE_FLOOR_XLM = "0.1";
+
+/**
+ * The XLM left to pay an Earn transaction's fees with at inclusion fee `fee`:
+ * the spendable balance, net of the reserve and that fee. No XLM balance at
+ * all can't cover any fee.
+ */
+export const getSpendableXlm = ({
+  xlmBalance,
+  subentryCount,
+  fee,
+}: {
+  xlmBalance: PricedBalance | undefined;
+  subentryCount: number;
+  fee: string;
+}): BigNumber =>
+  xlmBalance
+    ? calculateSpendableAmount({
+        balance: xlmBalance,
+        subentryCount,
+        transactionFee: fee,
+      })
+    : new BigNumber(0);
+
+/**
+ * How much XLM an Earn transaction just built is short of its fees, or "0",
+ * by `getXlmFeeShortfall`. Called right after a successful simulation, when
+ * `resourceFeeXlm` (the builder store's `sorobanResourceFeeXlm`) is the REAL,
+ * measured resource fee, never a pre-simulation guess.
+ *
+ * A null fee means the backend omitted `minResourceFee`, so the fee is
+ * UNKNOWN, not zero. For an XLM deposit the amount is already within the
+ * spendable XLM (the CTA's own guard), so feeding "0" would make the check
+ * report "0" in every case that reaches it: silently disabling it rather
+ * than skipping it visibly, and letting a transaction sign and only fail at
+ * submission. It falls back to `UNKNOWN_RESOURCE_FEE_FLOOR_XLM` instead, and
+ * logs the gap, as it's still one in what simulation reported.
+ *
+ * @param p.amount The XLM the transaction itself takes from the balance: an
+ *   XLM deposit's amount, else "0".
+ * @param p.logSource The screen, for the log.
+ */
+export const getBuiltXlmFeeShortfall = ({
+  spendableXlm,
+  amount,
+  resourceFeeXlm,
+  logSource,
+}: {
+  spendableXlm: string;
+  amount: string;
+  resourceFeeXlm: string | null;
+  logSource: string;
+}): string => {
+  if (resourceFeeXlm === null) {
+    logger.warn(
+      logSource,
+      "sorobanResourceFeeXlm is null after a successful simulation; falling back to the unknown-fee floor for the shortfall check",
+    );
+  }
+  return getXlmFeeShortfall({
+    spendableXlm,
+    amount,
+    resourceFee: resourceFeeXlm ?? UNKNOWN_RESOURCE_FEE_FLOOR_XLM,
+  });
+};
 
 /**
  * Does a failed simulation read as "this account cannot cover the transfer"?

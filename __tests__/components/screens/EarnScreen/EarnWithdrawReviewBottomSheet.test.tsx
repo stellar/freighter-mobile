@@ -10,6 +10,7 @@ import SignTransactionDetailsBottomSheet from "components/screens/SignTransactio
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
 import { BLOCKAID_RESULT_TYPES } from "services/blockaid/constants";
+import { assessTransactionSecurity } from "services/blockaid/helper";
 
 jest.mock("ducks/auth", () => ({
   useAuthenticationStore: jest.fn(() => ({
@@ -33,8 +34,15 @@ const scanWithResult = (resultType: string) =>
     validation: { result_type: resultType },
   }) as unknown as Blockaid.StellarTransactionScanResponse;
 
-const BENIGN_SCAN = scanWithResult(BLOCKAID_RESULT_TYPES.BENIGN);
-const MALICIOUS_SCAN = scanWithResult(BLOCKAID_RESULT_TYPES.MALICIOUS);
+// The verdicts the amount screen computes once from each scan and passes in.
+const BENIGN = assessTransactionSecurity(
+  scanWithResult(BLOCKAID_RESULT_TYPES.BENIGN),
+);
+const MALICIOUS = assessTransactionSecurity(
+  scanWithResult(BLOCKAID_RESULT_TYPES.MALICIOUS),
+);
+/** No scan: "unable to scan", never a clean result. */
+const UNSCANNED = assessTransactionSecurity(undefined);
 
 const renderReview = (
   props: Partial<
@@ -62,7 +70,7 @@ const renderReview = (
       availableText={null}
       isAvailableZero={false}
       transactionXdr={sacTransferTransactionXdr()}
-      scanResult={BENIGN_SCAN}
+      transactionSecurityAssessment={BENIGN}
       isRebuilding={false}
       {...handlers}
       {...props}
@@ -81,7 +89,7 @@ const renderWarning = (
     mode: "warning",
     availableText: "280",
     transactionXdr: null,
-    scanResult: null,
+    transactionSecurityAssessment: UNSCANNED,
     ...props,
   });
 
@@ -154,7 +162,7 @@ describe("EarnWithdrawReviewBottomSheet", () => {
     it("shows the deposit's security banner, asking for Confirm anyway", async () => {
       const user = userEvent.setup();
       const { getByText, getByTestId, queryByTestId, onSecurityWarningPress } =
-        renderReview({ scanResult: MALICIOUS_SCAN });
+        renderReview({ transactionSecurityAssessment: MALICIOUS });
 
       await user.press(getByText("This address was flagged as malicious"));
 
@@ -164,7 +172,9 @@ describe("EarnWithdrawReviewBottomSheet", () => {
     });
 
     it("says to proceed with caution when the scan couldn't run", () => {
-      const { getByText } = renderReview({ scanResult: null });
+      const { getByText } = renderReview({
+        transactionSecurityAssessment: UNSCANNED,
+      });
 
       expect(getByText("Proceed with caution")).toBeTruthy();
     });

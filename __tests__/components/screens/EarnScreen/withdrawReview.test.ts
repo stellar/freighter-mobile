@@ -1,5 +1,8 @@
 import Blockaid from "@blockaid/client";
-import { decideWithdrawReview } from "components/screens/EarnScreen/helpers/withdrawReview";
+import {
+  decideWithdrawReview,
+  getWithdrawRefusal,
+} from "components/screens/EarnScreen/helpers/withdrawReview";
 import { SimulateWithdrawResult } from "components/screens/EarnScreen/hooks/useSimulateEarnWithdraw";
 
 /** The amount the user asks to withdraw, in raw units. */
@@ -158,4 +161,15 @@ describe("decideWithdrawReview", () => {
       expect(readAvailable).toHaveBeenCalledTimes(1);
     },
   );
+});
+
+describe("getWithdrawRefusal", () => {
+  it.each([
+    [1207, "poolRefusedSmaller"],
+    [13, "addTrustline"],
+    [1205, "poolRefused"],
+    [null, "poolRefused"],
+  ])("words contract error %s as %s", (code, refusal) => {
+    expect(getWithdrawRefusal(code)).toBe(refusal);
+  });
 });

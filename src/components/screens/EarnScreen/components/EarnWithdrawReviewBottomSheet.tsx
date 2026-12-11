@@ -1,4 +1,3 @@
-import Blockaid from "@blockaid/client";
 import { BottomSheetHeader } from "components/BottomSheetHeader";
 import { BlendPoolIcon } from "components/screens/EarnScreen/components/BlendPoolIcon";
 import {
@@ -18,12 +17,11 @@ import { Banner } from "components/sds/Banner";
 import Icon from "components/sds/Icon";
 import { Text } from "components/sds/Typography";
 import { Balance, Token } from "config/types";
-import { useDebugStore } from "ducks/debug";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
-import React, { useCallback, useMemo } from "react";
+import React, { useCallback } from "react";
 import { View } from "react-native";
-import { assessTransactionSecurity } from "services/blockaid/helper";
+import type { SecurityAssessment } from "services/blockaid/types";
 
 export type EarnWithdrawReviewProps = {
   /**
@@ -49,8 +47,12 @@ export type EarnWithdrawReviewProps = {
   isAvailableZero: boolean;
   /** The built withdrawal; null when none was built or a rebuild failed. */
   transactionXdr: string | null;
-  /** Its Blockaid scan; null when the scan failed or was unavailable. */
-  scanResult: Blockaid.StellarTransactionScanResponse | null;
+  /**
+   * The verdict on its Blockaid scan, which the parent computes once for this
+   * banner and its security sheet. No scan is "unable to scan", never a
+   * clean result.
+   */
+  transactionSecurityAssessment: SecurityAssessment;
   /** While the withdrawal rebuilds after a settings change. */
   isRebuilding: boolean;
   /** Warning mode: opens the sheet that explains the limit. */
@@ -88,7 +90,7 @@ export const EarnWithdrawReviewBottomSheet: React.FC<
   availableText,
   isAvailableZero,
   transactionXdr,
-  scanResult,
+  transactionSecurityAssessment,
   isRebuilding,
   onAlertPress,
   onBackToEdit,
@@ -99,21 +101,8 @@ export const EarnWithdrawReviewBottomSheet: React.FC<
 }) => {
   const { t } = useAppTranslation();
   const { themeColors } = useColors();
-  const overriddenBlockaidResponse = useDebugStore(
-    (state) => state.overriddenBlockaidResponse,
-  );
 
   const isNormal = mode === "normal";
-
-  // A null scan is "unable to scan", never a clean bill of health.
-  const transactionSecurityAssessment = useMemo(
-    () =>
-      assessTransactionSecurity(
-        scanResult ?? undefined,
-        overriddenBlockaidResponse,
-      ),
-    [scanResult, overriddenBlockaidResponse],
-  );
 
   const {
     isMalicious,
