@@ -14,6 +14,24 @@
 
 require "fileutils"
 
+# Xcode 27.2's altool logs a harmless "ERROR: ... CDUploaderStateInfoResumeFilePath"
+# line after a successful upload, and fastlane before 2.240.0 treats any ERROR
+# line as a failed upload. Count altool's own success line as success, as
+# fastlane 2.240.0 does (fastlane#30196). Newer fastlane needs Bundler 2.4+, so
+# this stands in until we upgrade, and turns itself off once we do.
+module AltoolUploadSucceeded
+  def execute(command, hide_output)
+    return true if super
+    return false unless @all_lines.to_a.any? { |line| line.include?("UPLOAD SUCCEEDED with no errors") }
+
+    @errors.clear
+    true
+  end
+end
+if Gem::Version.new(Fastlane::VERSION) < Gem::Version.new("2.240.0")
+  FastlaneCore::AltoolTransporterExecutor.prepend(AltoolUploadSucceeded)
+end
+
 opt_out_usage
 
 default_platform(:android)
