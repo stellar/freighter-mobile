@@ -169,11 +169,10 @@ const EarnProcessingScreen: React.FC<EarnProcessingScreenProps> = ({
   }, [processingView]);
 
   // This same screen also renders the terminal success state (see
-  // `getStatusText`/`getStatusIcon` below), so emit the success funnel stage
-  // when `status` settles into "success" -- completing select_token ->
-  // amount -> review -> processing -> success cross-platform. Guarded to
-  // fire at most once per mount, mirroring `TransactionProcessingScreen`'s
-  // VIEW_SEND_SUCCESS emission.
+  // `getStatusText`/`getStatusIcon` below), so emit the stage that ends the
+  // deposit's funnel or the withdrawal's when `status` settles into
+  // "success". Guarded to fire at most once per mount, mirroring
+  // `TransactionProcessingScreen`'s VIEW_SEND_SUCCESS emission.
   useEffect(() => {
     if (status === "success" && !hasEmittedSuccessView.current) {
       hasEmittedSuccessView.current = true;

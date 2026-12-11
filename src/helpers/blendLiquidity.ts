@@ -150,14 +150,19 @@ export const isPoolRestricted = (
   states: WithdrawState[],
 ): boolean => isFrozen && states.some((state) => state !== "normal");
 
-/** A display amount in the token's smallest unit, rounded down. */
-export const toRawAmount = (amount: string, decimals: number): bigint =>
-  BigInt(
-    new BigNumber(amount)
-      .shiftedBy(decimals)
-      .integerValue(BigNumber.ROUND_DOWN)
-      .toFixed(),
+/**
+ * A display amount in the token's smallest unit, rounded down; 0 when it isn't
+ * a finite number.
+ */
+export const toRawAmount = (amount: string, decimals: number): bigint => {
+  const value = new BigNumber(amount);
+  if (!value.isFinite()) {
+    return BigInt(0);
+  }
+  return BigInt(
+    value.shiftedBy(decimals).integerValue(BigNumber.ROUND_DOWN).toFixed(),
   );
+};
 
 /** A raw amount in display units, never in exponential notation. */
 export const fromRawAmount = (raw: bigint, decimals: number): string =>

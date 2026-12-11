@@ -124,7 +124,7 @@ export interface AnalyticsInstance {
   readonly trackTokenChartRangeChanged: typeof trackTokenChartRangeChanged;
   readonly trackTokenChartBrushed: typeof trackTokenChartBrushed;
 
-  // Earn (Blend deposit) analytics
+  // Earn (Blend deposit and withdrawal) analytics
   readonly trackEarnDepositSuccess: typeof trackEarnDepositSuccess;
   readonly trackEarnDepositFail: typeof trackEarnDepositFail;
   readonly trackEarnWithdrawSuccess: typeof trackEarnWithdrawSuccess;

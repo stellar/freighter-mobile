@@ -40,18 +40,24 @@ export interface AwaitedPositionChange {
  * to; one with no bar (the balance before it is unknown) or a token whose
  * scale is unknown can't be measured, so the wait carries on until it
  * expires. A withdrawal has landed when the token's row, or its pool, is gone
- * or holds at most the amount it should have been brought down to. Call it
- * only with a successfully loaded list, so a failed read never counts as
- * "gone". Every read along the way still updates Positions.
+ * or holds at most the amount it should have been brought down to. A pool
+ * listed without its supply (its detail failed to load) can't tell either
+ * way, so the wait carries on. Call it only with a successfully loaded list,
+ * so a failed read never counts as "gone". Every read along the way still
+ * updates Positions.
  */
 export const hasPositionChangeLanded = (
   positions: BlendPoolPosition[],
   awaited: AwaitedPositionChange,
   networkDetails: NetworkDetails,
 ): boolean => {
-  const row = positions
-    .find((position) => position.poolId === awaited.poolId)
-    ?.supply?.find((supply) => supply.assetId === awaited.assetId);
+  const pool = positions.find((position) => position.poolId === awaited.poolId);
+  if (pool && !pool.supply) {
+    return false;
+  }
+  const row = pool?.supply?.find(
+    (supply) => supply.assetId === awaited.assetId,
+  );
 
   if (awaited.kind === "withdraw" && !row) {
     return true;

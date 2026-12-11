@@ -300,6 +300,21 @@ describe("hasPositionChangeLanded, a withdrawal", () => {
     expect(hasPositionChangeLanded([], awaited, networkDetails)).toBe(true);
   });
 
+  // A pool whose Blend detail failed to load is listed without its supply:
+  // its row may still be there, so the wait goes on.
+  it.each([null, undefined])(
+    "waits while its pool is listed without detail (supply %s)",
+    (supply) => {
+      expect(
+        hasPositionChangeLanded(
+          [poolPosition({ supply })],
+          awaited,
+          networkDetails,
+        ),
+      ).toBe(false);
+    },
+  );
+
   // Expiry is the follow loop's to handle, as for a deposit.
   it("answers from the positions alone after the wait expired", () => {
     const expired = { ...awaited, expiresAt: Date.now() - 1 };

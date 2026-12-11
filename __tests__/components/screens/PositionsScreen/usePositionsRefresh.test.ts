@@ -434,6 +434,30 @@ describe("useAwaitedPositionChangeFollow", () => {
       expect(mockGetBlendPositions).toHaveBeenCalledTimes(2);
     });
 
+    // A failed read says nothing about the row, where an empty list would
+    // read as the pool gone: the wait goes on to the next read.
+    it("keeps waiting through a failed read, reading again on the next tick", async () => {
+      mockGetBlendPositions
+        .mockRejectedValueOnce(new Error("Network Error"))
+        .mockResolvedValueOnce({
+          totalValueUsd: 0,
+          positions: positionsWith(360),
+        });
+      awaitWithdrawal();
+
+      renderHook(() => useAwaitedPositionChangeFollow(params));
+      await flush();
+
+      expect(mockGetBlendPositions).toHaveBeenCalledTimes(1);
+      expect(usePositionsStore.getState().awaitedChange).not.toBeNull();
+
+      await advance(3_000);
+      await flush();
+
+      expect(mockGetBlendPositions).toHaveBeenCalledTimes(2);
+      expect(usePositionsStore.getState().awaitedChange).toBeNull();
+    });
+
     it("stops waiting when the row disappears", async () => {
       mockGetBlendPositions
         .mockResolvedValueOnce({

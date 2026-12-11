@@ -245,6 +245,14 @@ describe("toRawAmount / fromRawAmount", () => {
     expect(toRawAmount("1.5", 0)).toBe(BigInt(1));
   });
 
+  // The positions endpoint's `total_tokens` isn't checked, and BigInt throws
+  // on anything but a whole number.
+  it("gives 0 for an amount that isn't a finite number", () => {
+    expect(toRawAmount("NaN", 7)).toBe(BigInt(0));
+    expect(toRawAmount("not a number", 7)).toBe(BigInt(0));
+    expect(toRawAmount("Infinity", 7)).toBe(BigInt(0));
+  });
+
   it("writes a whole number with no decimals or exponent", () => {
     expect(fromRawAmount(BigInt(5), 0)).toBe("5");
     expect(fromRawAmount(BigInt("100000000000000000000000"), 0)).toBe(
