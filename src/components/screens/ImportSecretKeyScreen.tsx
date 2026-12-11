@@ -29,7 +29,13 @@ const ImportSecretKeyScreen: React.FC<ImportSecretKeyScreenProps> = ({
   const [password, setPassword] = useState("");
   const [isAwareChecked, setIsAwareChecked] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
-  const { importSecretKey, isLoading, clearError } = useAuthenticationStore();
+  const { importSecretKey, isLoading, error, clearError } =
+    useAuthenticationStore();
+
+  // Only a wrong password belongs under its field. AuthErrorToastListener
+  // shows every other store error, and leaves this one to the screen.
+  const passwordError =
+    error === t("authStore.error.invalidPassword") ? error : null;
 
   // Clear errors when unmounting
   useEffect(
@@ -100,6 +106,7 @@ const ImportSecretKeyScreen: React.FC<ImportSecretKeyScreenProps> = ({
               value={password}
               onChangeText={setPassword}
               placeholder={t("importSecretKeyScreen.passwordPlaceholder")}
+              error={passwordError}
             />
             <View className="mt-2">
               <Text md secondary>

@@ -8,10 +8,12 @@ const mockImportSecretKey = jest.fn();
 // effect cleanup keyed on clearError, which a new function every render
 // would re-run.
 const mockClearError = jest.fn();
+let mockError: string | null = null;
 jest.mock("ducks/auth", () => ({
   useAuthenticationStore: () => ({
     importSecretKey: mockImportSecretKey,
     isLoading: false,
+    error: mockError,
     clearError: mockClearError,
   }),
 }));
@@ -25,7 +27,10 @@ const renderScreen = () =>
   );
 
 describe("ImportSecretKeyScreen", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockError = null;
+  });
 
   it("masks the secret key and the password, each with the shared eye", () => {
     const { getByTestId, getAllByLabelText } = renderScreen();
@@ -68,5 +73,23 @@ describe("ImportSecretKeyScreen", () => {
 
     expect(getByText("Invalid secret key")).toBeTruthy();
     expect(mockImportSecretKey).not.toHaveBeenCalled();
+  });
+
+  // The app-wide auth error toast leaves this message to the screen that
+  // asked for the password
+  it("shows a wrong password under the password field", () => {
+    mockError = "Invalid password. Please try again.";
+
+    const { getByText } = renderScreen();
+
+    expect(getByText("Invalid password. Please try again.")).toBeTruthy();
+  });
+
+  it("leaves other import errors to the app-wide toast", () => {
+    mockError = "Failed to import secret key";
+
+    const { queryByText } = renderScreen();
+
+    expect(queryByText("Failed to import secret key")).toBeNull();
   });
 });
