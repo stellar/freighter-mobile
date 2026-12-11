@@ -297,6 +297,13 @@ const tapReview = async (
   await flush();
 };
 
+/** The tap decides for real, reading through the screen's own read. */
+const decideForReal = () =>
+  mockDecide.mockImplementationOnce(
+    jest.requireActual("components/screens/EarnScreen/helpers/withdrawReview")
+      .decideWithdrawReview,
+  );
+
 const toastWith = (fields: Record<string, unknown>) =>
   expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining(fields));
 
@@ -584,6 +591,60 @@ describe("EarnWithdrawAmountScreen", () => {
       expect(
         screen.getByTestId("earn-withdraw-review-alert-body"),
       ).toHaveTextContent(ABOVE_LIQUIDITY("200"));
+    });
+
+    it("says a shortfall its read finds once, in the warning, and the limit's toast after an edit", async () => {
+      const screen = await renderAfterRead(null);
+      typeAmount(screen, "300");
+      decideForReal();
+      mockRead.mockResolvedValueOnce(usdc("280"));
+
+      fireEvent.press(screen.getByTestId("earn-withdraw-amount-cta"));
+      await flush();
+
+      expect(reviewProps().mode).toBe("warning");
+      expect(
+        screen.getByTestId("earn-withdraw-review-alert-body"),
+      ).toHaveTextContent(ABOVE_LIQUIDITY("280"));
+      expectAvailable(screen, "280 USDC available");
+      expect(mockShowToast).not.toHaveBeenCalledWith(
+        expect.objectContaining({ toastId: "earn-insufficient-balance" }),
+      );
+
+      act(() => {
+        reviewProps().onBackToEdit();
+      });
+      typeAmount(screen, "290");
+
+      toastWith({
+        title: ABOVE_LIQUIDITY("280"),
+        toastId: "earn-insufficient-balance",
+      });
+    });
+
+    it("says a shortfall the read after the pool's liquidity refusal finds once too", async () => {
+      const screen = await renderAfterRead(null);
+      typeAmount(screen, "300");
+      decideForReal();
+      mockRead
+        .mockResolvedValueOnce(usdc("400"))
+        .mockResolvedValueOnce(usdc("200"));
+      mockSimulate.mockResolvedValueOnce({
+        ok: false,
+        contractErrorCode: 1207,
+        message: "HostError: Error(Contract, #1207)",
+      });
+
+      fireEvent.press(screen.getByTestId("earn-withdraw-amount-cta"));
+      await flush();
+
+      expect(reviewProps().mode).toBe("warning");
+      expect(
+        screen.getByTestId("earn-withdraw-review-alert-body"),
+      ).toHaveTextContent(ABOVE_LIQUIDITY("200"));
+      expect(mockShowToast).not.toHaveBeenCalledWith(
+        expect.objectContaining({ toastId: "earn-insufficient-balance" }),
+      );
     });
 
     it("explains the warning's limit from its alert", async () => {

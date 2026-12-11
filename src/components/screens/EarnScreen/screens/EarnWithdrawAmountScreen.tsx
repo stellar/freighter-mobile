@@ -332,9 +332,10 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
     dismissToast,
   });
 
-  // After a withdrawal fails on liquidity, the amount it tried, which the
-  // fresh read now puts above the limit: that failure's toast already says
-  // so, so the limit's toast waits until the amount changes.
+  // An amount a fresh read put above the limit while a message already says
+  // it doesn't fit: the toast of a withdrawal that failed on liquidity, or
+  // the warning Review the tap's read opened. The limit's toast waits until
+  // the amount changes.
   const suppressedAboveLimitAmountRef = useRef<string | null>(null);
 
   // An amount above the limit reads as Deposit's does: a toast with the
@@ -584,6 +585,12 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
           });
           // The card and the chips follow what the pool can pay out now.
           if (isCurrent()) {
+            // A shortfall opens Review's warning, which already says so:
+            // the limit's toast waits until the amount changes, as after a
+            // failed Confirm.
+            if (value !== null && value < reviewAmountRaw) {
+              suppressedAboveLimitAmountRef.current = amountText;
+            }
             setAvailable(assetId, value);
           }
           return value;
