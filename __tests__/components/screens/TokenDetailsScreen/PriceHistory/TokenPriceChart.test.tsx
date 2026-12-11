@@ -756,6 +756,32 @@ describe("axis label measurements survive their own edge cases", () => {
   });
 });
 
+describe("axis label text", () => {
+  it("labels the high and low with the token price rule", () => {
+    // The old label formatter rounds these to "$0.1765" and "$0.000012".
+    const { getByTestId } = renderWithProviders(
+      <TokenPriceChart
+        testID="chart"
+        points={[
+          { t: 1786636800, p: "0.000012345" },
+          { t: 1786637700, p: "0.17649" },
+        ]}
+        resolutionSeconds={900}
+        range="1D"
+        width={300}
+        direction="positive"
+      />,
+    );
+
+    expect(getByTestId("price-history-chart-label-high")).toHaveTextContent(
+      "$0.1764",
+    );
+    expect(getByTestId("price-history-chart-label-low")).toHaveTextContent(
+      "$0.00001234",
+    );
+  });
+});
+
 describe("drag to inspect", () => {
   // RNTL skips a11y-hidden nodes by default; the timestamp is one.
   const HIDDEN = { includeHiddenElements: true };
