@@ -94,8 +94,9 @@ const INITIAL_REMOTE_CONFIG_STATE =
         // before they merge.
         earn_deposit: true,
         positions_enabled: true,
-        // Withdraw fails closed, in dev builds too, until it's ready.
-        earn_withdraw: false,
+        // ON in dev builds while the Positions withdraw is in review, so
+        // preview builds can try Withdraw. It goes back OFF before it merges.
+        earn_withdraw: true,
         required_app_version: currentAppVersion,
         latest_app_version: currentAppVersion,
         app_update_banner_text: {

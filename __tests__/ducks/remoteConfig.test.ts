@@ -54,8 +54,9 @@ describe("dev defaults", () => {
     expect(useRemoteConfigStore.getState().positions_enabled).toBe(true);
   });
 
-  it("keeps Withdraw OFF in dev too: the flag fails closed", () => {
-    expect(useRemoteConfigStore.getState().earn_withdraw).toBe(false);
+  it("turns Withdraw ON in dev while the Positions withdraw is in review", () => {
+    // Withdraw goes back OFF before it merges, so main keeps it fail-closed.
+    expect(useRemoteConfigStore.getState().earn_withdraw).toBe(true);
   });
 });
 
