@@ -1142,17 +1142,19 @@ describe("buildBlendDepositTransaction", () => {
   });
 
   it("takes the resource fee from the prepared transaction, not the simulation response", async () => {
+    // A figure other than the envelope's 17,974, so reading or scaling it
+    // can't pass for the envelope's own.
     (backend.simulateTransaction as jest.Mock).mockImplementation(
       ({ xdr: builtXdr }: { xdr: string }) =>
         Promise.resolve({
           preparedTransaction: prepareFrom(builtXdr, 1),
-          simulationResponse: {},
+          simulationResponse: { minResourceFee: "546395" },
         }),
     );
 
     const result = await buildBlendDepositTransaction(baseParams);
 
-    // What the signed transaction declares, so it is never unknown.
+    // What the signed transaction declares, margin included.
     expect(result.minResourceFee).toBe("20671");
   });
 

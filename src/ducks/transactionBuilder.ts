@@ -81,9 +81,11 @@ export interface SubmitTransactionOutcome {
 }
 
 /**
- * A simulation's minimum resource fee, in XLM. Null when the simulation
- * omits it or it doesn't parse: unknown, rather than "0", which would
- * understate the real cost.
+ * A resource fee in stroops, as XLM: a send's simulated minimum, or the
+ * margined fee a Blend build's prepared transaction declares, which a
+ * successful Blend build always returns. Null when there is none or it
+ * doesn't parse: unknown, rather than "0", which would understate the real
+ * cost.
  */
 const resourceFeeToXlm = (minResourceFee?: string | null): string | null => {
   if (!minResourceFee) {
@@ -216,7 +218,9 @@ export const useTransactionBuilderStore = create<TransactionBuilderState>(
   (set, get) => {
     /**
      * Runs a Blend build (always a Soroban invoke) and stores its prepared
-     * XDR and fees, unless a newer build has started since.
+     * XDR and fees, unless a newer build has started since. A successful
+     * build's `minResourceFee` is the margined fee its prepared XDR declares,
+     * never null, so the fee stored here is null only until a build succeeds.
      */
     const runBlendBuild = async (
       label: string,

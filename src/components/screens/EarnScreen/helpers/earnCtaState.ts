@@ -91,9 +91,10 @@ export const getXlmFeeShortfall = ({
 };
 
 /**
- * Fallback fee fed to `getXlmFeeShortfall` when simulation did not report a
- * measured resource fee (`sorobanResourceFeeXlm === null` — the backend
- * omitted or returned an unparsable `minResourceFee`).
+ * Fallback fee fed to `getXlmFeeShortfall` when the builder store holds no
+ * resource fee (`sorobanResourceFeeXlm === null`). A successful Blend build
+ * always stores the margined fee its prepared transaction declares, so null
+ * only means the build hasn't run yet.
  *
  * `null` means UNKNOWN, not zero. Feeding "0" in that case would make
  * `getXlmFeeShortfall` report "0" any time `amount <= spendableXlm` — which,
@@ -140,13 +141,14 @@ export const getSpendableXlm = ({
  * `resourceFeeXlm` (the builder store's `sorobanResourceFeeXlm`) is the REAL,
  * measured resource fee, never a pre-simulation guess.
  *
- * A null fee means the backend omitted `minResourceFee`, so the fee is
- * UNKNOWN, not zero. For an XLM deposit the amount is already within the
- * spendable XLM (the CTA's own guard), so feeding "0" would make the check
- * report "0" in every case that reaches it: silently disabling it rather
- * than skipping it visibly, and letting a transaction sign and only fail at
- * submission. It falls back to `UNKNOWN_RESOURCE_FEE_FLOOR_XLM` instead, and
- * logs the gap, as it's still one in what simulation reported.
+ * A successful Blend build always stores the margined fee its prepared
+ * transaction declares, so a null fee only means the build hasn't run yet:
+ * the fee is UNKNOWN, not zero. For an XLM deposit the amount is already
+ * within the spendable XLM (the CTA's own guard), so feeding "0" would make
+ * the check report "0" in every case that reaches it: silently disabling it
+ * rather than skipping it visibly, and letting a transaction sign and only
+ * fail at submission. It falls back to `UNKNOWN_RESOURCE_FEE_FLOOR_XLM`
+ * instead, and logs the gap.
  *
  * @param p.amount The XLM the transaction itself takes from the balance: an
  *   XLM deposit's amount, else "0".
