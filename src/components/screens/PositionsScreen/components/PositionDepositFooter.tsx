@@ -36,6 +36,8 @@ interface PositionDepositFooterProps {
   withdraw?: {
     onPress: () => void;
     isDisabled: boolean;
+    /** Shows the button's spinner, which also disables it. */
+    isLoading?: boolean;
     /** Filled when it's the one action left; outlined beside Deposit. */
     isPrimary: boolean;
   };
@@ -123,6 +125,7 @@ export const PositionDepositFooter: React.FC<PositionDepositFooterProps> = ({
                 xl
                 isFullWidth
                 disabled={withdraw.isDisabled}
+                isLoading={withdraw.isLoading}
                 onPress={withdraw.onPress}
                 testID={`${testIDPrefix}-withdraw-button`}
               >

@@ -120,6 +120,19 @@ describe("PositionDepositFooter", () => {
       expect(getByTestId("footer-withdraw-button")).not.toBeDisabled();
     });
 
+    it("spins Withdraw while it loads, which also disables it", () => {
+      const { getByTestId } = renderFooter({
+        withdraw: withdraw({ isLoading: true }),
+      });
+
+      const withdrawButton = getByTestId("footer-withdraw-button");
+      expect(
+        within(withdrawButton).getByTestId("button-loading-indicator"),
+      ).toBeTruthy();
+      expect(withdrawButton).toBeDisabled();
+      expect(getByTestId("footer-deposit")).not.toBeDisabled();
+    });
+
     it("fills Withdraw when it's the primary action, and outlines it beside Deposit", () => {
       const { getByTestId, rerender } = renderFooter({
         withdraw: withdraw({ isPrimary: true }),

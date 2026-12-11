@@ -37,6 +37,10 @@ import {
 import BigNumber from "bignumber.js";
 import { AddTokenPromptBottomSheet } from "components/AddTokenPromptBottomSheet";
 import { TokenPositionScreen } from "components/screens/PositionsScreen";
+import {
+  AWAITED_CHANGE_MS,
+  AwaitedPositionChange,
+} from "components/screens/PositionsScreen/helpers/awaitedPositionChange";
 import { readWithdrawAvailable } from "components/screens/PositionsScreen/helpers/withdrawLiquidity";
 import { useBlendCatalogs } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
 import { getThemeColors } from "config/colors";
@@ -466,6 +470,82 @@ describe("TokenPositionScreen", () => {
       expect(getByTestId("earn-pool-frozen-notice")).toBeTruthy();
       expect(getByTestId("token-position-deposit")).toBeDisabled();
       expect(getByTestId("token-position-withdraw-button")).not.toBeDisabled();
+    });
+
+    // A deposit or withdrawal that just landed, which the positions indexer
+    // may not show yet: until Home sees it, the row holds the amounts from
+    // before it.
+    describe("while Home waits for a change to a token", () => {
+      const awaitChange = (overrides: Partial<AwaitedPositionChange> = {}) =>
+        usePositionsStore.getState().setAwaitedChange({
+          kind: "withdraw",
+          publicKey: "GACCOUNT",
+          network: NETWORKS.PUBLIC,
+          poolId: POOL_ID,
+          assetId: USDC_SAC,
+          barTokens: "300",
+          expiresAt: Date.now() + AWAITED_CHANGE_MS,
+          ...overrides,
+        });
+      // The screen, once its liquidity read has settled.
+      const renderSettled = async () => {
+        const screen = renderScreen();
+        await act(async () => {});
+        return screen;
+      };
+
+      it.each(["withdraw", "deposit"] as const)(
+        "waits, loading, for a %s on this token, leaving Deposit as it is",
+        async (kind) => {
+          awaitChange({ kind });
+
+          const { getByTestId } = await renderSettled();
+
+          const withdrawButton = getByTestId("token-position-withdraw-button");
+          expect(withdrawButton).toBeDisabled();
+          expect(
+            within(withdrawButton).getByTestId("button-loading-indicator"),
+          ).toBeTruthy();
+          expect(getByTestId("token-position-deposit")).not.toBeDisabled();
+          fireEvent.press(withdrawButton);
+          expect(navigation.navigate).not.toHaveBeenCalled();
+        },
+      );
+
+      it.each([
+        ["another token", { assetId: NATIVE_SAC }],
+        ["another pool", { poolId: OTHER_POOL_ID }],
+        ["another account", { publicKey: "GOTHERACCOUNT" }],
+        ["another network", { network: NETWORKS.TESTNET }],
+      ])("leaves Withdraw on for a change to %s", async (_, overrides) => {
+        awaitChange(overrides);
+
+        const { getByTestId } = await renderSettled();
+
+        const withdrawButton = getByTestId("token-position-withdraw-button");
+        expect(withdrawButton).not.toBeDisabled();
+        expect(
+          within(withdrawButton).queryByTestId("button-loading-indicator"),
+        ).toBeNull();
+      });
+
+      it("turns Withdraw back on once Home stops waiting", async () => {
+        awaitChange();
+        const { getByTestId } = await renderSettled();
+        expect(getByTestId("token-position-withdraw-button")).toBeDisabled();
+
+        act(() => {
+          usePositionsStore.getState().setAwaitedChange(null);
+        });
+
+        const withdrawButton = getByTestId("token-position-withdraw-button");
+        expect(withdrawButton).not.toBeDisabled();
+        expect(
+          within(withdrawButton).queryByTestId("button-loading-indicator"),
+        ).toBeNull();
+        fireEvent.press(withdrawButton);
+        expect(navigation.navigate).toHaveBeenCalledTimes(1);
+      });
     });
 
     it("isn't offered while the flag is off, leaving today's footer", () => {

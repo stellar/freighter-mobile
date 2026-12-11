@@ -69,6 +69,7 @@ import { isEarnSupportedPool } from "config/blend";
 import { DEFAULT_PADDING } from "config/constants";
 import { ROOT_NAVIGATOR_ROUTES, RootStackParamList } from "config/routes";
 import { useBalancesStore } from "ducks/balances";
+import { usePositionsStore } from "ducks/positions";
 import { useTransactionSettingsStore } from "ducks/transactionSettings";
 import { getWithdrawState, getWithdrawableRaw } from "helpers/blendLiquidity";
 import { pxValue } from "helpers/dimensions";
@@ -121,7 +122,9 @@ type TokenPositionScreenProps = NativeStackScreenProps<
  * to withdraw from. It's also disabled for a classic token whose trustline
  * the account removed, which the pool couldn't pay out: its line opens the
  * sheets that add the trustline back, and Withdraw turns on once balances
- * show it.
+ * show it. And it's disabled, loading, while Home waits for Positions to
+ * show a deposit or withdrawal on the token: until then the row holds the
+ * amounts from before it.
  *
  * In any other pool the screen shows the position alone, with no tabs: the
  * Overview describes Earn's pool.
@@ -262,6 +265,19 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
     params: liquiditySheetParams,
     open: openLiquiditySheet,
   } = useWithdrawLiquiditySheet();
+
+  // A deposit or withdrawal on this token that Positions don't show yet
+  // leaves the row on the amounts from before it, which a withdrawal would
+  // start from. Withdraw waits, loading, until Home sees the change or stops
+  // waiting for it (see `useAwaitedPositionChangeFollow`).
+  const isAwaitingChange = usePositionsStore(
+    ({ awaitedChange }) =>
+      !!awaitedChange &&
+      awaitedChange.publicKey === account?.publicKey &&
+      awaitedChange.network === network &&
+      awaitedChange.poolId === poolId &&
+      awaitedChange.assetId === assetId,
+  );
 
   const { isRefreshing, refresh } = usePositionPullRefresh({
     publicKey: account?.publicKey,
@@ -535,6 +551,7 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
                   isDisabled:
                     withdrawView.isWithdrawDisabled ||
                     row.suppliedTokens === null,
+                  isLoading: isAwaitingChange,
                   isPrimary: withdrawView.isWithdrawPrimary,
                 }
               : undefined
