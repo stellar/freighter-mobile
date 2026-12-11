@@ -26,7 +26,7 @@ import {
 } from "components/screens/PositionsScreen/hooks/useEarnAvailability";
 import { useEarnEntry } from "components/screens/PositionsScreen/hooks/useEarnEntry";
 import {
-  useAwaitedDepositFollow,
+  useAwaitedPositionChangeFollow,
   useBlendCatalogs,
   usePositionsRefresh,
 } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
@@ -221,7 +221,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
       modalRef: frozenSheetRef,
       open: openFrozenSheet,
     } = usePoolFrozenSheet(useEarnPool());
-    useAwaitedDepositFollow({
+    useAwaitedPositionChangeFollow({
       publicKey: account?.publicKey,
       network,
       isAvailable: arePositionsAvailable,

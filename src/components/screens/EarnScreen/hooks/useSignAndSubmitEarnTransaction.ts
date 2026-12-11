@@ -22,8 +22,13 @@ export type EarnTransactionStatus = "idle" | "submitting" | "success" | "error";
 export interface SignAndSubmitEarnSteps<Failure> {
   /** Runs once signing has succeeded, right before the submit. */
   onSigned?: () => void;
-  /** The transaction landed. History is read again right after. */
-  onSuccess?: () => void;
+  /**
+   * The transaction landed. History is read again right after. `isActive` is
+   * whether this account and network are still the active ones, the same
+   * check that gates the History read: a flow that keeps state for the
+   * active account only gates it on this.
+   */
+  onSuccess?: (isActive: boolean) => void;
   /**
    * The network refused the transaction, or gave no verdict. Returns the
    * failure to show. Like every step, it runs to the end for a request the
@@ -170,7 +175,13 @@ export const useSignAndSubmitEarnTransaction = <Failure>({
           return;
         }
 
-        steps.onSuccess?.();
+        // Whether the user has since switched account or network.
+        const active = useAuthenticationStore.getState();
+        const isActive =
+          active.account?.publicKey === account.publicKey &&
+          active.network === network;
+
+        steps.onSuccess?.(isActive);
 
         // Horizon answers a submit once the transaction is in a ledger, so
         // History already has it: read it now, as Send and Swap do when they
@@ -180,11 +191,7 @@ export const useSignAndSubmitEarnTransaction = <Failure>({
         // network are still the active ones: History holds one account's
         // records, and the user may have switched since. The store handles
         // its own failures.
-        const active = useAuthenticationStore.getState();
-        if (
-          active.account?.publicKey === account.publicKey &&
-          active.network === network
-        ) {
+        if (isActive) {
           useHistoryStore.getState().fetchAccountHistory({
             publicKey: account.publicKey,
             network,

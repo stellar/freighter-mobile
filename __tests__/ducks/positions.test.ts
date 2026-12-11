@@ -7,10 +7,11 @@ import {
   supplyRow,
 } from "__tests__/support/positionFixtures";
 import {
-  AWAITED_DEPOSIT_MS,
+  AWAITED_CHANGE_MS,
   buildAwaitedDeposit,
-  hasDepositLanded,
-} from "components/screens/PositionsScreen/helpers/awaitedDeposit";
+  buildAwaitedWithdrawal,
+  hasPositionChangeLanded,
+} from "components/screens/PositionsScreen/helpers/awaitedPositionChange";
 import {
   BlendAccountPositions,
   BlendCatalogPool,
@@ -220,40 +221,116 @@ describe("the Blend catalogs", () => {
   });
 });
 
-describe("hasDepositLanded", () => {
+describe("hasPositionChangeLanded", () => {
   const awaited = {
+    kind: "deposit" as const,
     publicKey: "GA",
     network: NETWORKS.PUBLIC,
     poolId: POOL_ID,
     assetId: USDC_SAC,
     // In display units: the balance the row must reach.
-    minTokens: "750",
+    barTokens: "750",
     expiresAt: Date.now() + 30_000,
   };
 
   it("holds once the deposited token reaches the awaited amount", () => {
     expect(
-      hasDepositLanded([pool("7500000000")], awaited, networkDetails),
+      hasPositionChangeLanded([pool("7500000000")], awaited, networkDetails),
     ).toBe(true);
   });
 
   it("waits while the row is below it, or missing", () => {
     expect(
-      hasDepositLanded([pool("5000000000")], awaited, networkDetails),
+      hasPositionChangeLanded([pool("5000000000")], awaited, networkDetails),
     ).toBe(false);
-    expect(hasDepositLanded([], awaited, networkDetails)).toBe(false);
+    expect(hasPositionChangeLanded([], awaited, networkDetails)).toBe(false);
   });
 
   // The balance before the deposit failed to load (or hadn't yet): there is
   // nothing to measure against, so Home reads until the wait expires.
   it("never holds a deposit with no bar, however much the row holds", () => {
     expect(
-      hasDepositLanded(
+      hasPositionChangeLanded(
         [pool("9999999999999")],
-        { ...awaited, minTokens: null },
+        { ...awaited, barTokens: null },
         networkDetails,
       ),
     ).toBe(false);
+  });
+});
+
+describe("hasPositionChangeLanded, a withdrawal", () => {
+  // 500.12 held, 280 withdrawn: done at 500.12 - 140 = 360.12.
+  const awaited = {
+    kind: "withdraw" as const,
+    publicKey: "GA",
+    network: NETWORKS.PUBLIC,
+    poolId: POOL_ID,
+    assetId: USDC_SAC,
+    barTokens: "360.12",
+    expiresAt: Date.now() + 30_000,
+  };
+
+  it("waits while the row is still above the bar", () => {
+    expect(
+      hasPositionChangeLanded([pool("3610000000")], awaited, networkDetails),
+    ).toBe(false);
+  });
+
+  it("holds once the row reaches the bar", () => {
+    expect(
+      hasPositionChangeLanded([pool("3601200000")], awaited, networkDetails),
+    ).toBe(true);
+    expect(
+      hasPositionChangeLanded([pool("1000000000")], awaited, networkDetails),
+    ).toBe(true);
+  });
+
+  it("holds when the token's row is gone from the pool", () => {
+    expect(
+      hasPositionChangeLanded(
+        [poolPosition({ supply: [] })],
+        awaited,
+        networkDetails,
+      ),
+    ).toBe(true);
+  });
+
+  it("holds when the pool is gone from a loaded list", () => {
+    expect(hasPositionChangeLanded([], awaited, networkDetails)).toBe(true);
+  });
+
+  // Expiry is the follow loop's to handle, as for a deposit.
+  it("answers from the positions alone after the wait expired", () => {
+    const expired = { ...awaited, expiresAt: Date.now() - 1 };
+    expect(
+      hasPositionChangeLanded([pool("3610000000")], expired, networkDetails),
+    ).toBe(false);
+    expect(hasPositionChangeLanded([], expired, networkDetails)).toBe(true);
+  });
+});
+
+describe("buildAwaitedWithdrawal", () => {
+  it("waits for the balance before the withdrawal less half of it, for 30 seconds", () => {
+    expect(
+      buildAwaitedWithdrawal({
+        publicKey: "GA",
+        network: NETWORKS.PUBLIC,
+        poolId: POOL_ID,
+        assetId: USDC_SAC,
+        beforeTokens: "500.12",
+        amount: "280",
+        now: 1_000,
+      }),
+    ).toEqual({
+      kind: "withdraw",
+      publicKey: "GA",
+      network: NETWORKS.PUBLIC,
+      poolId: POOL_ID,
+      assetId: USDC_SAC,
+      barTokens: "360.12",
+      expiresAt: 1_000 + AWAITED_CHANGE_MS,
+    });
   });
 });
 
@@ -275,8 +352,9 @@ describe("buildAwaitedDeposit", () => {
       network: NETWORKS.PUBLIC,
       poolId: POOL_ID,
       assetId: USDC_SAC,
-      minTokens: "550.1223",
-      expiresAt: 1_000 + AWAITED_DEPOSIT_MS,
+      kind: "deposit",
+      barTokens: "550.1223",
+      expiresAt: 1_000 + AWAITED_CHANGE_MS,
     });
   });
 
@@ -291,7 +369,7 @@ describe("buildAwaitedDeposit", () => {
         decimals: 7,
         amount: "10",
         now: 0,
-      }).minTokens,
+      }).barTokens,
     ).toBe("5");
   });
 
@@ -306,7 +384,7 @@ describe("buildAwaitedDeposit", () => {
         decimals: 7,
         amount: "10",
         now: 0,
-      }).minTokens,
+      }).barTokens,
     ).toBeNull();
   });
 });

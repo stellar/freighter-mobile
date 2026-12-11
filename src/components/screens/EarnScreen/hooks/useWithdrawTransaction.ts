@@ -2,10 +2,12 @@ import {
   EarnTransactionStatus,
   useSignAndSubmitEarnTransaction,
 } from "components/screens/EarnScreen/hooks/useSignAndSubmitEarnTransaction";
+import { buildAwaitedWithdrawal } from "components/screens/PositionsScreen/helpers/awaitedPositionChange";
 import { readWithdrawAvailable } from "components/screens/PositionsScreen/helpers/withdrawLiquidity";
 import { NETWORKS } from "config/constants";
 import { logger } from "config/logger";
 import { ActiveAccount } from "ducks/auth";
+import { usePositionsStore } from "ducks/positions";
 import { SubmitTransactionOutcome } from "ducks/transactionBuilder";
 import {
   BLEND_INVALID_UTIL_RATE,
@@ -182,6 +184,34 @@ export const useWithdrawTransaction = ({
             publicKey: account.publicKey,
             network,
           }),
+        onSuccess: (isActive) => {
+          // The positions indexer can lag a landed withdrawal, so Home's
+          // Positions re-reads until the row shows it or the wait expires.
+          // Recorded even when the user closed away, but only for the
+          // active account and network, and never allowed to turn a landed
+          // withdrawal into a failure.
+          if (!isActive) {
+            return;
+          }
+          try {
+            usePositionsStore.getState().setAwaitedChange(
+              buildAwaitedWithdrawal({
+                publicKey: account.publicKey,
+                network,
+                poolId: submission.poolId,
+                assetId: submission.assetId,
+                beforeTokens: submission.beforeTokens,
+                amount: submission.amountText,
+              }),
+            );
+          } catch (awaitError) {
+            logger.error(
+              "useWithdrawTransaction",
+              "Failed to record the awaited withdrawal",
+              awaitError,
+            );
+          }
+        },
         // Signing failed, or the submit threw: nothing reached the network.
         onThrown: () => otherFailure(),
       });

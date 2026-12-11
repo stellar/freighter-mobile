@@ -7,6 +7,7 @@ import { readWithdrawAvailable } from "components/screens/PositionsScreen/helper
 import { NETWORKS } from "config/constants";
 import { logger } from "config/logger";
 import { ActiveAccount } from "ducks/auth";
+import { usePositionsStore } from "ducks/positions";
 import { SubmitTransactionOutcome } from "ducks/transactionBuilder";
 import { BlendWithdrawAuthMismatchError } from "helpers/blendWithdrawGuard";
 import { buildBlendWithdrawTransaction } from "services/transactionService";
@@ -155,6 +156,7 @@ describe("useWithdrawTransaction", () => {
     mockGetAuthState.mockReturnValue({ account, network: NETWORKS.PUBLIC });
     mockGetBuilderState.mockReturnValue({ error: null });
     mockSignTransaction.mockReturnValue("signed-xdr");
+    usePositionsStore.getState().reset();
   });
 
   it("signs and submits the staged withdrawal, then refreshes History and balances", async () => {
@@ -180,6 +182,54 @@ describe("useWithdrawTransaction", () => {
     });
     expect(mockRead).not.toHaveBeenCalled();
     expect(mockResimulate).not.toHaveBeenCalled();
+  });
+
+  it("has Home's Positions wait for the withdrawal to show", async () => {
+    mockSubmitTransaction.mockResolvedValue(submitOutcome({ hash: "tx-hash" }));
+    const nowSpy = jest.spyOn(Date, "now").mockReturnValue(1_000_000);
+
+    await submit();
+
+    // 800 held before, 500 withdrawn: the row must drop to 550.
+    expect(usePositionsStore.getState().awaitedChange).toEqual({
+      kind: "withdraw",
+      publicKey: account.publicKey,
+      network: NETWORKS.PUBLIC,
+      poolId: "CPOOL",
+      assetId: "CUSDC",
+      barTokens: "550",
+      expiresAt: 1_000_000 + 30_000,
+    });
+    nowSpy.mockRestore();
+  });
+
+  it("waits for nothing, and refreshes no History, when another account or network is active by then", async () => {
+    mockSubmitTransaction.mockResolvedValue(submitOutcome({ hash: "tx-hash" }));
+    mockGetAuthState.mockReturnValue({
+      account: { ...account, publicKey: "GB..." },
+      network: NETWORKS.PUBLIC,
+    });
+
+    await submit();
+
+    expect(usePositionsStore.getState().awaitedChange).toBeNull();
+    expect(mockFetchAccountHistory).not.toHaveBeenCalled();
+
+    mockGetAuthState.mockReturnValue({ account, network: NETWORKS.TESTNET });
+
+    await submit();
+
+    expect(usePositionsStore.getState().awaitedChange).toBeNull();
+    expect(mockFetchAccountHistory).not.toHaveBeenCalled();
+  });
+
+  it("waits for no withdrawal when the submit fails", async () => {
+    mockSubmitTransaction.mockResolvedValue(TRAPPED);
+    mockRead.mockResolvedValue(usdc(600));
+
+    await submit();
+
+    expect(usePositionsStore.getState().awaitedChange).toBeNull();
   });
 
   describe("a failed contract call after Confirm", () => {

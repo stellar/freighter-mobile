@@ -3,7 +3,7 @@ import {
   EarnTransactionStatus,
   useSignAndSubmitEarnTransaction,
 } from "components/screens/EarnScreen/hooks/useSignAndSubmitEarnTransaction";
-import { buildAwaitedDeposit } from "components/screens/PositionsScreen/helpers/awaitedDeposit";
+import { buildAwaitedDeposit } from "components/screens/PositionsScreen/helpers/awaitedPositionChange";
 import { NETWORKS, mapNetworkToNetworkDetails } from "config/constants";
 import { logger } from "config/logger";
 import { PricedBalance } from "config/types";
@@ -236,12 +236,12 @@ export const useEarnTransaction = ({
 
           // The positions indexer can lag a landed deposit, so Home's
           // Positions re-reads until the row shows it or the wait expires
-          // (see AwaitedDeposit). Recorded even when the user closed away,
+          // (see AwaitedPositionChange). Recorded even when the user closed away,
           // which is when Home needs it most, and never allowed to turn a
           // landed deposit into a failure.
           if (pool) {
             try {
-              usePositionsStore.getState().setAwaitedDeposit(
+              usePositionsStore.getState().setAwaitedChange(
                 buildAwaitedDeposit({
                   publicKey: account.publicKey,
                   network,
