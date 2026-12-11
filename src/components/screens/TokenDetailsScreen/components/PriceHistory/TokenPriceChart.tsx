@@ -10,13 +10,13 @@ import {
 import { Text, TEXT_SIZES } from "components/sds/Typography";
 import { PriceHistoryPoint, PriceHistoryRange } from "config/types";
 import { fsValue, pxValue } from "helpers/dimensions";
+import { formatTokenPrice } from "helpers/formatAmount";
 import { getDeviceLanguage } from "helpers/localeUtils";
 import {
   ChartCoordinate,
   CHART_MORPH_DURATION_MS,
   computeChartGeometry,
   formatInspectedTimestamp,
-  formatPriceHistoryLabel,
   getPlottedRangeEnd,
   getPriceChangeColor,
   interpolateChartCoordinates,
@@ -697,23 +697,20 @@ const TokenPriceChart: React.FC<TokenPriceChartProps> = ({
             // on a whole line of solutions. Without the remount the tag would
             // stay stale with no event coming, and the label would sit hidden
             // for the rest of the range.
-            key={formatPriceHistoryLabel(geometry.maxPrice)}
+            key={formatTokenPrice(geometry.maxPrice)}
             testID="price-history-chart-label-high"
             numberOfLines={1}
             sm
             medium
             secondary
-            onLayout={measureLabel(
-              "high",
-              formatPriceHistoryLabel(geometry.maxPrice),
-            )}
+            onLayout={measureLabel("high", formatTokenPrice(geometry.maxPrice))}
             style={labelStyle(
               "high",
               geometry.maxCoord.x,
-              formatPriceHistoryLabel(geometry.maxPrice),
+              formatTokenPrice(geometry.maxPrice),
             )}
           >
-            {formatPriceHistoryLabel(geometry.maxPrice)}
+            {formatTokenPrice(geometry.maxPrice)}
           </Text>
         )}
       </View>
@@ -825,23 +822,20 @@ const TokenPriceChart: React.FC<TokenPriceChartProps> = ({
             // on a whole line of solutions. Without the remount the tag would
             // stay stale with no event coming, and the label would sit hidden
             // for the rest of the range.
-            key={formatPriceHistoryLabel(geometry.minPrice)}
+            key={formatTokenPrice(geometry.minPrice)}
             testID="price-history-chart-label-low"
             numberOfLines={1}
             sm
             medium
             secondary
-            onLayout={measureLabel(
-              "low",
-              formatPriceHistoryLabel(geometry.minPrice),
-            )}
+            onLayout={measureLabel("low", formatTokenPrice(geometry.minPrice))}
             style={labelStyle(
               "low",
               geometry.minCoord.x,
-              formatPriceHistoryLabel(geometry.minPrice),
+              formatTokenPrice(geometry.minPrice),
             )}
           >
-            {formatPriceHistoryLabel(geometry.minPrice)}
+            {formatTokenPrice(geometry.minPrice)}
           </Text>
         )}
       </View>

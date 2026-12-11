@@ -9,8 +9,7 @@ import {
   TokenTypeWithCustomToken,
 } from "config/types";
 import { usePricesForNetwork, usePricesStore } from "ducks/prices";
-import { formatFiatAmount } from "helpers/formatAmount";
-import { formatPriceHistoryLabel } from "helpers/priceHistoryChart";
+import { formatTokenPrice } from "helpers/formatAmount";
 import React, { useEffect } from "react";
 import { View } from "react-native";
 
@@ -47,10 +46,10 @@ const NonHeldTokenHeader: React.FC<NonHeldTokenHeaderProps> = ({
 
   const renderPrice = () => {
     if (inspectedHeaderPrice !== undefined) {
-      return formatPriceHistoryLabel(inspectedHeaderPrice);
+      return formatTokenPrice(inspectedHeaderPrice);
     }
 
-    return price !== undefined ? formatFiatAmount(price) : "--";
+    return formatTokenPrice(price);
   };
 
   return (
