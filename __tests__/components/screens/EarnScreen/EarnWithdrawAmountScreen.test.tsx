@@ -1493,7 +1493,6 @@ describe("EarnWithdrawAmountScreen", () => {
       it.each([
         ["while the whole position can be withdrawn", null, false],
         ["when liquidity limits it", liquidityRead(usdc("280")), true],
-        ["when nothing can be withdrawn", liquidityRead(BigInt(0)), true],
       ])(
         "is reported once, saying whether liquidity limited it, %s",
         async (_, available, limited) => {
@@ -1508,6 +1507,30 @@ describe("EarnWithdrawAmountScreen", () => {
           expect(tracked("earn.max_amount_selected")).toEqual([]);
         },
       );
+
+      // The chips show only while the field holds no amount, so Max can be
+      // tapped on its own amount only when that amount is 0.
+      it("is not reported when Max leaves the field at 0, however often it's tapped", async () => {
+        const screen = await renderAfterRead(liquidityRead(BigInt(0)));
+
+        fireEvent.press(screen.getByTestId("percentage-100"));
+        fireEvent.press(screen.getByTestId("percentage-100"));
+
+        expect(tracked("earn.withdraw_max_selected")).toEqual([]);
+      });
+
+      it("is reported again once the amount is cleared after Max", async () => {
+        const screen = await renderAfterRead(null);
+
+        fireEvent.press(screen.getByTestId("percentage-100"));
+        typeAmount(screen, "");
+        fireEvent.press(screen.getByTestId("percentage-100"));
+
+        expect(tracked("earn.withdraw_max_selected")).toEqual([
+          { ...POOL_EVENT, limited: false },
+          { ...POOL_EVENT, limited: false },
+        ]);
+      });
 
       it("is the only chip reported", async () => {
         const screen = await renderAfterRead(null);

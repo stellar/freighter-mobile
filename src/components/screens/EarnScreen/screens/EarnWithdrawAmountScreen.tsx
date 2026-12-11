@@ -441,10 +441,18 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
   );
 
   // Sized by what can be withdrawn now: the whole position while that's
-  // unknown. Max is reported, saying whether liquidity limited it.
+  // unknown. Max is reported, saying whether liquidity limited it, only when
+  // it changes the amount, as the extension does: their events are charted
+  // together.
   const handlePercentagePress = useCallback(
     (percentage: number) => {
-      if (percentage === 100) {
+      const amount = getPercentageAmount({
+        maxAmount: fromRawAmount(withdrawableRaw, decimals),
+        pct: percentage,
+        decimals,
+      });
+
+      if (percentage === 100 && toRawAmount(amount, decimals) !== amountRaw) {
         trackEarnWithdrawMaxSelected({
           assetCode: tokenCode,
           poolId,
@@ -452,18 +460,13 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
         });
       }
 
-      applyTokenAmount(
-        getPercentageAmount({
-          maxAmount: fromRawAmount(withdrawableRaw, decimals),
-          pct: percentage,
-          decimals,
-        }),
-      );
+      applyTokenAmount(amount);
     },
     [
       applyTokenAmount,
       withdrawableRaw,
       decimals,
+      amountRaw,
       tokenCode,
       poolId,
       withdrawState,
