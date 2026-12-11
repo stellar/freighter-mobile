@@ -1,3 +1,4 @@
+import { startEarnVolume } from "components/screens/EarnScreen/hooks/useEarnTransaction";
 import {
   EarnTransactionStatus,
   useSignAndSubmitEarnTransaction,
@@ -6,6 +7,7 @@ import { buildAwaitedWithdrawal } from "components/screens/PositionsScreen/helpe
 import { readWithdrawAvailable } from "components/screens/PositionsScreen/helpers/withdrawLiquidity";
 import { NETWORKS } from "config/constants";
 import { logger } from "config/logger";
+import { PricedBalance, Token } from "config/types";
 import { ActiveAccount } from "ducks/auth";
 import { usePositionsStore } from "ducks/positions";
 import { SubmitTransactionOutcome } from "ducks/transactionBuilder";
@@ -14,7 +16,9 @@ import {
   getBlendContractErrorCode,
 } from "helpers/blend";
 import { BlendWithdrawAuthMismatchError } from "helpers/blendWithdrawGuard";
+import { getFailureCategory, pickReasonCode } from "helpers/usdVolume";
 import { useCallback } from "react";
+import { analytics } from "services/analytics";
 import { buildBlendWithdrawTransaction } from "services/transactionService";
 
 /** What Confirm withdraws, as Review showed it. */
@@ -38,6 +42,12 @@ export type WithdrawSubmission = {
   beforeTokens: string;
   transactionFee: string;
   transactionTimeout: number;
+  /**
+   * The token withdrawn, which the outcome's USD value is priced from: the
+   * user's balance of it, with the price the amount screen showed, or the
+   * position's token, with none, when they hold no balance of it.
+   */
+  token: PricedBalance | Token;
 };
 
 /**
@@ -153,15 +163,17 @@ interface UseWithdrawTransactionResult {
   /**
    * Abandons the submit in flight: when it settles it writes no state. Its
    * outcome is still handled: a landed withdrawal still refreshes History
-   * while its account is the active one, and a failure is still classified.
+   * while its account is the active one, a failure is still classified, and
+   * either is still reported.
    */
   abandon: () => void;
 }
 
 /**
  * Signs and submits a Blend withdrawal through the steps Earn's flows share
- * (`useSignAndSubmitEarnTransaction`, as the deposit does), and tells a
- * liquidity failure from any other.
+ * (`useSignAndSubmitEarnTransaction`, as the deposit does), tells a liquidity
+ * failure from any other, and reports the outcome as the deposit reports its
+ * own: once, with the amount shown and its USD value.
  */
 export const useWithdrawTransaction = ({
   account,
@@ -176,15 +188,61 @@ export const useWithdrawTransaction = ({
         return;
       }
 
+      const withdrawIdentifiers = {
+        assetCode: submission.tokenCode,
+        poolId: submission.poolId,
+      };
+
+      // Started once signing succeeds, as a deposit's is, so a withdrawal
+      // that never reached the network can drop its price fetch.
+      let withdrawVolume: ReturnType<typeof startEarnVolume> | null = null;
+
       await signAndSubmit({
-        onSubmitFailed: (outcome) =>
-          classifyWithdrawFailure({
+        onSigned: () => {
+          withdrawVolume = startEarnVolume(
+            { amount: submission.amountText, token: submission.token },
+            network,
+          );
+        },
+        onSubmitFailed: async (outcome) => {
+          // Priced as the network answered, as a deposit's failure is.
+          const volume = withdrawVolume?.resolve();
+          const withdrawFailure = await classifyWithdrawFailure({
             outcome,
             submission,
             publicKey: account.publicKey,
             network,
-          }),
+          });
+
+          // Reported once it's classified, even when the user has closed
+          // away from it. The first result code that explains the failure,
+          // as on payment.failed.
+          const reasonCode = pickReasonCode(outcome.resultCodes);
+          analytics.trackEarnWithdrawFail({
+            ...withdrawIdentifiers,
+            errorCode: reasonCode,
+            liquidityFailure: withdrawFailure.kind === "liquidity",
+            volume: volume && {
+              ...volume,
+              reasonCode,
+              failureCategory: getFailureCategory(
+                outcome.isProtocolAnswer,
+                outcome.httpStatus,
+                reasonCode,
+              ),
+            },
+          });
+
+          return withdrawFailure;
+        },
         onSuccess: (isActive) => {
+          // Reported even when the user closed away, or another account or
+          // network is active by now.
+          analytics.trackEarnWithdrawSuccess({
+            ...withdrawIdentifiers,
+            volume: withdrawVolume?.resolve(),
+          });
+
           // The positions indexer can lag a landed withdrawal, so Home's
           // Positions re-reads until the row shows it or the wait expires.
           // Recorded even when the user closed away, but only for the
@@ -212,8 +270,18 @@ export const useWithdrawTransaction = ({
             );
           }
         },
-        // Signing failed, or the submit threw: nothing reached the network.
-        onThrown: () => otherFailure(),
+        onThrown: () => {
+          // Signing failed, or the submit threw: nothing reached the network,
+          // so there's no volume and no result code to report (reason_code
+          // falls back to "unknown", as for a deposit), and the price fetch
+          // is dropped.
+          withdrawVolume?.cancel();
+          analytics.trackEarnWithdrawFail({
+            ...withdrawIdentifiers,
+            liquidityFailure: false,
+          });
+          return otherFailure();
+        },
       });
     },
     [account, network, signAndSubmit],

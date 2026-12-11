@@ -18,6 +18,8 @@ jest.mock("components/BottomSheet", () =>
   jest.requireActual("__tests__/support/bottomSheetMock"),
 );
 
+const { track: mockTrack } = jest.requireMock("services/analytics/core");
+
 /** Each sheet's title, intro and closing paragraph (its lead, then the rest). */
 const COPY: Record<
   WithdrawInfoSheet,
@@ -201,6 +203,53 @@ describe("useWithdrawLiquiditySheet", () => {
       params({ sheet: "restricted", assetCode: null }),
     );
     expect(present).toHaveBeenCalledTimes(1);
+  });
+
+  // Every screen opens its sheets here, so each opening is reported once.
+  it("reports each opening, with the sheet, what opened it, the pool and the token, before presenting it", () => {
+    (mockTrack as jest.Mock).mockClear();
+    const { result } = renderHook(() => useWithdrawLiquiditySheet());
+    const present = jest.fn();
+    result.current.modalRef.current = {
+      present,
+      dismiss: jest.fn(),
+    } as unknown as BottomSheetModal;
+
+    act(() => {
+      result.current.open(
+        params({ sheet: "restricted", source: "pool_screen", assetCode: null }),
+      );
+    });
+    act(() => {
+      result.current.open(params());
+    });
+
+    expect((mockTrack as jest.Mock).mock.calls).toEqual([
+      [
+        "earn.withdraw_limited_info_opened",
+        {
+          protocol: "blend",
+          asset_code: null,
+          pool_id: "CPOOL",
+          sheet: "restricted",
+          source: "pool_screen",
+        },
+      ],
+      [
+        "earn.withdraw_limited_info_opened",
+        {
+          protocol: "blend",
+          asset_code: "USDC",
+          pool_id: "CPOOL",
+          sheet: "limited",
+          source: "token_screen",
+        },
+      ],
+    ]);
+    const tracks = (mockTrack as jest.Mock).mock.invocationCallOrder;
+    const presents = present.mock.invocationCallOrder;
+    expect(tracks[0]).toBeLessThan(presents[0]);
+    expect(tracks[1]).toBeLessThan(presents[1]);
   });
 
   it("opens a screen's sheet with the copy it asks for", () => {

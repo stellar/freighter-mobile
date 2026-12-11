@@ -7,6 +7,7 @@ import { NO_FIAT_VALUE } from "helpers/formatAmount";
 import useAppTranslation from "hooks/useAppTranslation";
 import React, { useCallback, useRef, useState } from "react";
 import { View } from "react-native";
+import { trackEarnWithdrawLimitedInfoOpened } from "services/analytics/earn";
 
 /**
  * Which sheet explains a withdrawal: part of the token can be withdrawn
@@ -169,14 +170,21 @@ export const WithdrawLiquiditySheet: React.FC<{
 /**
  * The means to explain a withdrawal: the `modalRef` and `params` for the
  * screen's `WithdrawLiquiditySheet`, and `open`, which shows the sheet `params`
- * names. Every screen that explains a token's liquidity or a restricted pool
- * shares it: the pool and token screens, the amount screen and Review.
+ * names and reports it. Every screen that explains a token's liquidity or a
+ * restricted pool shares it: the pool and token screens, the amount screen
+ * and Review.
  */
 export const useWithdrawLiquiditySheet = () => {
   const modalRef = useRef<BottomSheetModal>(null);
   const [params, setParams] = useState<WithdrawInfoSheetParams | null>(null);
 
   const open = useCallback((next: WithdrawInfoSheetParams) => {
+    trackEarnWithdrawLimitedInfoOpened({
+      assetCode: next.assetCode,
+      poolId: next.poolId,
+      sheet: next.sheet,
+      source: next.source,
+    });
     setParams(next);
     modalRef.current?.present();
   }, []);

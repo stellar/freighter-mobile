@@ -7,6 +7,7 @@ import {
 import { sacTransferTransactionXdr } from "__tests__/support/sacTransferFixtures";
 import { EarnWithdrawReviewBottomSheet } from "components/screens/EarnScreen/components/EarnWithdrawReviewBottomSheet";
 import SignTransactionDetailsBottomSheet from "components/screens/SignTransactionDetails/components/SignTransactionDetailsBottomSheet";
+import { AnalyticsEvent } from "config/analyticsConfig";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
 import { BLOCKAID_RESULT_TYPES } from "services/blockaid/constants";
@@ -179,7 +180,7 @@ describe("EarnWithdrawReviewBottomSheet", () => {
       expect(getByText("Proceed with caution")).toBeTruthy();
     });
 
-    it("tracks no screen view of the deposit's when its Transaction details open", async () => {
+    it("tracks its Transaction details as the withdrawal's own view, never the deposit's", async () => {
       const user = userEvent.setup();
       const { getByTestId } = renderReview();
 
@@ -189,7 +190,7 @@ describe("EarnWithdrawReviewBottomSheet", () => {
       expect(detailsSheet?.ref.present).toHaveBeenCalledTimes(1);
       expect(
         (detailsSheet?.props as Record<string, unknown>).analyticsEvent,
-      ).toBeUndefined();
+      ).toBe(AnalyticsEvent.VIEW_EARN_WITHDRAW_TRANSACTION_DETAILS);
     });
   });
 

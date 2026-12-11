@@ -118,9 +118,9 @@ describe("EarnProcessingScreen", () => {
       expect(getByText("Withdrew USDC")).toBeTruthy();
     });
 
-    it("tracks none of the deposit's screen views", () => {
+    it("tracks its own processing and success views, once each, and none of the deposit's", () => {
       const { rerender } = renderScreen({ withdrawal: WITHDRAWAL });
-      rerender(
+      const landed = (
         <EarnProcessingScreen
           status="success"
           tokenAmount="500.12"
@@ -128,10 +128,21 @@ describe("EarnProcessingScreen", () => {
           onCloseWhileSubmitting={jest.fn()}
           onDone={jest.fn()}
           withdrawal={WITHDRAWAL}
-        />,
+        />
       );
+      rerender(landed);
+      rerender(landed);
 
-      expect(screenViews()).toEqual([]);
+      expect(screenViews()).toEqual([
+        [
+          AnalyticsEvent.SCREEN_VIEWED,
+          buildScreenViewedProps(AnalyticsEvent.VIEW_EARN_WITHDRAW_PROCESSING),
+        ],
+        [
+          AnalyticsEvent.SCREEN_VIEWED,
+          buildScreenViewedProps(AnalyticsEvent.VIEW_EARN_WITHDRAW_SUCCESS),
+        ],
+      ]);
     });
   });
 

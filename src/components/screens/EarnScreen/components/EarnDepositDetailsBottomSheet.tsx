@@ -270,7 +270,12 @@ export const EarnDepositDetailsBottomSheet: React.FC<
           modalRef={transactionDetailsSheetRef}
           scrollable
           enablePanDownToClose={false}
-          analyticsEvent={AnalyticsEvent.VIEW_EARN_TRANSACTION_DETAILS}
+          // Each flow's own view: a withdrawal's never counts as a deposit's.
+          analyticsEvent={
+            isWithdraw
+              ? AnalyticsEvent.VIEW_EARN_WITHDRAW_TRANSACTION_DETAILS
+              : AnalyticsEvent.VIEW_EARN_TRANSACTION_DETAILS
+          }
           scrollViewHeaderComponent={renderTransactionDetailsHeader}
           customContent={
             <SignTransactionDetailsBottomSheet data={transactionDetails} />

@@ -159,11 +159,8 @@ export const EarnReviewFooter: React.FC<EarnReviewFooterProps> = ({
 export interface EarnTransactionDetailsRowProps {
   /** The staged transaction; empty when there is none, so nothing opens. */
   transactionXdr: string;
-  /**
-   * Tracked when the details sheet opens. Omitted, no view is tracked: a
-   * withdrawal passes none rather than the deposit's.
-   */
-  analyticsEvent?: AnalyticsEvent;
+  /** Tracked when the details sheet opens: the flow's own view. */
+  analyticsEvent: AnalyticsEvent;
 }
 
 /**

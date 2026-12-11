@@ -50,6 +50,7 @@ import { getInfoSheetForState } from "components/screens/PositionsScreen/helpers
 import { usePoolPosition } from "components/screens/PositionsScreen/hooks/usePoolPosition";
 import { useWithdrawLiquidity } from "components/screens/PositionsScreen/hooks/useWithdrawLiquidity";
 import { Button } from "components/sds/Button";
+import { AnalyticsEvent } from "config/analyticsConfig";
 import {
   NATIVE_TOKEN_CODE,
   NETWORKS,
@@ -99,6 +100,14 @@ import React, {
 } from "react";
 import { Keyboard, TextInput, View } from "react-native";
 import { analytics } from "services/analytics";
+import {
+  EarnXlmFeeReason,
+  trackEarnWithdrawDismissed,
+  trackEarnWithdrawLiquidityChangedShown,
+  trackEarnWithdrawMaxSelected,
+  trackEarnWithdrawSimulationFailed,
+  trackEarnWithdrawXlmFeeInsufficientShown,
+} from "services/analytics/earn";
 import { getTransactionSecurity } from "services/blockaid/transactionSecurity";
 
 const ZERO = BigInt(0);
@@ -424,9 +433,17 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
   );
 
   // Sized by what can be withdrawn now: the whole position while that's
-  // unknown.
+  // unknown. Max is reported, saying whether liquidity limited it.
   const handlePercentagePress = useCallback(
     (percentage: number) => {
+      if (percentage === 100) {
+        trackEarnWithdrawMaxSelected({
+          assetCode: tokenCode,
+          poolId,
+          limited: withdrawState !== "normal",
+        });
+      }
+
       applyTokenAmount(
         getPercentageAmount({
           maxAmount: fromRawAmount(withdrawableRaw, decimals),
@@ -435,7 +452,14 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
         }),
       );
     },
-    [applyTokenAmount, withdrawableRaw, decimals],
+    [
+      applyTokenAmount,
+      withdrawableRaw,
+      decimals,
+      tokenCode,
+      poolId,
+      withdrawState,
+    ],
   );
 
   // Explains a limit of `limitRaw`: why the pool can pay out only that, and
@@ -499,12 +523,21 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
   );
 
   // A smaller withdrawal frees no XLM, so fees the account can't cover always
-  // ask for XLM, never for a smaller amount.
-  const presentNetworkFeeSheet = useCallback(() => {
-    presentOverDismissedKeyboard(amountInputRef.current, () =>
-      networkFeeSheetRef.current?.present(),
-    );
-  }, [networkFeeSheetRef]);
+  // ask for XLM, never for a smaller amount. `reason` is Deposit's: no XLM to
+  // speak of, or not enough for the fee the build measured.
+  const presentNetworkFeeSheet = useCallback(
+    (reason: EarnXlmFeeReason) => {
+      trackEarnWithdrawXlmFeeInsufficientShown({
+        assetCode: tokenCode,
+        poolId,
+        reason,
+      });
+      presentOverDismissedKeyboard(amountInputRef.current, () =>
+        networkFeeSheetRef.current?.present(),
+      );
+    },
+    [networkFeeSheetRef, tokenCode, poolId],
+  );
 
   // The pool's refusal of a simulated withdrawal, in Deposit's error toast.
   const showRefusal = useCallback(
@@ -554,7 +587,7 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
         fee: transactionFee,
       })
     ) {
-      presentNetworkFeeSheet();
+      presentNetworkFeeSheet("no_xlm");
       return;
     }
 
@@ -595,8 +628,8 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
           }
           return value;
         },
-        simulate: () =>
-          simulate({
+        simulate: async () => {
+          const result = await simulate({
             senderAddress: publicKey,
             poolId,
             assetId,
@@ -607,7 +640,18 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
             network,
             transactionFee,
             transactionTimeout,
-          }),
+          });
+          // Reported for every simulation the tap ran that failed, even one
+          // whose decision is then dropped below.
+          if (!result.ok) {
+            trackEarnWithdrawSimulationFailed({
+              assetCode: tokenCode,
+              poolId,
+              message: result.message,
+            });
+          }
+          return result;
+        },
       });
     } finally {
       if (isCurrent()) {
@@ -629,6 +673,7 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
     }
 
     if (decision.kind === "warning") {
+      trackEarnWithdrawLiquidityChangedShown({ assetCode: tokenCode, poolId });
       openReview({
         mode: "warning",
         amountText,
@@ -641,7 +686,7 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
     // Deposit's check on the fee simulation measured. Review never opens for
     // a withdrawal that would fail at submission for its fees.
     if (new BigNumber(getBuiltWithdrawalFeeShortfall(transactionFee)).gt(0)) {
-      presentNetworkFeeSheet();
+      presentNetworkFeeSheet("fee_not_covered");
       return;
     }
 
@@ -662,6 +707,7 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
     amountRaw,
     poolId,
     assetId,
+    tokenCode,
     network,
     totalRaw,
     collateralRaw,
@@ -708,6 +754,8 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
         beforeTokens: row.suppliedTokens,
         transactionFee,
         transactionTimeout,
+        // Priced as this screen showed it, when the user holds the token.
+        token: balance ?? token,
       });
     },
     [
@@ -721,6 +769,8 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
       collateralRaw,
       plainRaw,
       row.suppliedTokens,
+      balance,
+      token,
     ],
   );
 
@@ -741,7 +791,7 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
   const handleReviewDismiss = useCallback(() => {
     if (hasPendingFeeShortfallRef.current) {
       hasPendingFeeShortfallRef.current = false;
-      presentNetworkFeeSheet();
+      presentNetworkFeeSheet("fee_not_covered");
       return;
     }
     if (hasApprovedRef.current || review?.mode !== "normal") {
@@ -864,11 +914,12 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
   }, [navigation]);
 
   // Closing doesn't wait for the result: the abandoned submit writes nothing
-  // when it settles, as on Deposit.
+  // when it settles, as on Deposit, but its outcome is still reported.
   const handleCloseWhileSubmitting = useCallback(() => {
+    trackEarnWithdrawDismissed({ assetCode: tokenCode, poolId });
     abandon();
     returnToPositions();
-  }, [abandon, returnToPositions]);
+  }, [abandon, returnToPositions, tokenCode, poolId]);
 
   // The processing screen is drawn in place of this route, so going back
   // would pop the route and drop the submit without a word. While it
@@ -1007,6 +1058,7 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
       <BottomSheet
         modalRef={reviewSheetRef}
         bottomSheetModalProps={{ onDismiss: handleReviewDismiss }}
+        analyticsEvent={AnalyticsEvent.VIEW_EARN_WITHDRAW_REVIEW}
         customContent={
           review ? (
             <EarnWithdrawReviewBottomSheet

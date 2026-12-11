@@ -1,12 +1,17 @@
 import { renderHook, act } from "@testing-library/react-native";
+import BigNumber from "bignumber.js";
+import { useEarnTransaction } from "components/screens/EarnScreen/hooks/useEarnTransaction";
 import {
   WithdrawSubmission,
   useWithdrawTransaction,
 } from "components/screens/EarnScreen/hooks/useWithdrawTransaction";
+import { getPositionRowToken } from "components/screens/PositionsScreen/helpers/positionRows";
 import { readWithdrawAvailable } from "components/screens/PositionsScreen/helpers/withdrawLiquidity";
 import { NETWORKS } from "config/constants";
 import { logger } from "config/logger";
+import { PricedBalance } from "config/types";
 import { ActiveAccount } from "ducks/auth";
+import { useEarnStore } from "ducks/earn";
 import { usePositionsStore } from "ducks/positions";
 import { SubmitTransactionOutcome } from "ducks/transactionBuilder";
 import { BlendWithdrawAuthMismatchError } from "helpers/blendWithdrawGuard";
@@ -46,11 +51,25 @@ jest.mock("ducks/auth", () => ({
   useAuthenticationStore: { getState: () => mockGetAuthState() },
 }));
 
-jest.mock("services/analytics", () => ({
-  analytics: {
-    trackInternalSignedTransaction: jest.fn(),
-    trackInternalSignedTransactionError: jest.fn(),
-  },
+// The Earn outcome events run for real, through the mocked `track`, so a
+// withdrawal's payload is read whole and set beside a deposit's.
+jest.mock("services/analytics", () => {
+  const outcomes = jest.requireActual("services/analytics/transactions");
+  return {
+    analytics: {
+      trackInternalSignedTransaction: jest.fn(),
+      trackInternalSignedTransactionError: jest.fn(),
+      trackEarnDepositSuccess: outcomes.trackEarnDepositSuccess,
+      trackEarnWithdrawSuccess: outcomes.trackEarnWithdrawSuccess,
+      trackEarnWithdrawFail: outcomes.trackEarnWithdrawFail,
+    },
+  };
+});
+
+// Stubs the network boundary only: the price snapshot runs for real.
+const mockFetchTokenPrices = jest.fn();
+jest.mock("services/backend", () => ({
+  fetchTokenPrices: (...args: unknown[]) => mockFetchTokenPrices(...args),
 }));
 
 jest.mock(
@@ -64,9 +83,31 @@ jest.mock("services/transactionService", () => ({
 
 const mockRead = readWithdrawAvailable as jest.Mock;
 const mockResimulate = buildBlendWithdrawTransaction as jest.Mock;
+const { track: mockTrack } = jest.requireMock("services/analytics/core");
+
+/** The props of every `event` tracked, in order. */
+const tracked = (event: string) =>
+  (mockTrack as jest.Mock).mock.calls
+    .filter(([name]) => name === event)
+    .map(([, props]) => props);
 
 /** A USDC amount in raw units (7 decimals). */
 const usdc = (amount: number) => BigInt(amount) * BigInt(10_000_000);
+
+const USDC_ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+const USDC_ID = `USDC:${USDC_ISSUER}`;
+
+/** The user's USDC, at the price the amount screen showed. */
+const usdcBalance = {
+  token: {
+    type: "credit_alphanum4",
+    code: "USDC",
+    issuer: { key: USDC_ISSUER },
+  },
+  total: new BigNumber("25"),
+  available: new BigNumber("25"),
+  currentPrice: new BigNumber("1"),
+} as unknown as PricedBalance;
 
 const account: ActiveAccount = {
   publicKey: "GA...",
@@ -90,6 +131,7 @@ const withdrawal: WithdrawSubmission = {
   beforeTokens: "800",
   transactionFee: "0.00001",
   transactionTimeout: 180,
+  token: usdcBalance,
 };
 
 /** The submit-stage liquidity read for `withdrawal`: it carries the amount. */
@@ -156,6 +198,9 @@ describe("useWithdrawTransaction", () => {
     mockGetAuthState.mockReturnValue({ account, network: NETWORKS.PUBLIC });
     mockGetBuilderState.mockReturnValue({ error: null });
     mockSignTransaction.mockReturnValue("signed-xdr");
+    mockFetchTokenPrices.mockResolvedValue({
+      [USDC_ID]: { currentPrice: new BigNumber("0.9998") },
+    });
     usePositionsStore.getState().reset();
   });
 
@@ -435,6 +480,9 @@ describe("useWithdrawTransaction", () => {
       expect(result.current.transactionHash).toBeNull();
       // As for a deposit the user closed away from, History still shows it.
       expect(mockFetchAccountHistory).toHaveBeenCalledTimes(1);
+      // And it's still reported, once.
+      expect(tracked("earn.withdraw_completed")).toHaveLength(1);
+      expect(tracked("earn.withdraw_failed")).toEqual([]);
     });
 
     // Its failure is still classified, so it can still be reported.
@@ -464,6 +512,14 @@ describe("useWithdrawTransaction", () => {
       expect(mockRead).toHaveBeenCalledWith(withdrawalRead);
       expect(result.current.status).toBe("submitting");
       expect(result.current.failure).toBeNull();
+      // And reported once, as classified.
+      expect(tracked("earn.withdraw_failed")).toEqual([
+        expect.objectContaining({
+          reason_code: "function_trapped",
+          liquidity_failure: true,
+        }),
+      ]);
+      expect(tracked("earn.withdraw_completed")).toEqual([]);
     });
 
     it("still asks the pool again after an unknown read, writing nothing, when abandoned during the read", async () => {
@@ -497,6 +553,281 @@ describe("useWithdrawTransaction", () => {
       expect(mockResimulate).toHaveBeenCalledWith(withdrawalResimulation);
       expect(result.current.status).toBe("submitting");
       expect(result.current.failure).toBeNull();
+      expect(tracked("earn.withdraw_failed")).toEqual([
+        expect.objectContaining({ liquidity_failure: true }),
+      ]);
+    });
+  });
+
+  // Reported as a deposit is: the amount shown and its USD value, priced by
+  // a fetch started once signing succeeds, with the pool it left.
+  describe("analytics", () => {
+    /** What every outcome event says about this withdrawal and its price. */
+    const VOLUME = {
+      asset_code: "USDC",
+      asset_issuer: USDC_ISSUER,
+      asset_type: "classic",
+      amount: 500,
+      amount_usd: 499.9,
+      amount_usd_status: "ok",
+      amount_usd_rate: 0.9998,
+      amount_usd_source: "token_prices_v2",
+      amount_usd_price_freshness: "confirmation_fetch",
+    };
+
+    it("reports a landed withdrawal once, with the amount shown and its USD value at the submit-time price", async () => {
+      mockSubmitTransaction.mockResolvedValue(
+        submitOutcome({ hash: "tx-hash" }),
+      );
+
+      await submit();
+
+      expect(mockFetchTokenPrices).toHaveBeenCalledTimes(1);
+      expect(mockFetchTokenPrices).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tokens: [USDC_ID],
+          network: NETWORKS.PUBLIC,
+        }),
+      );
+      expect(tracked("earn.withdraw_completed")).toEqual([
+        { protocol: "blend", pool_id: "CPOOL", ...VOLUME },
+      ]);
+      expect(tracked("earn.withdraw_failed")).toEqual([]);
+    });
+
+    it("carries what a deposit of the same token and amount carries, with the pool and without the deposit's apy, via_swap and source", async () => {
+      mockSubmitTransaction.mockResolvedValue(
+        submitOutcome({ hash: "tx-hash" }),
+      );
+      useEarnStore.getState().resetEarn();
+      useEarnStore.getState().setPool({ id: "CPOOL" } as never);
+      useEarnStore.getState().selectAsset({
+        assetId: "CUSDC",
+        apy: 0.05,
+        code: "USDC",
+        decimals: 7,
+      });
+      const deposit = renderHook(() =>
+        useEarnTransaction({ account, network: NETWORKS.PUBLIC }),
+      ).result;
+      await act(async () => {
+        await deposit.current.submit({ amount: "500", balance: usdcBalance });
+      });
+
+      await submit();
+
+      const [depositCompleted] = tracked("earn.deposit_completed");
+      const { apy, via_swap: viaSwap, source, ...shared } = depositCompleted;
+      expect({ apy, viaSwap, source }).toEqual({
+        apy: 0.05,
+        viaSwap: false,
+        source: "home",
+      });
+      expect(tracked("earn.withdraw_completed")).toEqual([shared]);
+      useEarnStore.getState().resetEarn();
+    });
+
+    // Withdrawing everything asks the pool for 1.005× each bucket, but the
+    // user withdrew the 500.12 shown.
+    it("reports the amount shown for a full exit, never its 1.005× request", async () => {
+      mockSubmitTransaction.mockResolvedValue(
+        submitOutcome({ hash: "tx-hash" }),
+      );
+      const position = BigInt(5_001_200_000);
+
+      await submit({
+        ...withdrawal,
+        amountText: "500.12",
+        amountRaw: position,
+        totalRaw: position,
+        collateralRaw: position,
+        plainRaw: BigInt(0),
+        beforeTokens: "500.12",
+      });
+
+      expect(tracked("earn.withdraw_completed")).toEqual([
+        expect.objectContaining({ amount: 500.12, amount_usd: 500.02 }),
+      ]);
+    });
+
+    it("reports an unpriced token's status, as for a deposit, never a USD figure of 0", async () => {
+      mockSubmitTransaction.mockResolvedValue(
+        submitOutcome({ hash: "tx-hash" }),
+      );
+      mockFetchTokenPrices.mockResolvedValue({});
+
+      // No balance of the token: the position's own token, with no price.
+      await submit({
+        ...withdrawal,
+        token: getPositionRowToken({
+          assetId: "CUSDC",
+          code: "USDC",
+          issuer: USDC_ISSUER,
+          isNative: false,
+        }),
+      });
+
+      expect(tracked("earn.withdraw_completed")).toEqual([
+        {
+          protocol: "blend",
+          asset_code: "USDC",
+          asset_issuer: USDC_ISSUER,
+          asset_type: "classic",
+          pool_id: "CPOOL",
+          amount: 500,
+          amount_usd_status: "no_price",
+        },
+      ]);
+    });
+
+    it("falls back to the price the amount screen showed when the price fetch fails", async () => {
+      mockSubmitTransaction.mockResolvedValue(
+        submitOutcome({ hash: "tx-hash" }),
+      );
+      mockFetchTokenPrices.mockRejectedValue(new Error("prices unavailable"));
+
+      await submit();
+
+      expect(tracked("earn.withdraw_completed")).toEqual([
+        expect.objectContaining({
+          amount_usd: 500,
+          amount_usd_rate: 1,
+          amount_usd_price_freshness: "cached_display",
+        }),
+      ]);
+    });
+
+    describe("a failure the network answered", () => {
+      it.each([
+        ["the pool can no longer pay it out", usdc(100), true],
+        ["the pool could still pay it out", usdc(600), false],
+      ])(
+        "reports a failed contract call once when %s",
+        async (_, available, liquidityFailure) => {
+          mockSubmitTransaction.mockResolvedValue(TRAPPED);
+          mockRead.mockResolvedValue(available);
+
+          await submit();
+
+          expect(tracked("earn.withdraw_failed")).toEqual([
+            {
+              protocol: "blend",
+              pool_id: "CPOOL",
+              reason_code: "function_trapped",
+              failure_category: "protocol_other",
+              liquidity_failure: liquidityFailure,
+              ...VOLUME,
+            },
+          ]);
+          expect(tracked("earn.withdraw_completed")).toEqual([]);
+        },
+      );
+
+      it("reports the pool's #1207 on asking again as a liquidity failure", async () => {
+        mockSubmitTransaction.mockResolvedValue(TRAPPED);
+        mockRead.mockResolvedValue(null);
+        mockResimulate.mockRejectedValue(
+          new Error("HostError: Error(Contract, #1207)"),
+        );
+
+        await submit();
+
+        expect(tracked("earn.withdraw_failed")).toEqual([
+          expect.objectContaining({
+            reason_code: "function_trapped",
+            liquidity_failure: true,
+          }),
+        ]);
+      });
+
+      it("reports another refusal by its result code and category, as a deposit's", async () => {
+        mockSubmitTransaction.mockResolvedValue(
+          submitOutcome({
+            error: "Request failed with status code 400",
+            resultCodes: { transaction: "tx_bad_seq" },
+            httpStatus: 400,
+            isProtocolAnswer: true,
+          }),
+        );
+
+        await submit();
+
+        expect(tracked("earn.withdraw_failed")).toEqual([
+          {
+            protocol: "blend",
+            pool_id: "CPOOL",
+            reason_code: "tx_bad_seq",
+            failure_category: "sequence",
+            liquidity_failure: false,
+            ...VOLUME,
+          },
+        ]);
+      });
+
+      it("counts a submit that got no verdict as a transport failure", async () => {
+        mockSubmitTransaction.mockResolvedValue(
+          submitOutcome({ error: "Network Error" }),
+        );
+
+        await submit();
+
+        expect(tracked("earn.withdraw_failed")).toEqual([
+          expect.objectContaining({
+            reason_code: "unknown",
+            failure_category: "transport",
+            liquidity_failure: false,
+          }),
+        ]);
+      });
+    });
+
+    it("reports a failed signature once, without volume, and fetches no price", async () => {
+      mockSignTransaction.mockReturnValue(null);
+
+      await submit();
+
+      expect(mockFetchTokenPrices).not.toHaveBeenCalled();
+      expect(tracked("earn.withdraw_failed")).toEqual([
+        {
+          protocol: "blend",
+          asset_code: "USDC",
+          pool_id: "CPOOL",
+          reason_code: "unknown",
+          liquidity_failure: false,
+        },
+      ]);
+    });
+
+    // The debug forced-failure override throws before anything reaches the
+    // network, so there is no volume to report.
+    it("drops the price fetch and reports no volume when the submit throws", async () => {
+      mockSubmitTransaction.mockRejectedValue(
+        new Error("DEBUG submit failure"),
+      );
+
+      await submit();
+
+      expect(mockFetchTokenPrices.mock.calls[0][0].signal.aborted).toBe(true);
+      expect(tracked("earn.withdraw_failed")).toEqual([
+        {
+          protocol: "blend",
+          asset_code: "USDC",
+          pool_id: "CPOOL",
+          reason_code: "unknown",
+          liquidity_failure: false,
+        },
+      ]);
+    });
+
+    it("starts no price fetch and reports nothing when the wallet locked before Confirm", async () => {
+      mockIsWalletUnlocked.mockReturnValue(false);
+
+      const result = await submit();
+
+      expect(result.current.status).toBe("idle");
+      expect(mockFetchTokenPrices).not.toHaveBeenCalled();
+      expect(tracked("earn.withdraw_completed")).toEqual([]);
+      expect(tracked("earn.withdraw_failed")).toEqual([]);
     });
   });
 });

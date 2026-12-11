@@ -84,8 +84,9 @@ export interface EarnProcessingScreenProps {
   /**
    * A withdrawal from a Blend position, which the earn duck doesn't hold:
    * the titles and caption say so, the card runs from the pool to the token,
-   * and the receipt is the withdrawal's. The deposit's screen views aren't
-   * tracked for it. Additive -- the deposit passes none.
+   * and the receipt is the withdrawal's. Its screen views are the
+   * withdrawal's own, never the deposit's. Additive -- the deposit passes
+   * none.
    */
   withdrawal?: {
     /** The pool's raw on-chain name; null names it "Blend pool". */
@@ -148,43 +149,37 @@ const EarnProcessingScreen: React.FC<EarnProcessingScreenProps> = ({
     [selectedAssetId, pricedBalances, networkDetails],
   );
 
+  // A withdrawal's stages are its own funnel's, never the deposit's.
+  const processingView = isWithdrawal
+    ? AnalyticsEvent.VIEW_EARN_WITHDRAW_PROCESSING
+    : AnalyticsEvent.VIEW_EARN_PROCESSING;
+  const successView = isWithdrawal
+    ? AnalyticsEvent.VIEW_EARN_WITHDRAW_SUCCESS
+    : AnalyticsEvent.VIEW_EARN_SUCCESS;
+
   // Neither this screen nor the review sheet it follows is a registered
   // route (see the component doc above), so screen.viewed for the
-  // earn_processing funnel stage doesn't come free from route-based
-  // analytics -- emit it manually. The component only ever mounts once
-  // `status` has left "idle" (see `EarnAmountScreen`'s inline gate), so a
-  // bare mount effect fires this exactly once per submission, mirroring
-  // `TransactionProcessingScreen`'s VIEW_SEND_PROCESSING emission. These are
-  // the deposit funnel's stages, so a withdrawal tracks neither.
+  // processing funnel stage doesn't come free from route-based analytics --
+  // emit it manually. The component only ever mounts once `status` has left
+  // "idle" (see `EarnAmountScreen`'s inline gate), so a bare mount effect
+  // fires this exactly once per submission, mirroring
+  // `TransactionProcessingScreen`'s VIEW_SEND_PROCESSING emission.
   useEffect(() => {
-    if (isWithdrawal) {
-      return;
-    }
-    track(
-      AnalyticsEvent.SCREEN_VIEWED,
-      buildScreenViewedProps(AnalyticsEvent.VIEW_EARN_PROCESSING),
-    );
-  }, [isWithdrawal]);
+    track(AnalyticsEvent.SCREEN_VIEWED, buildScreenViewedProps(processingView));
+  }, [processingView]);
 
   // This same screen also renders the terminal success state (see
-  // `getStatusText`/`getStatusIcon` below), so emit the earn_success funnel
-  // stage when `status` settles into "success" -- completing
-  // select_token -> amount -> review -> processing -> success cross-platform.
-  // Guarded to fire at most once per mount, mirroring
-  // `TransactionProcessingScreen`'s VIEW_SEND_SUCCESS emission.
+  // `getStatusText`/`getStatusIcon` below), so emit the success funnel stage
+  // when `status` settles into "success" -- completing select_token ->
+  // amount -> review -> processing -> success cross-platform. Guarded to
+  // fire at most once per mount, mirroring `TransactionProcessingScreen`'s
+  // VIEW_SEND_SUCCESS emission.
   useEffect(() => {
-    if (
-      !isWithdrawal &&
-      status === "success" &&
-      !hasEmittedSuccessView.current
-    ) {
+    if (status === "success" && !hasEmittedSuccessView.current) {
       hasEmittedSuccessView.current = true;
-      track(
-        AnalyticsEvent.SCREEN_VIEWED,
-        buildScreenViewedProps(AnalyticsEvent.VIEW_EARN_SUCCESS),
-      );
+      track(AnalyticsEvent.SCREEN_VIEWED, buildScreenViewedProps(successView));
     }
-  }, [status, isWithdrawal]);
+  }, [status, successView]);
 
   // This screen replaces EarnAmountScreen's body inline, but that screen
   // still has a registered header (via EarnNavigator) — hide it while this

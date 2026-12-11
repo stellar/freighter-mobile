@@ -215,6 +215,59 @@ describe("Analytics Configuration", () => {
     });
   });
 
+  // A withdrawal's views sit in Earn's funnel at the steps of their Deposit
+  // counterparts, under names of their own, so a withdrawal never counts as a
+  // deposit.
+  describe("Earn withdraw views", () => {
+    const COUNTERPARTS: [string, AnalyticsEvent, AnalyticsEvent][] = [
+      [
+        "earn_withdraw_amount",
+        AnalyticsEvent.VIEW_EARN_WITHDRAW_AMOUNT,
+        AnalyticsEvent.VIEW_EARN_AMOUNT,
+      ],
+      [
+        "earn_withdraw_review",
+        AnalyticsEvent.VIEW_EARN_WITHDRAW_REVIEW,
+        AnalyticsEvent.VIEW_EARN_REVIEW,
+      ],
+      [
+        "earn_withdraw_transaction_details",
+        AnalyticsEvent.VIEW_EARN_WITHDRAW_TRANSACTION_DETAILS,
+        AnalyticsEvent.VIEW_EARN_TRANSACTION_DETAILS,
+      ],
+      [
+        "earn_withdraw_processing",
+        AnalyticsEvent.VIEW_EARN_WITHDRAW_PROCESSING,
+        AnalyticsEvent.VIEW_EARN_PROCESSING,
+      ],
+      [
+        "earn_withdraw_success",
+        AnalyticsEvent.VIEW_EARN_WITHDRAW_SUCCESS,
+        AnalyticsEvent.VIEW_EARN_SUCCESS,
+      ],
+    ];
+
+    it.each(COUNTERPARTS)(
+      "retargets %s to screen.viewed in Earn, at its deposit counterpart's step",
+      (screenName, withdrawView, depositView) => {
+        expect(withdrawView).toBe(screenName);
+        expect(getScreenViewedProps(withdrawView)).toEqual({
+          ...buildScreenViewedProps(depositView),
+          screen_name: screenName,
+        });
+        expect(getScreenViewedProps(withdrawView)?.flow).toBe(
+          AnalyticsFlow.EARN,
+        );
+      },
+    );
+
+    it("tracks the amount screen's route by its own view", () => {
+      expect(processRouteForAnalytics("EarnWithdrawAmountScreen")).toBe(
+        AnalyticsEvent.VIEW_EARN_WITHDRAW_AMOUNT,
+      );
+    });
+  });
+
   describe("ScanReceiveScreen analytics", () => {
     it("excludes the unified route from auto view-tracking", () => {
       expect(processRouteForAnalytics("ScanReceiveScreen")).toBeNull();

@@ -48,21 +48,6 @@ describe("EarnTransactionDetailsRow", () => {
     );
   });
 
-  it("tracks no view without one", async () => {
-    const user = userEvent.setup();
-    const { getByTestId } = renderWithProviders(
-      <EarnTransactionDetailsRow
-        transactionXdr={sacTransferTransactionXdr()}
-      />,
-    );
-
-    await user.press(getByTestId("earn-review-transaction-details"));
-
-    const detailsSheet = findDetailsSheet();
-    expect(detailsSheet?.ref.present).toHaveBeenCalledTimes(1);
-    expect(detailsSheet?.props.analyticsEvent).toBeUndefined();
-  });
-
   it("has no details to open without a transaction", async () => {
     const user = userEvent.setup();
     const { getByTestId } = renderWithProviders(

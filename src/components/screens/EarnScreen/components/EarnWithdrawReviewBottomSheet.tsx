@@ -16,6 +16,7 @@ import { useReviewSecuritySummary } from "components/screens/SwapScreen/hooks/us
 import { Banner } from "components/sds/Banner";
 import Icon from "components/sds/Icon";
 import { Text } from "components/sds/Typography";
+import { AnalyticsEvent } from "config/analyticsConfig";
 import { Balance, Token } from "config/types";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
@@ -206,10 +207,14 @@ export const EarnWithdrawReviewBottomSheet: React.FC<
           testID="earn-withdraw-review-details"
         />
 
-        {/* No analytics event: the deposit's details view isn't this
-            flow's. Warning mode built nothing, so it has no details. */}
+        {/* Warning mode built nothing, so it has no details. */}
         {isNormal && (
-          <EarnTransactionDetailsRow transactionXdr={transactionXdr ?? ""} />
+          <EarnTransactionDetailsRow
+            transactionXdr={transactionXdr ?? ""}
+            analyticsEvent={
+              AnalyticsEvent.VIEW_EARN_WITHDRAW_TRANSACTION_DETAILS
+            }
+          />
         )}
 
         {!isNormal && (

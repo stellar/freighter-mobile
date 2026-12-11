@@ -21,6 +21,7 @@ import { WithdrawLiquidityBottomSheet } from "components/screens/PositionsScreen
 import { PositionTokenRow } from "components/screens/PositionsScreen/helpers/positionRows";
 import { readWithdrawAvailable } from "components/screens/PositionsScreen/helpers/withdrawLiquidity";
 import { usePoolPosition } from "components/screens/PositionsScreen/hooks/usePoolPosition";
+import { AnalyticsEvent } from "config/analyticsConfig";
 import { NETWORKS, mapNetworkToNetworkDetails } from "config/constants";
 import {
   EARN_ROUTES,
@@ -163,6 +164,13 @@ jest.mock("providers/ToastProvider", () => {
 const mockRead = readWithdrawAvailable as jest.Mock;
 const mockDecide = decideWithdrawReview as jest.Mock;
 const { analytics: mockAnalytics } = jest.requireMock("services/analytics");
+const { track: mockTrack } = jest.requireMock("services/analytics/core");
+
+/** The props of every `event` tracked, in order. */
+const tracked = (event: string) =>
+  (mockTrack as jest.Mock).mock.calls
+    .filter(([name]) => name === event)
+    .map(([, props]) => props);
 
 /** 500.12 USDC supplied: 300.12 as collateral, 200 as plain supply. */
 const usdcRow = (
@@ -540,7 +548,14 @@ describe("EarnWithdrawAmountScreen", () => {
       });
       expectAvailable(screen, "200 USDC available");
 
-      simulate();
+      mockSimulate.mockResolvedValueOnce({
+        ok: true,
+        preparedXdr: XDR,
+        scanResult: null,
+      });
+      await act(async () => {
+        await simulate();
+      });
       expect(mockSimulate).toHaveBeenCalledWith({
         senderAddress: "GACCOUNT",
         poolId: POOL_ID,
@@ -857,7 +872,27 @@ describe("EarnWithdrawAmountScreen", () => {
         transactionFee: "0.00001",
         transactionTimeout:
           useTransactionSettingsStore.getState().transactionTimeout,
+        // The user's own USDC, priced: the outcome's USD value falls back to
+        // the price this screen showed.
+        token: pricedUsdcBalance(25)[`USDC:${USDC_ISSUER}`],
       });
+    });
+
+    it("submits the position's token when the user holds none of it", async () => {
+      useBalancesStore.setState({
+        pricedBalances: { XLM: XLM_BALANCE("10") } as never,
+      });
+      await openNormalReview();
+
+      act(() => {
+        reviewProps().onConfirm();
+      });
+
+      expect(mockSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          token: { code: "USDC", issuer: { key: USDC_ISSUER } },
+        }),
+      );
     });
 
     it("reports leaving Review without confirming as a rejection", async () => {
@@ -942,6 +977,54 @@ describe("EarnWithdrawAmountScreen", () => {
         }),
       );
       expect(reviewSheet()?.ref.dismiss).not.toHaveBeenCalled();
+    });
+
+    it("reports the fee a saved setting leaves uncovered once, as Review closes for it", async () => {
+      // 0.05 XLM spendable: enough for the fee built at the tap, not for the
+      // one rebuilt.
+      useBalancesStore.setState({
+        pricedBalances: {
+          ...pricedUsdcBalance(25),
+          XLM: XLM_BALANCE("1.55001"),
+        } as never,
+      });
+      useTransactionBuilderStore.setState({ sorobanResourceFeeXlm: "0.01" });
+      const screen = await renderAfterRead(null);
+      await tapReview(screen, "300", {
+        kind: "review",
+        preparedXdr: XDR,
+        scanResult: null,
+      });
+      mockSimulate.mockResolvedValueOnce({
+        ok: true,
+        preparedXdr: XDR,
+        scanResult: null,
+      });
+      useTransactionBuilderStore.setState({ sorobanResourceFeeXlm: "0.0546" });
+
+      changeSettings();
+      await flush();
+      expect(reviewSheet()?.ref.dismiss).toHaveBeenCalledTimes(1);
+      act(() => {
+        (
+          reviewSheet()?.props as {
+            bottomSheetModalProps: { onDismiss: () => void };
+          }
+        ).bottomSheetModalProps.onDismiss();
+      });
+      await flush();
+
+      expect(
+        findMockSheet(NotEnoughTokenBottomSheet)?.ref.present,
+      ).toHaveBeenCalledTimes(1);
+      expect(tracked("earn.withdraw_xlm_fee_insufficient_shown")).toEqual([
+        {
+          protocol: "blend",
+          asset_code: "USDC",
+          pool_id: POOL_ID,
+          reason: "fee_not_covered",
+        },
+      ]);
     });
 
     it("rebuilds nothing in the warning state", async () => {
@@ -1063,6 +1146,314 @@ describe("EarnWithdrawAmountScreen", () => {
       expect(mockAbandon).toHaveBeenCalledTimes(1);
       expect(useHomeTabsStore.getState().activeTab).toBe(TabType.POSITIONS);
       expect(navigation.reset).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // Each step is reported once per occurrence, through Earn's tracker, as
+  // Deposit's are, with the pool it's in.
+  describe("analytics", () => {
+    const POOL_EVENT = {
+      protocol: "blend",
+      asset_code: "USDC",
+      pool_id: POOL_ID,
+    };
+
+    describe("Max", () => {
+      it.each([
+        ["while the whole position can be withdrawn", null, false],
+        ["when liquidity limits it", usdc("280"), true],
+        ["when nothing can be withdrawn", BigInt(0), true],
+      ])(
+        "is reported once, saying whether liquidity limited it, %s",
+        async (_, available, limited) => {
+          const screen = await renderAfterRead(available);
+
+          fireEvent.press(screen.getByTestId("percentage-100"));
+
+          expect(tracked("earn.withdraw_max_selected")).toEqual([
+            { ...POOL_EVENT, limited },
+          ]);
+          // Never as a deposit.
+          expect(tracked("earn.max_amount_selected")).toEqual([]);
+        },
+      );
+
+      it("is the only chip reported", async () => {
+        const screen = await renderAfterRead(null);
+
+        fireEvent.press(screen.getByTestId("percentage-25"));
+        typeAmount(screen, "");
+        fireEvent.press(screen.getByTestId("percentage-50"));
+
+        expect(tracked("earn.withdraw_max_selected")).toEqual([]);
+      });
+    });
+
+    it("reports the limit's explanation from the available text once, with the sheet", async () => {
+      const screen = await renderAfterRead(usdc("280"));
+
+      fireEvent.press(
+        screen.getByTestId("earn-withdraw-amount-card-available-balance"),
+      );
+      await flush();
+
+      expect(tracked("earn.withdraw_limited_info_opened")).toEqual([
+        { ...POOL_EVENT, sheet: "limited", source: "amount_screen" },
+      ]);
+    });
+
+    it("reports the warning's explanation from Review", async () => {
+      const screen = await renderAfterRead(null);
+      await tapReview(screen, "300", {
+        kind: "warning",
+        availableRaw: BigInt(0),
+      });
+
+      act(() => {
+        reviewProps().onAlertPress();
+      });
+
+      expect(tracked("earn.withdraw_limited_info_opened")).toEqual([
+        { ...POOL_EVENT, sheet: "unavailable", source: "review" },
+      ]);
+    });
+
+    describe("Review", () => {
+      it("is tracked as the withdrawal's own view", async () => {
+        const screen = await renderAfterRead(null);
+
+        await tapReview(screen, "300", {
+          kind: "review",
+          preparedXdr: XDR,
+          scanResult: null,
+        });
+
+        expect(
+          (reviewSheet()?.props as Record<string, unknown>).analyticsEvent,
+        ).toBe(AnalyticsEvent.VIEW_EARN_WITHDRAW_REVIEW);
+        expect(tracked("earn.withdraw_liquidity_changed_shown")).toEqual([]);
+      });
+
+      it("reports its warning once, however often it re-renders", async () => {
+        const screen = await renderAfterRead(null);
+
+        await tapReview(screen, "300", {
+          kind: "warning",
+          availableRaw: usdc("200"),
+        });
+        screen.rerender(screenElement());
+        screen.rerender(screenElement());
+
+        expect(tracked("earn.withdraw_liquidity_changed_shown")).toEqual([
+          POOL_EVENT,
+        ]);
+      });
+    });
+
+    describe("a failed simulation", () => {
+      const tapWithSimulation = async (
+        screen: Screen,
+        result: Record<string, unknown>,
+      ) => {
+        decideForReal();
+        mockRead.mockResolvedValueOnce(usdc("400"));
+        mockSimulate.mockResolvedValueOnce(result);
+        fireEvent.press(screen.getByTestId("earn-withdraw-amount-cta"));
+        await flush();
+      };
+
+      it("is reported once per tap, with any address masked", async () => {
+        const screen = await renderAfterRead(null);
+        typeAmount(screen, "300");
+        const refusal = {
+          ok: false,
+          contractErrorCode: 1205,
+          message: `HostError: pool ${POOL_ID} Error(Contract, #1205)`,
+        };
+
+        await tapWithSimulation(screen, refusal);
+        await tapWithSimulation(screen, refusal);
+
+        expect(tracked("earn.withdraw_simulation_failed")).toEqual([
+          {
+            ...POOL_EVENT,
+            reason_code: "HostError: pool C*** Error(Contract, #1205)",
+          },
+          {
+            ...POOL_EVENT,
+            reason_code: "HostError: pool C*** Error(Contract, #1205)",
+          },
+        ]);
+        // Never as a deposit.
+        expect(tracked("earn.simulation_failed")).toEqual([]);
+      });
+
+      it("is reported once for the pool's liquidity refusal, though the tap reads liquidity twice", async () => {
+        const screen = await renderAfterRead(null);
+        typeAmount(screen, "300");
+        decideForReal();
+        mockRead
+          .mockResolvedValueOnce(usdc("400"))
+          .mockResolvedValueOnce(usdc("200"));
+        mockSimulate.mockResolvedValueOnce({
+          ok: false,
+          contractErrorCode: 1207,
+          message: "HostError: Error(Contract, #1207)",
+        });
+
+        fireEvent.press(screen.getByTestId("earn-withdraw-amount-cta"));
+        await flush();
+
+        expect(reviewProps().mode).toBe("warning");
+        expect(tracked("earn.withdraw_simulation_failed")).toEqual([
+          { ...POOL_EVENT, reason_code: "HostError: Error(Contract, #1207)" },
+        ]);
+        expect(tracked("earn.withdraw_liquidity_changed_shown")).toEqual([
+          POOL_EVENT,
+        ]);
+      });
+
+      it("reports the signing guard's refusal as an unexpected transaction", async () => {
+        const screen = await renderAfterRead(null);
+        typeAmount(screen, "300");
+
+        await tapWithSimulation(screen, {
+          ok: false,
+          contractErrorCode: null,
+          message: "unexpected_transaction",
+        });
+
+        expect(tracked("earn.withdraw_simulation_failed")).toEqual([
+          { ...POOL_EVENT, reason_code: "unexpected_transaction" },
+        ]);
+      });
+
+      it("reports a failure the builder kept no message for as unknown", async () => {
+        const screen = await renderAfterRead(null);
+        typeAmount(screen, "300");
+
+        await tapWithSimulation(screen, {
+          ok: false,
+          contractErrorCode: null,
+          message: null,
+        });
+
+        expect(tracked("earn.withdraw_simulation_failed")).toEqual([
+          { ...POOL_EVENT, reason_code: "unknown" },
+        ]);
+      });
+
+      it("is reported even when the screen closed before the tap decided", async () => {
+        const screen = await renderAfterRead(null);
+        typeAmount(screen, "300");
+        decideForReal();
+        mockRead.mockResolvedValueOnce(usdc("400"));
+        let finishSimulation: (result: unknown) => void = () => {};
+        mockSimulate.mockReturnValueOnce(
+          new Promise((resolve) => {
+            finishSimulation = resolve;
+          }),
+        );
+        fireEvent.press(screen.getByTestId("earn-withdraw-amount-cta"));
+        await flush();
+
+        screen.unmount();
+        finishSimulation({
+          ok: false,
+          contractErrorCode: 1205,
+          message: "HostError: Error(Contract, #1205)",
+        });
+        await flush();
+
+        expect(tracked("earn.withdraw_simulation_failed")).toHaveLength(1);
+        expect(mockShowToast).not.toHaveBeenCalledWith(
+          expect.objectContaining({ toastId: "earn-simulate-failed" }),
+        );
+      });
+
+      it("isn't reported for a tap that simulated nothing", async () => {
+        const screen = await renderAfterRead(null);
+        typeAmount(screen, "300");
+        decideForReal();
+        mockRead.mockResolvedValueOnce(usdc("200"));
+
+        fireEvent.press(screen.getByTestId("earn-withdraw-amount-cta"));
+        await flush();
+
+        expect(mockSimulate).not.toHaveBeenCalled();
+        expect(tracked("earn.withdraw_simulation_failed")).toEqual([]);
+      });
+    });
+
+    describe("not enough XLM for the fee", () => {
+      it("is reported once when there's no XLM to speak of", async () => {
+        useBalancesStore.setState({
+          pricedBalances: pricedUsdcBalance(25) as never,
+        });
+        const screen = await renderAfterRead(null);
+        typeAmount(screen, "100");
+
+        fireEvent.press(screen.getByTestId("earn-withdraw-amount-cta"));
+        await flush();
+
+        expect(tracked("earn.withdraw_xlm_fee_insufficient_shown")).toEqual([
+          { ...POOL_EVENT, reason: "no_xlm" },
+        ]);
+        // Never as a deposit.
+        expect(tracked("earn.xlm_fee_insufficient_shown")).toEqual([]);
+      });
+
+      it("is reported once when the built withdrawal's fee doesn't fit", async () => {
+        useBalancesStore.setState({
+          pricedBalances: {
+            ...pricedUsdcBalance(25),
+            XLM: XLM_BALANCE("1.55001"),
+          } as never,
+        });
+        useTransactionBuilderStore.setState({
+          sorobanResourceFeeXlm: "0.0546",
+        });
+        const screen = await renderAfterRead(null);
+
+        await tapReview(screen, "100", {
+          kind: "review",
+          preparedXdr: XDR,
+          scanResult: null,
+        });
+
+        expect(tracked("earn.withdraw_xlm_fee_insufficient_shown")).toEqual([
+          { ...POOL_EVENT, reason: "fee_not_covered" },
+        ]);
+      });
+    });
+
+    it("reports closing the processing screen once, as a withdrawal", async () => {
+      mockTransaction = {
+        status: "submitting",
+        transactionHash: null,
+        failure: null,
+      };
+      const screen = await renderAfterRead(null);
+
+      fireEvent.press(screen.getByTestId("earn-processing-close"));
+
+      expect(tracked("earn.withdraw_processing_dismissed")).toEqual([
+        POOL_EVENT,
+      ]);
+      expect(tracked("earn.deposit_processing_dismissed")).toEqual([]);
+    });
+
+    it("reports no dismissal for Done", async () => {
+      mockTransaction = {
+        status: "success",
+        transactionHash: "hash",
+        failure: null,
+      };
+      const screen = await renderAfterRead(null);
+
+      fireEvent.press(screen.getByTestId("earn-processing-done"));
+
+      expect(tracked("earn.withdraw_processing_dismissed")).toEqual([]);
     });
   });
 

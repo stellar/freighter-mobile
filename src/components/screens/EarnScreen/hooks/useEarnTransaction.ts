@@ -6,7 +6,7 @@ import {
 import { buildAwaitedDeposit } from "components/screens/PositionsScreen/helpers/awaitedPositionChange";
 import { NETWORKS, mapNetworkToNetworkDetails } from "config/constants";
 import { logger } from "config/logger";
-import { PricedBalance } from "config/types";
+import { Balance, PricedBalance, Token } from "config/types";
 import { ActiveAccount } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
 import { useEarnStore } from "ducks/earn";
@@ -38,25 +38,28 @@ export interface EarnDepositSubmission {
 }
 
 /**
- * Starts measuring a deposit's USD volume the way Send measures a payment's:
- * one price fetch, begun once signing has succeeded and right before the
- * submit, falling back to the price Review showed. `resolve()` freezes the
- * volume for the outcome event; `cancel()` drops the fetch of a deposit that
- * never reached the network. Null when the deposited balance is missing.
+ * Starts measuring an Earn transaction's USD volume the way Send measures a
+ * payment's: one price fetch, begun once signing has succeeded and right
+ * before the submit, falling back to the price the flow showed (a priced
+ * balance's; none for a bare token). `amount` is the amount shown.
+ * `resolve()` freezes the volume for the outcome event; `cancel()` drops the
+ * fetch of a transaction that never reached the network.
  */
-const startDepositVolume = (
-  { amount, balance }: EarnDepositSubmission,
+export const startEarnVolume = (
+  {
+    amount,
+    token,
+  }: {
+    amount: string;
+    token: PricedBalance | Balance | Token;
+  },
   network: NETWORKS,
 ) => {
-  if (!balance) {
-    return null;
-  }
-
   const { tokenCode, issuer } = formatTokenIdentifier(
-    getTokenIdentifier(balance),
+    getTokenIdentifier(token),
   );
-  // The balance is the held token the reserve's contract wraps, so a deposit
-  // is reported under the identity a payment of that token would have.
+  // The token is the one the reserve's contract wraps, so the transaction is
+  // reported under the identity a payment of that token would have.
   const identity = classifyAssetIdentity(
     tokenCode,
     issuer || undefined,
@@ -68,7 +71,10 @@ const startDepositVolume = (
     canonicalIds: [canonicalId],
     network,
     cachedDisplayPrices: {
-      [canonicalId]: { currentPrice: balance.currentPrice ?? null },
+      [canonicalId]: {
+        currentPrice:
+          "currentPrice" in token ? (token.currentPrice ?? null) : null,
+      },
     },
   });
 
@@ -89,6 +95,15 @@ const startDepositVolume = (
     cancel: () => snapshotHandle.cancel(),
   };
 };
+
+/**
+ * A deposit's USD volume (`startEarnVolume`), priced from the deposited
+ * balance. Null when that balance is missing.
+ */
+const startDepositVolume = (
+  { amount, balance }: EarnDepositSubmission,
+  network: NETWORKS,
+) => (balance ? startEarnVolume({ amount, token: balance }, network) : null);
 
 interface UseEarnTransactionParams {
   account: ActiveAccount | null;
