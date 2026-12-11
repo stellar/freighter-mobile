@@ -5,12 +5,16 @@ import {
   waitFor,
   within,
 } from "@testing-library/react-native";
-import { resetMockSheets } from "__tests__/support/bottomSheetMock";
+import {
+  findMockSheet,
+  resetMockSheets,
+} from "__tests__/support/bottomSheetMock";
 import {
   expectFrozenSheetOpened,
   findFrozenSheet,
 } from "__tests__/support/poolFrozenSheet";
 import {
+  NATIVE_SAC,
   OTHER_POOL_ID,
   POOL_ID,
   USDC_ISSUER,
@@ -30,6 +34,7 @@ import {
   setPoolsCatalog,
 } from "__tests__/support/positionsStore";
 import BigNumber from "bignumber.js";
+import { AddTokenPromptBottomSheet } from "components/AddTokenPromptBottomSheet";
 import { TokenPositionScreen } from "components/screens/PositionsScreen";
 import { readWithdrawAvailable } from "components/screens/PositionsScreen/helpers/withdrawLiquidity";
 import { useBlendCatalogs } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
@@ -75,14 +80,14 @@ const navigation = makeStackNavigation();
 /** This screen closing itself, wherever it is in the stack. */
 const closedItself = () => expectClosedItself(navigation, "token-route");
 
-const renderScreen = (poolId = POOL_ID) =>
+const renderScreen = (poolId = POOL_ID, assetId = USDC_SAC) =>
   renderWithProviders(
     <TokenPositionScreen
       navigation={navigation as never}
       route={
         {
           key: "token-route",
-          params: { poolId, assetId: USDC_SAC, tokenCode: "USDC" },
+          params: { poolId, assetId, tokenCode: "USDC" },
         } as never
       }
     />,
@@ -103,6 +108,10 @@ describe("TokenPositionScreen", () => {
     });
     useBalancesStore.setState({
       pricedBalances: pricedUsdcBalance(25) as never,
+      // The account trusts USDC, in balances read for it on this network.
+      balances: pricedUsdcBalance(25) as never,
+      fetchedPublicKey: "GACCOUNT",
+      fetchedNetwork: NETWORKS.PUBLIC,
     });
     setPoolsCatalog([catalogPool()]);
     setLoadedPositions();
@@ -878,6 +887,125 @@ describe("TokenPositionScreen", () => {
           screen.getByTestId("token-position-withdraw-line"),
         ).toHaveTextContent("Withdrawals temporarily unavailable");
       });
+    });
+  });
+
+  describe("missing trustline", () => {
+    const LIMITED = BigInt("2800000000");
+    const flush = () => act(async () => {});
+    const renderAfterRead = async (assetId = USDC_SAC) => {
+      const screen = renderScreen(POOL_ID, assetId);
+      await flush();
+      return screen;
+    };
+
+    beforeEach(() => {
+      useRemoteConfigStore.setState({ earn_withdraw: true });
+      // The account removed USDC: its balances no longer list it.
+      useBalancesStore.setState({ balances: {} as never });
+      mockRead.mockResolvedValue(LIMITED);
+    });
+
+    it("asks to add the token in place of the liquidity line, disabling Withdraw", async () => {
+      const screen = await renderAfterRead();
+
+      expect(
+        screen.getByTestId("token-position-withdraw-line"),
+      ).toHaveTextContent("Add USDC to your wallet to withdraw it.");
+      expect(
+        within(screen.getByTestId("token-position-cta")).getByTestId(
+          "token-position-withdraw-line-info-icon",
+        ),
+      ).toBeTruthy();
+      expect(screen.queryByText("Withdrawals temporarily limited")).toBeNull();
+      expect(
+        screen.getByTestId("token-position-withdraw-button"),
+      ).toBeDisabled();
+    });
+
+    it("opens the prompt to add it from the line", async () => {
+      const screen = await renderAfterRead();
+
+      fireEvent.press(screen.getByTestId("token-position-withdraw-line"));
+
+      expect(
+        findMockSheet(AddTokenPromptBottomSheet)?.ref.present,
+      ).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("Add USDC to withdraw it")).toBeTruthy();
+      expect(
+        screen.getByText(
+          /You need to add USDC to your wallet before you can withdraw it. This requires a 0.5 XLM reserve./,
+        ),
+      ).toBeTruthy();
+      expect(screen.getByText("Add USDC")).toBeTruthy();
+    });
+
+    it("turns Withdraw on once balances show the trustline", async () => {
+      const screen = await renderAfterRead();
+      expect(
+        screen.getByTestId("token-position-withdraw-button"),
+      ).toBeDisabled();
+
+      act(() => {
+        useBalancesStore.setState({ balances: pricedUsdcBalance(0) as never });
+      });
+
+      expect(
+        screen.getByTestId("token-position-withdraw-line"),
+      ).toHaveTextContent("Withdrawals temporarily limited");
+      expect(
+        screen.getByTestId("token-position-withdraw-button"),
+      ).not.toBeDisabled();
+      expect(screen.queryByText("Add USDC to withdraw it")).toBeNull();
+    });
+
+    // Until they load, or while they're another account's, every token
+    // would read as missing its trustline.
+    it("waits for this account's balances before asking", async () => {
+      useBalancesStore.setState({ fetchedPublicKey: "GOTHERACCOUNT" });
+
+      const screen = await renderAfterRead();
+
+      expect(
+        screen.getByTestId("token-position-withdraw-line"),
+      ).toHaveTextContent("Withdrawals temporarily limited");
+      expect(
+        screen.getByTestId("token-position-withdraw-button"),
+      ).not.toBeDisabled();
+    });
+
+    it("never asks for XLM, which needs no trustline", async () => {
+      setLoadedPositions([
+        poolPosition({
+          supply: [
+            supplyRow({
+              assetId: NATIVE_SAC,
+              symbol: null,
+              name: null,
+              decimals: null,
+            }),
+          ],
+        }),
+      ]);
+
+      const screen = await renderAfterRead(NATIVE_SAC);
+
+      expect(
+        screen.getByTestId("token-position-withdraw-line"),
+      ).toHaveTextContent("Withdrawals temporarily limited");
+      expect(screen.queryByText(/to your wallet to withdraw it/)).toBeNull();
+      expect(
+        screen.getByTestId("token-position-withdraw-button"),
+      ).not.toBeDisabled();
+    });
+
+    it("asks nothing while earn_withdraw is off", async () => {
+      useRemoteConfigStore.setState({ earn_withdraw: false });
+
+      const screen = await renderAfterRead();
+
+      expect(screen.queryByTestId("token-position-withdraw-line")).toBeNull();
+      expect(screen.queryByText("Add USDC to withdraw it")).toBeNull();
     });
   });
 });

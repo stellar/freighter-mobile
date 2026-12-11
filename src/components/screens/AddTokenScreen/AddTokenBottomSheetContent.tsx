@@ -1,11 +1,13 @@
+import {
+  AddTokenActions,
+  AddTokenSecurityBanner,
+} from "components/AddTokenActions";
 import { List } from "components/List";
 import { TokenIcon } from "components/TokenIcon";
 import Avatar from "components/sds/Avatar";
 import { Badge } from "components/sds/Badge";
-import { Banner } from "components/sds/Banner";
-import { Button, IconPosition } from "components/sds/Button";
+import { IconPosition } from "components/sds/Button";
 import Icon from "components/sds/Icon";
-import { TextButton } from "components/sds/TextButton";
 import { Text } from "components/sds/Typography";
 import {
   NETWORKS,
@@ -55,103 +57,6 @@ const AddTokenBottomSheetContent: React.FC<AddTokenBottomSheetContentProps> = ({
   const { network } = useAuthenticationStore();
   const { copyToClipboard } = useClipboard();
   const { networkPassphrase } = mapNetworkToNetworkDetails(network);
-
-  const renderButtons = () => {
-    // Normal state - side by side with biometrics
-    if (!isMalicious && !isSuspicious && !isUnableToScanToken) {
-      return (
-        <View className="flex-row justify-between gap-3">
-          <View className="flex-1">
-            <Button
-              tertiary
-              xl
-              isFullWidth
-              onPress={onCancel}
-              disabled={isAddingToken}
-            >
-              {t("common.cancel")}
-            </Button>
-          </View>
-          <View className="flex-1">
-            <Button
-              biometric
-              secondary
-              xl
-              isFullWidth
-              onPress={() => onAddToken()}
-              isLoading={isAddingToken}
-            >
-              {t("addTokenScreen.addTokenButton")}
-            </Button>
-          </View>
-        </View>
-      );
-    }
-
-    // Unable to scan state - side by side with biometrics
-    if (isUnableToScanToken) {
-      return (
-        <View className="flex-row justify-between gap-3">
-          <View className="flex-1">
-            <Button
-              tertiary
-              xl
-              isFullWidth
-              onPress={onCancel}
-              disabled={isAddingToken}
-            >
-              {t("common.cancel")}
-            </Button>
-          </View>
-          <View className="flex-1">
-            <Button
-              biometric
-              secondary
-              xl
-              isFullWidth
-              onPress={() => {
-                proceedAnywayAction?.();
-              }}
-              isLoading={isAddingToken}
-              disabled={isAddingToken}
-            >
-              {t("common.continue")}
-            </Button>
-          </View>
-        </View>
-      );
-    }
-
-    // Malicious/Suspicious state - stacked layout with TextButton
-    return (
-      <View className="flex-col gap-3">
-        <View className="w-full">
-          <Button
-            secondary={isSuspicious}
-            destructive={isMalicious}
-            xl
-            isFullWidth
-            onPress={onCancel}
-            disabled={isAddingToken}
-          >
-            {t("common.cancel")}
-          </Button>
-        </View>
-        <View className="w-full">
-          <TextButton
-            text={t("addTokenScreen.approveAnyway")}
-            biometric
-            onPress={() => {
-              proceedAnywayAction?.();
-            }}
-            isLoading={isAddingToken}
-            disabled={isAddingToken}
-            variant={isMalicious ? "error" : "secondary"}
-          />
-        </View>
-      </View>
-    );
-  };
 
   const listItems = useMemo(() => {
     if (!token) return [];
@@ -290,18 +195,13 @@ const AddTokenBottomSheetContent: React.FC<AddTokenBottomSheetContentProps> = ({
         {t("addTokenScreen.addToken")}
       </Badge>
 
-      {(isMalicious || isSuspicious || isUnableToScanToken) && (
-        <Banner
-          variant={isMalicious ? "error" : "warning"}
-          text={(() => {
-            if (isMalicious) return t("addTokenScreen.maliciousToken");
-            if (isSuspicious) return t("addTokenScreen.suspiciousToken");
-            return t("securityWarning.proceedWithCaution");
-          })()}
-          onPress={onSecurityWarningPress}
-          className="mt-4"
-        />
-      )}
+      <AddTokenSecurityBanner
+        isMalicious={isMalicious}
+        isSuspicious={isSuspicious}
+        isUnableToScan={isUnableToScanToken}
+        onPress={onSecurityWarningPress}
+        className="mt-4"
+      />
 
       <View className="px-[16px] py-[12px] mt-6 bg-background-tertiary rounded-[16px] justify-center">
         <Text md secondary regular textAlign="center">
@@ -321,7 +221,18 @@ const AddTokenBottomSheetContent: React.FC<AddTokenBottomSheetContentProps> = ({
         </View>
       )}
 
-      <View className="w-full mt-6">{renderButtons()}</View>
+      <View className="w-full mt-6">
+        <AddTokenActions
+          onCancel={onCancel}
+          onConfirm={onAddToken}
+          proceedAnywayAction={proceedAnywayAction}
+          isLoading={isAddingToken}
+          isMalicious={isMalicious}
+          isSuspicious={isSuspicious}
+          isUnableToScan={isUnableToScanToken}
+          confirmLabel={t("addTokenScreen.addTokenButton")}
+        />
+      </View>
     </View>
   );
 };

@@ -1,4 +1,6 @@
+import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { AddTrustlineSheets } from "components/AddTrustlineSheets";
 import { TokenIcon } from "components/TokenIcon";
 import { BaseLayout } from "components/layout/BaseLayout";
 import { EarnDetailsCard } from "components/screens/EarnScreen/components/EarnDetailsCard";
@@ -46,6 +48,7 @@ import { getRowRawAmounts } from "components/screens/PositionsScreen/helpers/wit
 import {
   getInfoSheetForState,
   getTokenWithdrawView,
+  isWithdrawTrustlineMissing,
 } from "components/screens/PositionsScreen/helpers/withdrawView";
 import { useCatalogPool } from "components/screens/PositionsScreen/hooks/useCatalogPool";
 import { useCloseWhenGone } from "components/screens/PositionsScreen/hooks/useCloseWhenGone";
@@ -78,7 +81,7 @@ import {
 } from "helpers/formatAmount";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   LayoutChangeEvent,
   RefreshControl,
@@ -115,7 +118,10 @@ type TokenPositionScreenProps = NativeStackScreenProps<
  * Withdraw is offered in any pool while the `earn_withdraw` flag is on:
  * beside Deposit, or alone across the width where Deposit isn't offered. It's
  * disabled while the token's decimals are unknown, as there's then no amount
- * to withdraw from.
+ * to withdraw from. It's also disabled for a classic token whose trustline
+ * the account removed, which the pool couldn't pay out: its line opens the
+ * sheets that add the trustline back, and Withdraw turns on once balances
+ * show it.
  *
  * In any other pool the screen shows the position alone, with no tabs: the
  * Overview describes Earn's pool.
@@ -185,6 +191,15 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
   const isFrozen = canDeposit && isPoolFrozen;
 
   const pricedBalances = useBalancesStore((state) => state.pricedBalances);
+  const balances = useBalancesStore((state) => state.balances);
+  // Until this account's balances on this network load, every token would
+  // read as missing its trustline.
+  const hasBalancesLoaded = useBalancesStore(
+    (state) =>
+      state.fetchedPublicKey === account?.publicKey &&
+      state.fetchedNetwork === network,
+  );
+  const trustlinePromptRef = useRef<BottomSheetModal>(null);
   const transactionFee = useTransactionSettingsStore(
     (state) => state.transactionFee,
   );
@@ -270,11 +285,15 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
   const tokenName = getPositionRowName(row);
   const sidePadding = pxValue(DEFAULT_PADDING);
   const hasFooter = canDeposit || isEarnWithdrawAvailable;
+  const isTrustlineMissing = isWithdrawTrustlineMissing({
+    identity: hasBalancesLoaded ? row : null,
+    balances,
+  });
   const withdrawView = getTokenWithdrawView({
     state: withdrawState,
     isFrozen,
     isDepositOffered: canDeposit,
-    isTrustlineMissing: false,
+    isTrustlineMissing,
   });
   const openFrozenSheetFromRow = () =>
     openFrozenSheet(POOL_FROZEN_INFO_SOURCE.POSITION_ROW);
@@ -300,6 +319,16 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
 
   const { alert } = withdrawView;
   const getWithdrawLine = () => {
+    if (withdrawView.line === "trustline") {
+      return (
+        <PositionNoticeLine
+          icon="info"
+          text={t("earnWithdraw.line.addTrustline", { code: row.code })}
+          onPress={() => trustlinePromptRef.current?.present()}
+          testID="token-position-withdraw-line"
+        />
+      );
+    }
     if (withdrawView.line === "frozen") {
       return <PoolFrozenNotice onPress={openFrozenSheetFromRow} />;
     }
@@ -519,6 +548,23 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
         modalRef={liquiditySheetRef}
         params={liquiditySheetParams}
       />
+      {isEarnWithdrawAvailable && isTrustlineMissing && row.issuer ? (
+        <AddTrustlineSheets
+          promptRef={trustlinePromptRef}
+          account={account}
+          network={network}
+          token={{ code: row.code, issuer: row.issuer }}
+          promptTitle={t("earnWithdraw.trustlinePrompt.title", {
+            code: row.code,
+          })}
+          promptBody={t("earnWithdraw.trustlinePrompt.body", {
+            code: row.code,
+          })}
+          promptButton={t("earnWithdraw.trustlinePrompt.button", {
+            code: row.code,
+          })}
+        />
+      ) : null}
     </BaseLayout>
   );
 };

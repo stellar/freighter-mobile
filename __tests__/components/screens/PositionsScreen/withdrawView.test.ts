@@ -1,9 +1,16 @@
 import {
+  FOO_CONTRACT,
+  USDC_ISSUER,
+  pricedUsdcBalance,
+} from "__tests__/support/positionFixtures";
+import {
   TokenWithdrawView,
   getInfoSheetForState,
   getPoolRowWithdrawLabel,
   getTokenWithdrawView,
+  isWithdrawTrustlineMissing,
 } from "components/screens/PositionsScreen/helpers/withdrawView";
+import { BalanceMap } from "config/types";
 import { WithdrawState } from "helpers/blendLiquidity";
 
 interface ViewCase {
@@ -178,5 +185,52 @@ describe("getInfoSheetForState", () => {
     ["unavailable", "unavailable"],
   ])("explains a %s token with the %s sheet", (state, sheet) => {
     expect(getInfoSheetForState(state)).toBe(sheet);
+  });
+});
+
+describe("isWithdrawTrustlineMissing", () => {
+  const usdc = { code: "USDC", issuer: USDC_ISSUER, isNative: false };
+  /** The account trusts USDC and holds none of it. */
+  const trustsUsdc = pricedUsdcBalance(0) as unknown as BalanceMap;
+
+  it("is missing for a classic token the balances don't list", () => {
+    expect(isWithdrawTrustlineMissing({ identity: usdc, balances: {} })).toBe(
+      true,
+    );
+  });
+
+  it("isn't for a classic token the account trusts, even holding none", () => {
+    expect(
+      isWithdrawTrustlineMissing({ identity: usdc, balances: trustsUsdc }),
+    ).toBe(false);
+  });
+
+  it("needs the trustline to the token's own issuer", () => {
+    const otherUsdc = {
+      code: "USDC",
+      issuer: "GAZAJVMMEWVIQRP6RXQYTVAITE7SC2CBHALQTVW2N4DYBYPWZUH5VJGG",
+      isNative: false,
+    };
+
+    expect(
+      isWithdrawTrustlineMissing({ identity: otherUsdc, balances: trustsUsdc }),
+    ).toBe(true);
+  });
+
+  it.each<[string, { code: string; issuer?: string; isNative: boolean }]>([
+    ["native XLM", { code: "XLM", isNative: true }],
+    ["a token with no issuer", { code: "FOO", isNative: false }],
+    [
+      "a contract-only token",
+      { code: "FOO", issuer: FOO_CONTRACT, isNative: false },
+    ],
+  ])("never asks for %s", (_name, identity) => {
+    expect(isWithdrawTrustlineMissing({ identity, balances: {} })).toBe(false);
+  });
+
+  it("asks nothing without the token's identity", () => {
+    expect(isWithdrawTrustlineMissing({ identity: null, balances: {} })).toBe(
+      false,
+    );
   });
 });

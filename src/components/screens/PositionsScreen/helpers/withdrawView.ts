@@ -1,3 +1,5 @@
+import { StrKey } from "@stellar/stellar-sdk";
+import { BalanceMap } from "config/types";
 import { WithdrawState } from "helpers/blendLiquidity";
 
 /**
@@ -91,6 +93,36 @@ export const getTokenWithdrawView = ({
     isWithdrawDisabled: state === "unavailable" || isTrustlineMissing,
     isWithdrawPrimary: !isDepositOffered || isFrozen,
   };
+};
+
+/**
+ * Whether the account lacks the trustline a token's withdrawal pays into, so
+ * the pool can't pay it out (the token contract's `#13`). Only a classic
+ * token needs one: native XLM and contract-only tokens never do. The token
+ * is classic when its issuer is a G… account, and its trustline is the
+ * balance `CODE:ISSUER`, which shows even with nothing held.
+ *
+ * @param p.identity The position row's token, or null to skip the check,
+ *   e.g. while the account's balances haven't loaded.
+ * @param p.balances The balances store's map for the account.
+ */
+export const isWithdrawTrustlineMissing = ({
+  identity,
+  balances,
+}: {
+  identity: { code: string; issuer?: string; isNative: boolean } | null;
+  balances: BalanceMap;
+}): boolean => {
+  if (
+    !identity ||
+    identity.isNative ||
+    !identity.issuer ||
+    !StrKey.isValidEd25519PublicKey(identity.issuer)
+  ) {
+    return false;
+  }
+
+  return !(`${identity.code}:${identity.issuer}` in balances);
 };
 
 /**

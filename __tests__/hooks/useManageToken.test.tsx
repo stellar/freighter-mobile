@@ -90,6 +90,31 @@ describe("useManageToken", () => {
     expect(mockBottomSheetAdd.current.dismiss).toHaveBeenCalled();
   });
 
+  it("adds with the fee it's given", async () => {
+    const { result } = renderHook(() =>
+      useManageToken({
+        account: null,
+        network: NETWORKS.TESTNET,
+        bottomSheetRefAdd: mockBottomSheetAdd,
+        token: mockToken,
+        fee: "0.00025",
+      }),
+    );
+
+    await act(async () => {
+      await result.current.addToken();
+    });
+
+    expect(mockAddToken).toHaveBeenCalledWith({
+      tokenCode: mockCode,
+      decimals: mockDecimals,
+      issuer: mockIssuer,
+      name: mockName,
+      tokenType: TokenTypeWithCustomToken.CREDIT_ALPHANUM4,
+      fee: "0.00025",
+    });
+  });
+
   it("should call removeToken and dismiss bottom sheet", async () => {
     const { result } = renderHook(() =>
       useManageToken({

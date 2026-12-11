@@ -3,11 +3,22 @@
  * and buildChangeTrustOperation helper.
  * This test uses the actual functions from stellar.ts
  */
-import { Asset as SdkToken, Horizon, Operation } from "@stellar/stellar-sdk";
-import { MIN_TRANSACTION_FEE, NETWORKS } from "config/constants";
+import {
+  Account,
+  Asset as SdkToken,
+  Horizon,
+  Operation,
+  TransactionBuilder,
+} from "@stellar/stellar-sdk";
+import {
+  MIN_TRANSACTION_FEE,
+  NETWORKS,
+  mapNetworkToNetworkDetails,
+} from "config/constants";
 import { FeePriority, NetworkCongestion } from "config/types";
 import {
   buildChangeTrustOperation,
+  buildChangeTrustTx,
   calculateBackoffDelay,
   getNetworkFees,
   getTransactionDetails,
@@ -208,6 +219,61 @@ describe("buildChangeTrustOperation", () => {
     expect(parseFloat((decoded as any).limit)).toBe(0);
     expect((decoded as any).line.code).toBe("USDC");
     expect((decoded as any).line.issuer).toBe(ISSUER);
+  });
+});
+
+describe("buildChangeTrustTx", () => {
+  const PUBLIC_KEY = "GAZAJVMMEWVIQRP6RXQYTVAITE7SC2CBHALQTVW2N4DYBYPWZUH5VJGG";
+  const ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const { networkPassphrase } = mapNetworkToNetworkDetails(NETWORKS.TESTNET);
+
+  /** The base fee, in stroops, a built transaction signs with. */
+  const signedFee = (xdr: string) =>
+    TransactionBuilder.fromXdr(xdr, networkPassphrase).fee;
+
+  beforeEach(() => {
+    jest
+      .spyOn(Horizon.Server.prototype, "loadAccount")
+      .mockResolvedValue(new Account(PUBLIC_KEY, "1") as never);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("signs with the fee it's given, reading no fee stats", async () => {
+    const feeStats = jest
+      .spyOn(Horizon.Server.prototype, "feeStats")
+      .mockRejectedValue(new Error("fee stats read"));
+
+    const xdr = await buildChangeTrustTx({
+      network: NETWORKS.TESTNET,
+      publicKey: PUBLIC_KEY,
+      tokenIdentifier: `USDC:${ISSUER}`,
+      fee: "0.00025",
+    });
+
+    expect(signedFee(xdr)).toBe("2500");
+    expect(feeStats).not.toHaveBeenCalled();
+  });
+
+  it("signs with the network's recommended fee when it's given none", async () => {
+    const feeStats = jest
+      .spyOn(Horizon.Server.prototype, "feeStats")
+      .mockResolvedValue({
+        ledger_capacity_usage: "0.2",
+        max_fee: { p10: "300", p50: "1000", p90: "10000" },
+      } as never);
+
+    const xdr = await buildChangeTrustTx({
+      network: NETWORKS.TESTNET,
+      publicKey: PUBLIC_KEY,
+      tokenIdentifier: `USDC:${ISSUER}`,
+    });
+
+    expect(feeStats).toHaveBeenCalledTimes(1);
+    // Low congestion: the p10 fee.
+    expect(signedFee(xdr)).toBe("300");
   });
 });
 
