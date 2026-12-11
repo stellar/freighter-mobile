@@ -25,6 +25,7 @@ import {
   useIsEarnDepositAvailable,
 } from "components/screens/PositionsScreen/hooks/useEarnAvailability";
 import { useEarnEntry } from "components/screens/PositionsScreen/hooks/useEarnEntry";
+import { useHomeRestrictedPool } from "components/screens/PositionsScreen/hooks/useHomeRestrictedPool";
 import {
   useAwaitedPositionChangeFollow,
   useBlendCatalogs,
@@ -221,6 +222,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
       modalRef: frozenSheetRef,
       open: openFrozenSheet,
     } = usePoolFrozenSheet(useEarnPool());
+    const { restrictedPoolId, refresh: refreshRestrictedPool } =
+      useHomeRestrictedPool({ publicKey: account?.publicKey, network });
     useAwaitedPositionChangeFollow({
       publicKey: account?.publicKey,
       network,
@@ -392,6 +395,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
             onPoolPress={handlePoolPress}
             onDepositPress={handlePositionsDepositPress}
             onStartEarningPress={handleStartEarningPress}
+            restrictedPoolId={restrictedPoolId}
           />
         ) : undefined,
       [
@@ -400,6 +404,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
         handlePoolPress,
         handlePositionsDepositPress,
         handleStartEarningPress,
+        restrictedPoolId,
       ],
     );
 
@@ -450,6 +455,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
           areBlendCatalogsNeeded
             ? fetchEarnOptions(network)
             : Promise.resolve(),
+          // The liquidity of a frozen Earn pool, for its Restricted badge.
+          refreshRestrictedPool(),
           Promise.resolve(fetchActiveSessions(account.publicKey, network)),
           // Refresh the manage-accounts sheet's per-account USD totals too,
           // so a pull-to-refresh reflects transfers between own accounts.
@@ -479,6 +486,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
       areBlendCatalogsNeeded,
       fetchPools,
       fetchEarnOptions,
+      refreshRestrictedPool,
       fetchActiveSessions,
       fetchAccountsFiatTotals,
       allAccounts,

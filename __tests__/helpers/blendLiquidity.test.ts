@@ -160,6 +160,10 @@ describe("isPoolRestricted", () => {
     expect(isPoolRestricted(true, ["normal"])).toBe(false);
   });
 
+  it("is true for a frozen pool with a limited token", () => {
+    expect(isPoolRestricted(true, ["limited"])).toBe(true);
+  });
+
   it("is true for a frozen pool with an unavailable token", () => {
     expect(isPoolRestricted(true, ["normal", "unavailable"])).toBe(true);
   });

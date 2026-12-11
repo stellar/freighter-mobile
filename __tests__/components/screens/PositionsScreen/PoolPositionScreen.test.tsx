@@ -1,5 +1,14 @@
-import { act, cleanup, fireEvent, within } from "@testing-library/react-native";
-import { resetMockSheets } from "__tests__/support/bottomSheetMock";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react-native";
+import {
+  findMockSheet,
+  resetMockSheets,
+} from "__tests__/support/bottomSheetMock";
 import {
   expectFrozenSheetOpened,
   findFrozenSheet,
@@ -8,6 +17,7 @@ import {
   NATIVE_SAC,
   OTHER_POOL_ID,
   POOL_ID,
+  USDC_SAC,
   catalogPool,
   poolPosition,
   supplyRow,
@@ -21,6 +31,8 @@ import {
   setPoolsCatalog,
 } from "__tests__/support/positionsStore";
 import { PoolPositionScreen } from "components/screens/PositionsScreen";
+import { WithdrawLiquidityBottomSheet } from "components/screens/PositionsScreen/components/WithdrawLiquidityBottomSheet";
+import { readWithdrawAvailable } from "components/screens/PositionsScreen/helpers/withdrawLiquidity";
 import { useBlendCatalogs } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
 import { getThemeColors } from "config/colors";
 import { DEFAULT_PADDING, NETWORKS } from "config/constants";
@@ -34,6 +46,7 @@ import { useRemoteConfigStore } from "ducks/remoteConfig";
 import { pxValue } from "helpers/dimensions";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
+import { StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { trackPositionsRowSelected } from "services/analytics/positions";
 
@@ -45,9 +58,20 @@ jest.mock("hooks/useGetActiveAccount", () => ({
 // Refreshing runs on focus, which needs a navigator.
 jest.mock("components/screens/PositionsScreen/hooks/usePositionsRefresh");
 jest.mock("services/analytics/positions");
+jest.mock(
+  "components/screens/PositionsScreen/helpers/withdrawLiquidity",
+  () => ({
+    ...jest.requireActual(
+      "components/screens/PositionsScreen/helpers/withdrawLiquidity",
+    ),
+    readWithdrawAvailable: jest.fn(),
+  }),
+);
 jest.mock("components/BottomSheet", () =>
   jest.requireActual("__tests__/support/bottomSheetMock"),
 );
+
+const mockRead = readWithdrawAvailable as jest.Mock;
 
 const { track: mockTrack } = jest.requireMock("services/analytics/core");
 
@@ -489,6 +513,230 @@ describe("PoolPositionScreen", () => {
     expect(useBlendCatalogs).toHaveBeenLastCalledWith({
       network: NETWORKS.PUBLIC,
       isNeeded: false,
+    });
+  });
+
+  // What the pool can pay out is read once on open and on the pull, and shown
+  // on the rows. A frozen pool where a token is limited is restricted.
+  describe("withdraw liquidity", () => {
+    const LIMITED = BigInt("2800000000");
+    const flush = () => act(async () => {});
+    const subtitle = (screen: ReturnType<typeof renderScreen>) =>
+      screen.getByTestId("position-row-USDC-subtitle");
+
+    beforeEach(() => {
+      useRemoteConfigStore.setState({ earn_withdraw: true });
+      mockRead.mockResolvedValue(LIMITED);
+      setLoadedPositions();
+    });
+
+    it("reads once per row on open, and again for neither a re-render nor the same tokens", async () => {
+      const screen = renderScreen();
+      await flush();
+
+      expect(mockRead).toHaveBeenCalledTimes(1);
+      expect(mockRead).toHaveBeenCalledWith(
+        expect.objectContaining({
+          poolId: POOL_ID,
+          assetId: USDC_SAC,
+          publicKey: "GACCOUNT",
+        }),
+      );
+
+      screen.rerender(
+        <PoolPositionScreen
+          navigation={navigation as never}
+          route={{ key: "pool-route", params: { poolId: POOL_ID } } as never}
+        />,
+      );
+      // The same token, with a new amount.
+      act(() => {
+        setLoadedPositions([
+          poolPosition({ supply: [supplyRow({ totalTokens: "5101223000" })] }),
+        ]);
+      });
+      await flush();
+
+      expect(mockRead).toHaveBeenCalledTimes(1);
+    });
+
+    it("labels a limited row in amber, and opens no sheet", async () => {
+      const screen = renderScreen();
+      await flush();
+
+      expect(subtitle(screen)).toHaveTextContent("Limited withdrawals");
+      expect(StyleSheet.flatten(subtitle(screen).props.style).color).toBe(
+        getThemeColors(DEFAULT_COLOR_SCHEME).amber[11],
+      );
+      expect(screen.queryByTestId("withdraw-liquidity-sheet")).toBeNull();
+    });
+
+    it("labels a row with nothing to withdraw", async () => {
+      mockRead.mockResolvedValue(BigInt(0));
+
+      const screen = renderScreen();
+      await flush();
+
+      expect(subtitle(screen)).toHaveTextContent("Withdrawals unavailable");
+    });
+
+    it("keeps a normal row's APY", async () => {
+      mockRead.mockResolvedValue(BigInt("5001223000"));
+
+      const screen = renderScreen();
+      await flush();
+
+      expect(subtitle(screen)).toHaveTextContent("16.94% APY");
+    });
+
+    it("reads nothing and labels nothing while earn_withdraw is off", async () => {
+      useRemoteConfigStore.setState({ earn_withdraw: false });
+
+      const screen = renderScreen();
+      await flush();
+
+      expect(mockRead).not.toHaveBeenCalled();
+      expect(subtitle(screen)).toHaveTextContent("16.94% APY");
+    });
+
+    describe("in Earn's frozen pool, with a limited token", () => {
+      beforeEach(() => {
+        useRemoteConfigStore.setState({ earn_deposit: true });
+        setPoolsCatalog([catalogPool({ status: "FROZEN" })]);
+      });
+
+      it("shows the restricted alert above the tokens, in place of the frozen notice", async () => {
+        const screen = renderScreen();
+        await flush();
+
+        expect(
+          screen.getByText("Deposits and withdrawals restrictions"),
+        ).toBeTruthy();
+        expect(
+          screen.getByText(
+            "Deposits are temporarily unavailable. Withdrawals may be limited or unavailable for some tokens.",
+          ),
+        ).toBeTruthy();
+        expect(screen.queryByText("View details")).toBeNull();
+        expect(
+          screen
+            .getAllByText(
+              /^(Deposits and withdrawals restrictions|Supplied tokens)$/,
+            )
+            .map((node) => node.props.children),
+        ).toEqual(["Deposits and withdrawals restrictions", "Supplied tokens"]);
+        expect(screen.queryByTestId("earn-pool-frozen-notice")).toBeNull();
+        expect(screen.getByTestId("pool-position-deposit")).toBeDisabled();
+      });
+
+      it("explains it in a sheet when pressed", async () => {
+        const screen = renderScreen();
+        await flush();
+
+        fireEvent.press(screen.getByTestId("pool-position-restricted-alert"));
+
+        expect(
+          findMockSheet(WithdrawLiquidityBottomSheet)?.ref.present,
+        ).toHaveBeenCalledTimes(1);
+        expect(
+          screen.getByText("Why are deposits and withdrawals restricted?"),
+        ).toBeTruthy();
+      });
+
+      it("shows today's notice when every token withdraws in full", async () => {
+        mockRead.mockResolvedValue(BigInt("5001223000"));
+
+        const screen = renderScreen();
+        await flush();
+
+        expect(screen.getByTestId("earn-pool-frozen-notice")).toBeTruthy();
+        expect(
+          screen.queryByTestId("pool-position-restricted-alert"),
+        ).toBeNull();
+      });
+
+      it("shows today's notice while deposits are off, whatever the liquidity", async () => {
+        useRemoteConfigStore.setState({ earn_deposit: false });
+
+        const screen = renderScreen();
+        await flush();
+
+        expect(screen.getByTestId("earn-pool-frozen-notice")).toBeTruthy();
+        expect(
+          screen.queryByTestId("pool-position-restricted-alert"),
+        ).toBeNull();
+      });
+    });
+
+    it("labels a limited row of another pool, with no alert", async () => {
+      setLoadedPositions([poolPosition({ poolId: OTHER_POOL_ID })]);
+
+      const screen = renderScreen(OTHER_POOL_ID);
+      await flush();
+
+      expect(subtitle(screen)).toHaveTextContent("Limited withdrawals");
+      expect(screen.queryByTestId("pool-position-restricted-alert")).toBeNull();
+    });
+
+    describe("pull to refresh", () => {
+      const { fetchPositions, fetchPools } = usePositionsStore.getState();
+      const { fetchAccountHistory } = useHistoryStore.getState();
+
+      beforeEach(() => {
+        usePositionsStore.setState({
+          fetchPositions: jest.fn().mockResolvedValue(null),
+          fetchPools: jest.fn().mockResolvedValue(true),
+        });
+        useHistoryStore.setState({
+          fetchAccountHistory: jest.fn().mockResolvedValue(undefined),
+        });
+      });
+
+      afterEach(() => {
+        cleanup();
+        usePositionsStore.setState({ fetchPositions, fetchPools });
+        useHistoryStore.setState({ fetchAccountHistory });
+      });
+
+      const refreshControl = (screen: ReturnType<typeof renderScreen>) =>
+        screen.getByTestId("pool-position-screen").props.refreshControl.props;
+
+      it("reads the liquidity again with today's refresh, spinning until both settle", async () => {
+        const screen = renderScreen();
+        await flush();
+        expect(mockRead).toHaveBeenCalledTimes(1);
+
+        let finishRead: (value: bigint) => void = () => {};
+        mockRead.mockReturnValue(
+          new Promise<bigint>((resolve) => {
+            finishRead = resolve;
+          }),
+        );
+        act(() => {
+          refreshControl(screen).onRefresh();
+        });
+        await flush();
+
+        expect(usePositionsStore.getState().fetchPositions).toHaveBeenCalled();
+        expect(mockRead).toHaveBeenCalledTimes(2);
+        // Today's reads have ended and the spinner's delay has run out, but
+        // the liquidity read is still going.
+        await act(async () => {
+          await new Promise((resolve) => {
+            setTimeout(resolve, 1200);
+          });
+        });
+        expect(refreshControl(screen).refreshing).toBe(true);
+
+        await act(async () => {
+          finishRead(LIMITED);
+          await Promise.resolve();
+        });
+        await waitFor(
+          () => expect(refreshControl(screen).refreshing).toBe(false),
+          { timeout: 2500 },
+        );
+      });
     });
   });
 });

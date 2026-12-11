@@ -2,6 +2,7 @@ import { Address, Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
 import { OTHER_POOL_ID, USDC_SAC } from "__tests__/support/positionFixtures";
 import { BLEND_FIXED_POOL_IDS } from "config/blend";
 import { NETWORKS, mapNetworkToNetworkDetails } from "config/constants";
+import { logger } from "config/logger";
 import { freighterBackendV2, simulateTransaction } from "services/backend";
 import {
   getBlendEarnOptions,
@@ -10,6 +11,15 @@ import {
   getBlendSuppliedTokens,
   readBlendReserve,
 } from "services/blend";
+
+jest.mock("config/logger", () => ({
+  logger: {
+    error: jest.fn(),
+    warn: jest.fn(),
+    info: jest.fn(),
+    debug: jest.fn(),
+  },
+}));
 
 jest.mock("services/backend", () => ({
   freighterBackendV2: { get: jest.fn(), post: jest.fn() },
@@ -602,8 +612,28 @@ describe("readBlendReserve", () => {
     await expect(readBlendReserve(args)).resolves.toBeNull();
   });
 
-  it("returns null when the simulation has no result", async () => {
+  it("returns null, without logging, when the simulation has no result", async () => {
     mockSimulate.mockResolvedValue({ simulationResponse: {} });
     await expect(readBlendReserve(args)).resolves.toBeNull();
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it("logs nothing for a failed request", async () => {
+    mockSimulate.mockRejectedValue(new Error("boom"));
+    await readBlendReserve(args);
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it("logs once when the answer isn't the expected shape", async () => {
+    mockSimulate.mockResolvedValue({
+      simulationResponse: { result: { retval: { vec: [] } } },
+    });
+    await expect(readBlendReserve(args)).resolves.toBeNull();
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledWith(
+      "readBlendReserve",
+      expect.any(String),
+      expect.any(Error),
+    );
   });
 });

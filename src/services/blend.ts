@@ -315,7 +315,8 @@ export const getBlendSuppliedTokens = async ({
  * `get_reserve`, which accrues interest up to the current ledger. Any
  * account works as the source, so none is loaded. Null when the read fails
  * or the answer isn't the expected shape: the liquidity is then unknown. A
- * failed read is expected, so it isn't logged as an error.
+ * failed read is expected, so it isn't logged; an answer that arrives in the
+ * wrong shape is, once, as the format changing is a bug to know about.
  */
 export const readBlendReserve = async ({
   poolId,
@@ -354,7 +355,18 @@ export const readBlendReserve = async ({
       network_passphrase: networkPassphrase,
     });
 
-    return parseReserveRetval(response?.simulationResponse?.result?.retval);
+    const retval = response?.simulationResponse?.result?.retval;
+    const reserve = parseReserveRetval(retval);
+    // An answer that is there but unreadable means the backend's format
+    // changed. A missing one is a failed read, which stays silent.
+    if (!reserve && retval !== undefined && retval !== null) {
+      logger.error(
+        "readBlendReserve",
+        "Unexpected get_reserve answer",
+        new Error("get_reserve returned a retval of an unexpected shape"),
+      );
+    }
+    return reserve;
   } catch {
     return null;
   }

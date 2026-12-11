@@ -71,8 +71,11 @@ export const useWithdrawLiquidity = ({
     }
   }, [isEnabled, poolId, publicKey, network]);
 
+  // Keeps the state it has when it's already empty, so mounting renders once.
   useEffect(() => {
-    setAvailableByAsset({});
+    setAvailableByAsset((previous) =>
+      Object.keys(previous).length === 0 ? previous : {},
+    );
   }, [poolId, publicKey, network]);
 
   useEffect(() => {

@@ -119,11 +119,14 @@ export const getWithdrawState = (
   return availableRaw > BigInt(0) ? "limited" : "unavailable";
 };
 
-/** A frozen pool where some token can't be withdrawn at all. */
+/**
+ * A frozen pool where some token can't be withdrawn in full: limited or
+ * unavailable.
+ */
 export const isPoolRestricted = (
   isFrozen: boolean,
   states: WithdrawState[],
-): boolean => isFrozen && states.includes("unavailable");
+): boolean => isFrozen && states.some((state) => state !== "normal");
 
 /** A display amount in the token's smallest unit, rounded down. */
 export const toRawAmount = (amount: string, decimals: number): bigint =>

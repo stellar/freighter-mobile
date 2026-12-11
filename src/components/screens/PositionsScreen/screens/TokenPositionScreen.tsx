@@ -6,7 +6,10 @@ import {
   PoolFrozenSheet,
   usePoolFrozenSheet,
 } from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
-import { PoolFrozenNotice } from "components/screens/EarnScreen/components/PoolFrozenNotice";
+import {
+  PoolFrozenNotice,
+  PositionNoticeLine,
+} from "components/screens/EarnScreen/components/PoolFrozenNotice";
 import {
   formatAccountUsd,
   formatRate,
@@ -20,6 +23,12 @@ import {
   PositionTokenLine,
   useGainColor,
 } from "components/screens/PositionsScreen/components/PositionParts";
+import { PositionWarningAlert } from "components/screens/PositionsScreen/components/PositionWarningAlert";
+import {
+  WithdrawInfoSheet,
+  WithdrawLiquiditySheet,
+  useWithdrawLiquiditySheet,
+} from "components/screens/PositionsScreen/components/WithdrawLiquidityBottomSheet";
 import {
   formatPositionGain,
   getGainTone,
@@ -33,7 +42,11 @@ import {
   getGainPercent,
   getPositionSummary,
 } from "components/screens/PositionsScreen/helpers/positionSummaries";
-import { getTokenWithdrawView } from "components/screens/PositionsScreen/helpers/withdrawView";
+import { getRowRawAmounts } from "components/screens/PositionsScreen/helpers/withdrawLiquidity";
+import {
+  getInfoSheetForState,
+  getTokenWithdrawView,
+} from "components/screens/PositionsScreen/helpers/withdrawView";
 import { useCatalogPool } from "components/screens/PositionsScreen/hooks/useCatalogPool";
 import { useCloseWhenGone } from "components/screens/PositionsScreen/hooks/useCloseWhenGone";
 import {
@@ -46,6 +59,7 @@ import {
 } from "components/screens/PositionsScreen/hooks/useEarnEntry";
 import { usePoolPosition } from "components/screens/PositionsScreen/hooks/usePoolPosition";
 import { usePositionPullRefresh } from "components/screens/PositionsScreen/hooks/usePositionPullRefresh";
+import { useWithdrawLiquidity } from "components/screens/PositionsScreen/hooks/useWithdrawLiquidity";
 import Icon from "components/sds/Icon";
 import Tabs from "components/sds/Tabs";
 import { isEarnSupportedPool } from "config/blend";
@@ -53,15 +67,18 @@ import { DEFAULT_PADDING } from "config/constants";
 import { ROOT_NAVIGATOR_ROUTES, RootStackParamList } from "config/routes";
 import { useBalancesStore } from "ducks/balances";
 import { useTransactionSettingsStore } from "ducks/transactionSettings";
+import { getWithdrawState, getWithdrawableRaw } from "helpers/blendLiquidity";
 import { pxValue } from "helpers/dimensions";
 import {
   NO_FIAT_VALUE,
+  formatBigNumberForDisplay,
   formatFiatOrUnknown,
   formatTokenOrUnknown,
+  toWholeUnits,
 } from "helpers/formatAmount";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   LayoutChangeEvent,
   RefreshControl,
@@ -209,10 +226,33 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
     setCtaHeight(event.nativeEvent.layout.height);
   }, []);
 
+  // The token's own liquidity, read once on open and again on the pull.
+  const totalRaw = row ? getRowRawAmounts(row).totalRaw : null;
+  const assets = useMemo(
+    () => (totalRaw === null ? [] : [{ assetId, totalRaw }]),
+    [assetId, totalRaw],
+  );
+  const { availableByAsset, refresh: refreshLiquidity } = useWithdrawLiquidity({
+    poolId,
+    publicKey: account?.publicKey,
+    network,
+    assets,
+    isEnabled: isEarnWithdrawAvailable,
+  });
+  const availableRaw = availableByAsset[assetId];
+  const withdrawState =
+    totalRaw === null ? "normal" : getWithdrawState(totalRaw, availableRaw);
+  const {
+    modalRef: liquiditySheetRef,
+    params: liquiditySheetParams,
+    open: openLiquiditySheet,
+  } = useWithdrawLiquiditySheet();
+
   const { isRefreshing, refresh } = usePositionPullRefresh({
     publicKey: account?.publicKey,
     network,
     readsCatalog: isEarnPool,
+    alsoRefresh: refreshLiquidity,
   });
 
   if (!position || !row) {
@@ -230,20 +270,55 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
   const tokenName = getPositionRowName(row);
   const sidePadding = pxValue(DEFAULT_PADDING);
   const hasFooter = canDeposit || isEarnWithdrawAvailable;
-  // The pool's liquidity isn't read here yet, so the token reads as fully
-  // withdrawable.
   const withdrawView = getTokenWithdrawView({
-    state: "normal",
+    state: withdrawState,
     isFrozen,
     isDepositOffered: canDeposit,
     isTrustlineMissing: false,
   });
   const openFrozenSheetFromRow = () =>
     openFrozenSheet(POOL_FROZEN_INFO_SOURCE.POSITION_ROW);
-  const withdrawLine =
-    withdrawView.line === "frozen" ? (
-      <PoolFrozenNotice onPress={openFrozenSheetFromRow} />
-    ) : null;
+  // In whole tokens, with every decimal the token has: a limit shown rounded
+  // could read as more than can be withdrawn.
+  const formatLiquidity = (raw: bigint) =>
+    `${formatBigNumberForDisplay(toWholeUnits(raw, row.decimals ?? 0), {
+      decimalPlaces: row.decimals ?? 0,
+      useGrouping: true,
+    })} ${row.code}`;
+  const explainLiquidity = (sheet: WithdrawInfoSheet) =>
+    openLiquiditySheet({
+      sheet,
+      source: "token_screen",
+      poolId,
+      assetCode: row.code,
+      totalText: totalRaw === null ? undefined : formatLiquidity(totalRaw),
+      availableText:
+        totalRaw === null
+          ? undefined
+          : formatLiquidity(getWithdrawableRaw(totalRaw, availableRaw)),
+    });
+
+  const { alert } = withdrawView;
+  const getWithdrawLine = () => {
+    if (withdrawView.line === "frozen") {
+      return <PoolFrozenNotice onPress={openFrozenSheetFromRow} />;
+    }
+    if (
+      withdrawView.line === "limited" ||
+      withdrawView.line === "unavailable"
+    ) {
+      return (
+        <PositionNoticeLine
+          icon="info"
+          text={t(`earnWithdraw.line.${withdrawView.line}`)}
+          onPress={() => explainLiquidity(getInfoSheetForState(withdrawState))}
+          testID="token-position-withdraw-line"
+        />
+      );
+    }
+    return null;
+  };
+  const withdrawLine = getWithdrawLine();
 
   return (
     <BaseLayout
@@ -265,7 +340,24 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
         }
         testID="token-position-screen"
       >
-        <View style={{ paddingHorizontal: sidePadding }}>
+        <View className="gap-[16px]" style={{ paddingHorizontal: sidePadding }}>
+          {alert ? (
+            <PositionWarningAlert
+              title={t(
+                alert === "restricted"
+                  ? "earnWithdraw.alert.restrictedTitle"
+                  : "earnWithdraw.alert.unavailableTitle",
+              )}
+              body={t(
+                alert === "restricted"
+                  ? "earnWithdraw.alert.restrictedTokenBody"
+                  : "earnWithdraw.alert.unavailableBody",
+              )}
+              linkText={t("common.viewDetails")}
+              onPress={() => explainLiquidity(alert)}
+              testID="token-position-restricted-alert"
+            />
+          ) : null}
           <PositionFigures
             mark={<TokenIcon token={token} />}
             total={formatAccountUsd(summary.currentBalanceUsd)}
@@ -423,6 +515,10 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
         />
       ) : null}
       <PoolFrozenSheet modalRef={frozenSheetRef} />
+      <WithdrawLiquiditySheet
+        modalRef={liquiditySheetRef}
+        params={liquiditySheetParams}
+      />
     </BaseLayout>
   );
 };
