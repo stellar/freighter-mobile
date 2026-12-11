@@ -400,4 +400,24 @@ describe("useSecureClipboard", () => {
       expect(mockNativeClearString).toHaveBeenCalled();
     });
   });
+
+  it("flags the paste as a system prompt while reading the clipboard", async () => {
+    const calls: string[] = [];
+    (NativeModules as Record<string, unknown>).PrivacyShield = {
+      setSystemPromptActive: jest.fn((active: boolean) => {
+        calls.push(`native:${active}`);
+        return Promise.resolve();
+      }),
+    };
+    mockNativeGetString.mockImplementationOnce(() => {
+      calls.push("read");
+      return Promise.resolve("phrase");
+    });
+
+    const { result } = renderHook(() => useSecureClipboard());
+    await result.current.getClipboardText();
+
+    expect(calls).toEqual(["native:true", "read", "native:false"]);
+    (NativeModules as Record<string, unknown>).PrivacyShield = undefined;
+  });
 });

@@ -1,4 +1,5 @@
 import Clipboard from "@react-native-clipboard/clipboard";
+import { withSystemPrompt } from "helpers/privacyShield";
 import useAppTranslation from "hooks/useAppTranslation";
 import { useToast } from "providers/ToastProvider";
 import { useCallback } from "react";
@@ -64,7 +65,12 @@ export const useClipboard = (): UseClipboardResult => {
     [showToast, t],
   );
 
-  const getClipboardText = useCallback(() => Clipboard.getString(), []);
+  // Flagged as a system prompt: iOS may show a paste permission alert, which
+  // would otherwise raise the privacy shield.
+  const getClipboardText = useCallback(
+    () => withSystemPrompt(() => Clipboard.getString()),
+    [],
+  );
 
   return { copyToClipboard, getClipboardText };
 };
