@@ -179,6 +179,23 @@ describe("WithdrawLiquiditySheet", () => {
 
     expect(queryByTestId("withdraw-liquidity-sheet")).toBeNull();
   });
+
+  // gorhom makes a sheet one accessibility element unless it's told
+  // otherwise, which hides its buttons from VoiceOver on iOS.
+  it("lets VoiceOver reach its buttons", () => {
+    const modalRef = React.createRef<BottomSheetModal>();
+    renderWithProviders(
+      <WithdrawLiquiditySheet modalRef={modalRef} params={params()} />,
+    );
+
+    expect(
+      (
+        findMockSheet(WithdrawLiquidityBottomSheet)?.props as {
+          bottomSheetModalProps?: { accessible?: boolean };
+        }
+      ).bottomSheetModalProps?.accessible,
+    ).toBe(false);
+  });
 });
 
 describe("useWithdrawLiquiditySheet", () => {

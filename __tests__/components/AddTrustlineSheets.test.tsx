@@ -2,6 +2,7 @@ import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { act, fireEvent, waitFor } from "@testing-library/react-native";
 import { USDC_ISSUER, USDC_SAC } from "__tests__/support/positionFixtures";
 import { AddTrustlineSheets } from "components/AddTrustlineSheets";
+import { TrustlineInfoBottomSheet } from "components/screens/SwapScreen/components/TrustlineInfoBottomSheet";
 import { NETWORKS } from "config/constants";
 import { ActiveAccount } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
@@ -16,6 +17,9 @@ import { getNetworkFees } from "services/stellar";
 // A sheet shows its content only while presented, as gorhom's modals do.
 // Presenting reports index 0 and dismissing an open sheet reports -1 and
 // then the dismissal, so the component's hand-off logic runs as it would.
+// Each sheet's latest modal props are kept by the component its content
+// renders.
+const mockModalProps = new Map<unknown, { accessible?: boolean } | undefined>();
 jest.mock("components/BottomSheet", () => {
   /* eslint-disable global-require, @typescript-eslint/no-var-requires */
   const ReactModule = require("react");
@@ -30,10 +34,15 @@ jest.mock("components/BottomSheet", () => {
     modalRef: React.Ref<unknown>;
     customContent?: React.ReactNode;
     bottomSheetModalProps?: {
+      accessible?: boolean;
       onChange?: (index: number) => void;
       onDismiss?: () => void;
     };
   }) => {
+    mockModalProps.set(
+      (customContent as React.ReactElement | undefined)?.type,
+      bottomSheetModalProps,
+    );
     const [isOpen, setIsOpen] = ReactModule.useState(false);
     const isOpenRef = ReactModule.useRef(false);
     const modalPropsRef = ReactModule.useRef(bottomSheetModalProps);
@@ -166,6 +175,7 @@ describe("AddTrustlineSheets", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockModalProps.clear();
     mockScanToken.mockResolvedValue(tokenScan("Benign"));
     mockGetNetworkFees.mockResolvedValue({ recommendedFee: FEE_XLM });
     useBalancesStore.setState({
@@ -216,6 +226,19 @@ describe("AddTrustlineSheets", () => {
     await pressAndSettle(getByText("What is a trustline?"));
 
     expect(getByText("This will add a trustline to USDC")).toBeTruthy();
+  });
+
+  // gorhom makes a sheet one accessibility element unless it's told
+  // otherwise, which hides its buttons from VoiceOver on iOS.
+  it("lets VoiceOver reach the trustline sheet's buttons", async () => {
+    const { promptRef, getByText } = renderSheets();
+    await openPrompt(promptRef);
+
+    await pressAndSettle(getByText("What is a trustline?"));
+
+    expect(mockModalProps.get(TrustlineInfoBottomSheet)?.accessible).toBe(
+      false,
+    );
   });
 
   it("opens the add sheet with the token, the reserve, the account, the fee and the token's address", async () => {

@@ -14,6 +14,7 @@ import {
 import { sacTransferTransactionXdr } from "__tests__/support/sacTransferFixtures";
 import BigNumber from "bignumber.js";
 import TransactionSettingsBottomSheet from "components/TransactionSettingsBottomSheet";
+import { SecurityDetailBottomSheet } from "components/blockaid";
 import { EarnWithdrawReviewBottomSheet } from "components/screens/EarnScreen/components/EarnWithdrawReviewBottomSheet";
 import { NotEnoughTokenBottomSheet } from "components/screens/EarnScreen/components/NotEnoughTokenBottomSheet";
 import { decideWithdrawReview } from "components/screens/EarnScreen/helpers/withdrawReview";
@@ -294,6 +295,16 @@ const reviewSheet = () => findMockSheet(EarnWithdrawReviewBottomSheet);
 const reviewProps = () =>
   (reviewSheet()?.props.customContent as React.ReactElement)
     .props as React.ComponentProps<typeof EarnWithdrawReviewBottomSheet>;
+
+const securitySheet = () => findMockSheet(SecurityDetailBottomSheet);
+
+const securityProps = () =>
+  (
+    securitySheet()?.props.customContent as React.ReactElement<{
+      onProceedAnyway: () => void;
+      proceedAnywayText: string;
+    }>
+  ).props;
 
 /** Taps "Review withdraw" for `amount`, the decision being `decision`. */
 const tapReview = async (
@@ -907,11 +918,11 @@ describe("EarnWithdrawAmountScreen", () => {
   });
 
   describe("Confirm", () => {
-    const openNormalReview = async () => {
+    const openNormalReview = async (scanResult: unknown = null) => {
       const screen = await renderAfterRead(null);
       await tapReview(screen, "300", {
         kind: "review",
-        scanResult: null,
+        scanResult,
       });
       return screen;
     };
@@ -1039,6 +1050,54 @@ describe("EarnWithdrawAmountScreen", () => {
       expect(
         mockAnalytics.trackInternalSignedTransactionRejected,
       ).not.toHaveBeenCalled();
+    });
+
+    // Review's security banner opens Blockaid's details over Review.
+    describe("from the security sheet", () => {
+      const openSecuritySheet = () =>
+        act(() => {
+          reviewProps().onSecurityWarningPress();
+        });
+
+      // Review's Confirm, with its biometric prompt, stays the only way to
+      // sign a withdrawal Blockaid couldn't scan.
+      it("only closes it on Continue for an unable-to-scan verdict, signing nothing", async () => {
+        await openNormalReview();
+        openSecuritySheet();
+        expect(securityProps().proceedAnywayText).toBe("Continue");
+
+        act(() => {
+          securityProps().onProceedAnyway();
+        });
+
+        expect(mockSubmit).not.toHaveBeenCalled();
+        expect(securitySheet()?.ref.dismiss).toHaveBeenCalledTimes(1);
+        expect(reviewSheet()?.ref.dismiss).not.toHaveBeenCalled();
+      });
+
+      it("submits once on Confirm anyway for a Malicious verdict, as Review's Confirm does", async () => {
+        await openNormalReview({ validation: { result_type: "Malicious" } });
+        openSecuritySheet();
+        expect(securityProps().proceedAnywayText).toBe("Confirm anyway");
+        const { onProceedAnyway } = securityProps();
+
+        act(() => {
+          onProceedAnyway();
+        });
+        act(() => {
+          onProceedAnyway();
+        });
+
+        expect(mockSubmit).toHaveBeenCalledTimes(1);
+        expect(mockSubmit).toHaveBeenCalledWith(
+          expect.objectContaining({
+            amountText: "300",
+            amountRaw: usdc("300"),
+          }),
+        );
+        expect(reviewSheet()?.ref.dismiss).toHaveBeenCalledTimes(1);
+        expect(securitySheet()?.ref.dismiss).toHaveBeenCalledTimes(1);
+      });
     });
   });
 
