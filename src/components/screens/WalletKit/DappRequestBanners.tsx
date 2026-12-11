@@ -24,9 +24,8 @@ export const DappRequestBanners: React.FC<DappRequestBannersProps> = ({
   const { t } = useAppTranslation();
 
   const securityBannerText = useMemo(() => {
-    if (isMalicious) return t("dappConnectionBottomSheetContent.maliciousFlag");
-    if (isSuspicious)
-      return t("dappConnectionBottomSheetContent.suspiciousFlag");
+    if (isMalicious) return t("blockaid.security.transaction.malicious");
+    if (isSuspicious) return t("blockaid.security.transaction.suspicious");
     if (isExpectedToFail)
       return t("blockaid.security.transaction.expectedToFail");
     if (isUnableToScan) return t("securityWarning.proceedWithCaution");

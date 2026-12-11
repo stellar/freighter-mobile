@@ -1399,6 +1399,7 @@
         "unfundedDestination": "Esta é uma nova conta e precisa de 1 XLM para começar. Qualquer transação para enviar não-XLM para uma conta não financiada falhará.",
         "unfundedDestinationNative": "Esta é uma nova conta e precisa de pelo menos 1 XLM para ser criada. Enviar menos de 1 XLM para criá-la falhará.",
         "malicious": "Esta transação foi marcada como maliciosa",
+        "suspicious": "Esta transação foi marcada como suspeita",
         "warning": "Esta transação foi marcada como aviso",
         "unableToSimulate": "Não foi possível simular a transação",
         "noBalanceChanges": "Nenhuma mudança de saldo detectada"
@@ -1678,6 +1679,9 @@
     "unlimited": "Ilimitado",
     "liquidityPool": "Pool de liquidez",
     "balanceAuthorized": "Saldo autorizado",
-    "balanceUnauthorized": "Saldo não autorizado"
+    "balanceUnauthorized": "Saldo não autorizado",
+    "account": "Conta",
+    "confirmAuthorization": "Confirmar autorização",
+    "authorizationDetails": "Detalhes da autorização"
   }
 }

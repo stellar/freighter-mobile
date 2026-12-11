@@ -3,6 +3,10 @@ import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { xdr as stellarXdr } from "@stellar/stellar-sdk";
 import AddMemoExplanationBottomSheet from "components/AddMemoExplanationBottomSheet";
 import BottomSheet from "components/BottomSheet";
+import {
+  PinnedSlotOutlet,
+  createPinnedSlots,
+} from "components/BottomSheetPinnedSlots";
 import InformationBottomSheet from "components/InformationBottomSheet";
 import { SecurityDetailBottomSheet } from "components/blockaid";
 import { getDisplayableDetails } from "components/screens/SignTransactionDetails/helpers/detailsState";
@@ -15,6 +19,7 @@ import { logger } from "config/logger";
 import { AUTH_STATUS } from "config/types";
 import { useAuthenticationStore } from "ducks/auth";
 import { useDebugStore } from "ducks/debug";
+import { useRemoteConfigStore } from "ducks/remoteConfig";
 import { useTransactionSettingsStore } from "ducks/transactionSettings";
 import {
   useWalletKitStore,
@@ -174,6 +179,39 @@ export const WalletKitProvider: React.FC<WalletKitProviderProps> = ({
   // they skip memo validation and Blockaid transaction scanning
   const isNonTransactionRequest =
     isSignMessageRequest || isSignAuthEntryRequest;
+
+  // The mode is kept while the sheet closes, when the request is already gone.
+  const isStateChangesEnabled = useRemoteConfigStore(
+    (state) => state.sign_state_changes_enabled,
+  );
+  const [isRequestSheetScrollable, setIsRequestSheetScrollable] =
+    useState(false);
+  const showsStateChanges = isStateChangesEnabled && !isSignMessageRequest;
+  if (requestEvent && isRequestSheetScrollable !== showsStateChanges) {
+    setIsRequestSheetScrollable(showsStateChanges);
+  }
+
+  const requestSheetPinnedSlots = useMemo(createPinnedSlots, []);
+  const renderRequestSheetHeader = useCallback(
+    () => (
+      <PinnedSlotOutlet
+        slots={requestSheetPinnedSlots}
+        name="header"
+        className="w-full bg-background-primary px-6 pt-[32px] pb-[16px] gap-[16px]"
+      />
+    ),
+    [requestSheetPinnedSlots],
+  );
+  const renderRequestSheetFooter = useCallback(
+    () => (
+      <PinnedSlotOutlet
+        slots={requestSheetPinnedSlots}
+        name="footer"
+        className="w-full bg-background-primary px-6 pt-[16px] pb-6 gap-[16px]"
+      />
+    ),
+    [requestSheetPinnedSlots],
+  );
 
   /**
    * Validates transaction memo requirements for incoming dApp transaction requests
@@ -1328,11 +1366,21 @@ export const WalletKitProvider: React.FC<WalletKitProviderProps> = ({
           on Android that pan cancels the nested ScrollView's scroll, so
           dragging the payload moves the whole sheet instead of scrolling the
           text. Disabling the content pan for those requests leaves the drag
-          handle (and the Cancel button) to dismiss the sheet. */}
+          handle (and the Cancel button) to dismiss the sheet.
+
+          A sheet that shows state changes can outgrow the screen, so it
+          scrolls, with its header and buttons pinned. */}
       <BottomSheet
         modalRef={dappRequestBottomSheetModalRef}
         analyticsEvent={AnalyticsEvent.VIEW_SIGN_DAPP_TRANSACTION}
         enableContentPanningGesture={!isNonTransactionRequest}
+        scrollable={isRequestSheetScrollable}
+        scrollViewHeaderComponent={
+          isRequestSheetScrollable ? renderRequestSheetHeader : undefined
+        }
+        scrollViewFooterComponent={
+          isRequestSheetScrollable ? renderRequestSheetFooter : undefined
+        }
         bottomSheetModalProps={{
           onDismiss: handleClearDappRequest,
           enableDynamicSizing: true,
@@ -1361,6 +1409,9 @@ export const WalletKitProvider: React.FC<WalletKitProviderProps> = ({
             isMemoMissing={isMemoMissing}
             isUndisplayable={isRequestUndisplayable}
             onDetailsRenderError={handleDetailsRenderError}
+            pinnedSlots={
+              isRequestSheetScrollable ? requestSheetPinnedSlots : undefined
+            }
           />
         }
       />

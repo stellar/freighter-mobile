@@ -14,6 +14,8 @@ import { TouchableOpacity } from "react-native";
 interface DappAuthEntryDetailsButtonProps {
   /** Opens the details sheet, through the ref its owner gave the sheet. */
   onPress: () => void;
+  /** Replaces the default "Authorization Entry Details" text. */
+  label?: string;
 }
 
 /**
@@ -22,7 +24,7 @@ interface DappAuthEntryDetailsButtonProps {
  */
 export const DappAuthEntryDetailsButton: React.FC<
   DappAuthEntryDetailsButtonProps
-> = ({ onPress }) => {
+> = ({ onPress, label }) => {
   const { themeColors } = useColors();
   const { t } = useAppTranslation();
 
@@ -34,7 +36,7 @@ export const DappAuthEntryDetailsButton: React.FC<
     >
       <Icon.List size={16} themeColor="lilac" />
       <Text color={themeColors.lilac[11]}>
-        {t("dappRequestBottomSheetContent.authEntryDetails")}
+        {label ?? t("dappRequestBottomSheetContent.authEntryDetails")}
       </Text>
     </TouchableOpacity>
   );

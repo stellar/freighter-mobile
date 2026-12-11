@@ -1,5 +1,10 @@
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
+import { PinnedSlot, PinnedSlots } from "components/BottomSheetPinnedSlots";
 import { List } from "components/List";
+import {
+  StateChangesRequestType,
+  StateChangesSection,
+} from "components/StateChanges/StateChangesSection";
 import { UnreadableTransactionNoticeVariant } from "components/screens/SignTransactionDetails/components/UnreadableTransactionNotice";
 import {
   DappAuthEntryDetailsButton,
@@ -20,8 +25,10 @@ import { WalletKitSessionRequest } from "ducks/walletKit";
 import useAppTranslation from "hooks/useAppTranslation";
 import { useClipboard } from "hooks/useClipboard";
 import useColors from "hooks/useColors";
+import { useStateChangeGroups } from "hooks/useStateChangeGroups";
 import React, { useMemo, useRef } from "react";
 import { Dimensions, ScrollView, View } from "react-native";
+import { StateChangesViewState } from "services/simulateStateChanges/types";
 
 interface DappSignAuthEntryBottomSheetContentProps {
   requestEvent: WalletKitSessionRequest | null;
@@ -39,6 +46,8 @@ interface DappSignAuthEntryBottomSheetContentProps {
   isUndisplayable?: boolean;
   /** Called when the auth entry's details throw while rendering. */
   onDetailsRenderError?: () => void;
+  /** Set when the sheet scrolls, to pin the header and the buttons. */
+  pinnedSlots?: PinnedSlots;
 }
 
 /**
@@ -74,19 +83,27 @@ export const DappSignAuthEntryBottomSheetContent: React.FC<
   securityWarningAction,
   isUndisplayable,
   onDetailsRenderError,
+  pinnedSlots,
 }) => {
   const { themeColors } = useColors();
   const { t } = useAppTranslation();
   const detailsSheetModalRef = useRef<BottomSheetModal>(null);
   const { copyToClipboard } = useClipboard();
 
+  const stateChanges = useStateChangeGroups({
+    authEntryXdr: isUndisplayable ? undefined : entryXdr,
+    accountAddress: account?.publicKey,
+    network: networkDetails.network,
+  });
+  const hasStateChanges = stateChanges.isEnabled;
+
   const accountList = useMemo(
     () => [
       {
-        icon: (
+        icon: hasStateChanges ? undefined : (
           <Icon.Wallet01 size={16} color={themeColors.foreground.primary} />
         ),
-        title: t("wallet"),
+        title: hasStateChanges ? t("stateChanges.account") : t("wallet"),
         trailingContent: (
           <View className="flex-row items-center gap-2">
             <Avatar
@@ -102,7 +119,9 @@ export const DappSignAuthEntryBottomSheetContent: React.FC<
         titleColor: themeColors.text.secondary,
       },
       {
-        icon: <Icon.Globe02 size={16} color={themeColors.foreground.primary} />,
+        icon: hasStateChanges ? undefined : (
+          <Icon.Globe02 size={16} color={themeColors.foreground.primary} />
+        ),
         title: t("network"),
         trailingContent: (
           <Text md primary>
@@ -112,7 +131,7 @@ export const DappSignAuthEntryBottomSheetContent: React.FC<
         titleColor: themeColors.text.secondary,
       },
     ],
-    [account, themeColors, t, networkDetails.networkName],
+    [account, themeColors, t, networkDetails.networkName, hasStateChanges],
   );
 
   const header = useDappHeader(requestEvent, account);
@@ -130,15 +149,25 @@ export const DappSignAuthEntryBottomSheetContent: React.FC<
   }
   const { dAppName, dAppFavicon, dAppDomain } = header;
 
+  const authEntryTitle = hasStateChanges
+    ? t("stateChanges.confirmAuthorization")
+    : t("dappRequestBottomSheetContent.signAuthEntry");
+
   const headerRow = (
     <View className="flex-row items-center gap-[12px] w-full">
       <App size="lg" appName={dAppName} favicon={dAppFavicon} />
       <View className="ml-2">
-        <Text md primary testID="sign-auth-entry-title">
-          {t("dappRequestBottomSheetContent.signAuthEntry")}
+        <Text
+          md
+          xl={hasStateChanges}
+          semiBold={hasStateChanges}
+          primary
+          testID="sign-auth-entry-title"
+        >
+          {authEntryTitle}
         </Text>
         {dAppDomain && (
-          <Text sm secondary>
+          <Text sm medium={hasStateChanges} secondary>
             {dAppDomain}
           </Text>
         )}
@@ -164,84 +193,119 @@ export const DappSignAuthEntryBottomSheetContent: React.FC<
           onCancelRequest={onCancelRequest}
           isSigning={isSigning}
           variant={UnreadableTransactionNoticeVariant.AuthEntry}
+          pinnedSlots={pinnedSlots}
         />
         {detailsSheet}
       </>
     );
   }
 
+  const banners = (
+    <DappRequestBanners
+      isMalicious={isMalicious}
+      isSuspicious={isSuspicious}
+      isUnableToScan={isUnableToScan}
+      securityWarningAction={securityWarningAction}
+    />
+  );
+
+  // The warnings sit above the state changes. When the changes cannot be
+  // shown, the section's own warning takes their place and the others join it.
+  const hasWarningsInSection =
+    hasStateChanges &&
+    (stateChanges.state === StateChangesViewState.MAY_FAIL ||
+      stateChanges.state === StateChangesViewState.UNAVAILABLE);
+
   return (
     <>
       <View
         key="request"
-        className="flex-1 justify-center mt-2 gap-[16px]"
+        className={`flex-1 justify-center gap-[16px] ${
+          pinnedSlots ? "" : "mt-2"
+        }`}
         testID="dapp-request-bottom-sheet"
       >
-        {headerRow}
+        <PinnedSlot slots={pinnedSlots} name="header">
+          {headerRow}
 
-        <DappRequestBanners
-          isMalicious={isMalicious}
-          isSuspicious={isSuspicious}
-          isUnableToScan={isUnableToScan}
-          securityWarningAction={securityWarningAction}
-        />
+          {!hasWarningsInSection && banners}
+        </PinnedSlot>
 
         <View className="gap-[12px]">
-          <View
-            className="rounded-[16px] p-[16px] gap-[12px]"
-            style={{ backgroundColor: themeColors.background.secondary }}
-          >
-            <View className="flex-row items-center justify-between">
-              <View className="flex-row items-center gap-[8px]">
-                <Icon.Key01 size={16} color={themeColors.text.secondary} />
-                <Text sm secondary>
-                  {t("signTransactionDetails.authorizations.title")}
-                </Text>
-              </View>
-              <Icon.Copy01
-                size={14}
-                themeColor="gray"
-                onPress={() => copyToClipboard(entryXdr)}
-              />
-            </View>
-            <ScrollView
-              style={{
-                maxHeight: Dimensions.get("window").height * 0.2,
-              }}
-              showsVerticalScrollIndicator={false}
+          {hasStateChanges && (
+            <StateChangesSection
+              state={stateChanges.state}
+              groups={stateChanges.groups}
+              requestType={StateChangesRequestType.AUTH_ENTRY}
+              network={networkDetails.network}
+              banners={hasWarningsInSection ? banners : undefined}
+            />
+          )}
+          {!hasStateChanges && (
+            <View
+              className="rounded-[16px] p-[16px] gap-[12px]"
+              style={{ backgroundColor: themeColors.background.secondary }}
             >
-              <Text
-                sm
-                primary
-                style={{ fontFamily: "monospace" }}
-                testID="auth-entry-xdr"
+              <View className="flex-row items-center justify-between">
+                <View className="flex-row items-center gap-[8px]">
+                  <Icon.Key01 size={16} color={themeColors.text.secondary} />
+                  <Text sm secondary>
+                    {t("signTransactionDetails.authorizations.title")}
+                  </Text>
+                </View>
+                <Icon.Copy01
+                  size={14}
+                  themeColor="gray"
+                  onPress={() => copyToClipboard(entryXdr)}
+                />
+              </View>
+              <ScrollView
+                style={{
+                  maxHeight: Dimensions.get("window").height * 0.2,
+                }}
+                showsVerticalScrollIndicator={false}
               >
-                {entryXdr}
-              </Text>
-            </ScrollView>
-          </View>
+                <Text
+                  sm
+                  primary
+                  style={{ fontFamily: "monospace" }}
+                  testID="auth-entry-xdr"
+                >
+                  {entryXdr}
+                </Text>
+              </ScrollView>
+            </View>
+          )}
           <List variant="secondary" items={accountList} />
           <DappAuthEntryDetailsButton
             onPress={() => detailsSheetModalRef.current?.present()}
+            label={
+              hasStateChanges
+                ? t("stateChanges.authorizationDetails")
+                : undefined
+            }
           />
         </View>
 
-        {!isMalicious && !isSuspicious && !isUnableToScan && (
-          <Text sm secondary textAlign="center">
-            {t("blockaid.security.site.confirmTrust")}
-          </Text>
-        )}
+        <PinnedSlot slots={pinnedSlots} name="footer">
+          {!isMalicious && !isSuspicious && !isUnableToScan && (
+            <Text sm secondary textAlign="center">
+              {t("blockaid.security.site.confirmTrust")}
+            </Text>
+          )}
 
-        <View className="w-full">
-          <DappRequestButtons
-            isMalicious={isMalicious}
-            isSuspicious={isSuspicious}
-            isUnableToScan={isUnableToScan}
-            isSigning={isSigning}
-            onCancelRequest={onCancelRequest}
-            onConfirm={onConfirm}
-          />
-        </View>
+          <View className="w-full">
+            <DappRequestButtons
+              isMalicious={isMalicious}
+              isSuspicious={isSuspicious}
+              isUnableToScan={isUnableToScan}
+              isSigning={isSigning}
+              isConfirmDisabled={hasStateChanges && stateChanges.isLoading}
+              onCancelRequest={onCancelRequest}
+              onConfirm={onConfirm}
+            />
+          </View>
+        </PinnedSlot>
       </View>
       {detailsSheet}
     </>
