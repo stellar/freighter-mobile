@@ -112,7 +112,10 @@ import { getTransactionSecurity } from "services/blockaid/transactionSecurity";
 
 const ZERO = BigInt(0);
 
-/** The toasts about the amount just tried, taken down once it's edited. */
+/**
+ * The toasts about the amount just tried, taken down once it's edited or a
+ * new Review tap goes ahead.
+ */
 const WITHDRAW_AMOUNT_ERROR_TOASTS = [
   EARN_TOAST_IDS.SIMULATE_FAILED,
   EARN_TOAST_IDS.WITHDRAW_FAILED,
@@ -207,7 +210,9 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
   const token = useMemo(() => getPositionRowToken(row), [row]);
 
   // What the app offers of the token, a margin below what the pool can pay
-  // out: read on open, and again by the Review tap, which keeps it.
+  // out: read on open, and again by the Review tap, which keeps it, unless
+  // it's below the amount while the pool can still pay that: the screen's
+  // limit then stays.
   const liquidityAssets = useMemo(
     () => [{ assetId, totalRaw }],
     [assetId, totalRaw],
@@ -310,8 +315,9 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
   // screen's exit, so only the latest one's result is shown.
   const requestIdRef = useRef(0);
 
-  // True once the user confirms, so Review closing for the submit isn't
-  // reported as a rejection. Reset each time Review opens.
+  // True once the user confirms: Review closing for the submit isn't
+  // reported as a rejection, and another Confirm in the same Review does
+  // nothing. Reset each time Review opens.
   const hasApprovedRef = useRef(false);
   // Set when a fee saved in Review leaves the account short of XLM for the
   // fees: Review closes, and the fee sheet opens once it has. Reset each time
@@ -591,6 +597,9 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
       return;
     }
 
+    // The tap goes ahead, so the last attempt's error toasts no longer apply.
+    WITHDRAW_AMOUNT_ERROR_TOASTS.forEach((toastId) => dismissToast(toastId));
+
     isReviewTapRunningRef.current = true;
     setIsReviewTapRunning(true);
     requestIdRef.current += 1;
@@ -708,6 +717,7 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
     isFirstReadPending,
     getSpendableXlmAt,
     presentNetworkFeeSheet,
+    dismissToast,
     tokenAmount,
     amountRaw,
     poolId,
@@ -724,13 +734,18 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
     getBuiltWithdrawalFeeShortfall,
   ]);
 
-  // Every confirm path ends here. A build still running, or one that failed,
-  // leaves nothing that matches Review to sign, and one short of its fees
-  // would fail at submission. `closeSheets` closes what's open, once the
-  // withdrawal is approved: submitting swaps this screen for the processing
-  // one.
+  // Every confirm path ends here, once per Review: a second press on the
+  // biometric Confirm can land before the system's prompt covers the screen,
+  // and would sign and submit the same withdrawal again. A build still
+  // running, or one that failed, leaves nothing that matches Review to sign,
+  // and one short of its fees would fail at submission. `closeSheets` closes
+  // what's open, once the withdrawal is approved: submitting swaps this
+  // screen for the processing one.
   const confirmWithdrawal = useCallback(
     (closeSheets: () => void) => {
+      if (hasApprovedRef.current) {
+        return;
+      }
       const { isBuilding: isBuildingNow, transactionXDR: preparedXdr } =
         useTransactionBuilderStore.getState();
       if (

@@ -66,7 +66,9 @@ export type WithdrawReviewDecision = (
  *    signing guard's refusal included, is the pool's generic refusal.
  *
  * `amountRaw` is the amount shown, in raw units. `readAvailable` is a
- * submit-stage read; the caller also keeps what it offers.
+ * submit-stage read; the caller also keeps what it offers, unless that's
+ * below `amountRaw` while the pool can still pay it: the caller's limit then
+ * stays.
  */
 export const decideWithdrawReview = async ({
   amountRaw,

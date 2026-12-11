@@ -53,10 +53,12 @@ const CAPTION_SLOTS = new RegExp(`(${AMOUNT_SLOT}|${POOL_SLOT})`);
 
 export interface EarnProcessingScreenProps {
   /**
-   * Only "submitting" and "success" — there is no dedicated failure screen: on failure `EarnAmountScreen` returns
-   * automatically to the normal amount screen with an error toast. Excluding
-   * "idle" and "error" here makes that illegal state unrepresentable rather
-   * than relying on the caller to simply not pass them.
+   * Only "submitting" and "success" — there is no dedicated failure screen:
+   * on failure the amount screen (`EarnAmountScreen`, or
+   * `EarnWithdrawAmountScreen` for a withdrawal) returns automatically to its
+   * normal state with an error toast. Excluding "idle" and "error" here
+   * makes that illegal state unrepresentable rather than relying on the
+   * caller to simply not pass them.
    */
   status: Exclude<EarnTransactionStatus, "idle" | "error">;
   /** The amount entered on the amount screen, in display (non-raw) units. */
@@ -64,22 +66,27 @@ export interface EarnProcessingScreenProps {
   /**
    * Set once `submit()` resolves successfully; null while still submitting.
    * Threaded through as a prop for the same reason `tokenAmount` is (see
-   * below): it lives in `useEarnTransaction`'s local state, not a duck.
+   * below): it lives in the transaction hook's local state
+   * (`useEarnTransaction`'s or `useWithdrawTransaction`'s), not a duck.
    * Powers the "View transaction" explorer link on the success state.
    */
   transactionHash: string | null;
   /**
    * Close while a submit is still in flight. Per the flow's design this
    * returns the user Home WITHOUT waiting for the result — there is no
-   * background-submission infrastructure to keep tracking the deposit once
-   * this screen (and the amount screen mounted underneath it) unmount. This
-   * is intentional: the caller (`EarnAmountScreen`) marks the in-flight
-   * submit abandoned via `useEarnTransaction`'s `abandon()` before
-   * navigating away, so when it eventually settles it skips every write,
-   * and nothing surfaces after the user has left.
+   * background-submission infrastructure to keep tracking the deposit or
+   * withdrawal once this screen (and the amount screen mounted underneath
+   * it) unmount. This is intentional: the caller (`EarnAmountScreen` or
+   * `EarnWithdrawAmountScreen`) marks the in-flight submit abandoned via its
+   * transaction hook's `abandon()` before navigating away, so when it
+   * eventually settles it skips every write, and nothing surfaces after the
+   * user has left.
    */
   onCloseWhileSubmitting: () => void;
-  /** Success's "Done" action: resets the earn duck and returns Home. */
+  /**
+   * Success's "Done" action: returns Home, resetting the earn duck after a
+   * deposit.
+   */
   onDone: () => void;
   /**
    * A withdrawal from a Blend position, which the earn duck doesn't hold:
@@ -97,20 +104,23 @@ export interface EarnProcessingScreenProps {
 }
 
 /**
- * Earn deposit terminal screen. Mirrors `SwapProcessingScreen`'s structure
- * (icon + status text + a card summarizing what happened) but, like
- * `EarnReviewBottomSheet`, reads the pool/asset it's summarizing directly
- * off `useEarnStore` and `useBalancesStore` rather than threading them
- * through props — `tokenAmount` and `transactionHash` are the exceptions,
- * since they live in the amount screen's local hook state
- * (`useTokenFiatConverter` / `useEarnTransaction`), not a duck.
+ * Earn's deposit and withdrawal terminal screen. Mirrors
+ * `SwapProcessingScreen`'s structure (icon + status text + a card
+ * summarizing what happened) but, like `EarnReviewBottomSheet`, reads a
+ * deposit's pool/asset directly off `useEarnStore` and `useBalancesStore`
+ * rather than threading them through props — `tokenAmount` and
+ * `transactionHash` are the exceptions, since they live in the amount
+ * screen's local hook state (`useTokenFiatConverter` and the transaction
+ * hook), not a duck.
  *
- * Rendered INLINE from `EarnAmountScreen` (not a registered route) whenever
- * status is "submitting" or "success" — see `useEarnTransaction`. That
- * screen also turns off going back while it submits. There used to be a third, "error" state rendered
- * here (a full-screen "Deposit failed" step) — the design has
- * no such screen, so it was removed; `EarnAmountScreen` now returns
- * automatically to the normal amount screen on failure instead.
+ * Rendered INLINE from the amount screen, `EarnAmountScreen` or
+ * `EarnWithdrawAmountScreen` (not a registered route), whenever status is
+ * "submitting" or "success" — see `useEarnTransaction` and
+ * `useWithdrawTransaction`. Either screen also turns off going back while it
+ * submits. There used to be a third, "error" state rendered here (a
+ * full-screen "Deposit failed" step) — the design has no such screen, so it
+ * was removed; the amount screen now returns automatically to its normal
+ * state on failure instead.
  *
  * A withdrawal renders the same screen with `withdrawal`, which carries the
  * pool and token the earn duck holds for a deposit.
@@ -161,9 +171,10 @@ const EarnProcessingScreen: React.FC<EarnProcessingScreenProps> = ({
   // route (see the component doc above), so screen.viewed for the
   // processing funnel stage doesn't come free from route-based analytics --
   // emit it manually. The component only ever mounts once `status` has left
-  // "idle" (see `EarnAmountScreen`'s inline gate), so a bare mount effect
-  // fires this exactly once per submission, mirroring
-  // `TransactionProcessingScreen`'s VIEW_SEND_PROCESSING emission.
+  // "idle" (see the inline gate in `EarnAmountScreen` and
+  // `EarnWithdrawAmountScreen`), so a bare mount effect fires this exactly
+  // once per submission, mirroring `TransactionProcessingScreen`'s
+  // VIEW_SEND_PROCESSING emission.
   useEffect(() => {
     track(AnalyticsEvent.SCREEN_VIEWED, buildScreenViewedProps(processingView));
   }, [processingView]);
@@ -180,9 +191,10 @@ const EarnProcessingScreen: React.FC<EarnProcessingScreenProps> = ({
     }
   }, [status, successView]);
 
-  // This screen replaces EarnAmountScreen's body inline, but that screen
-  // still has a registered header (via EarnNavigator) — hide it while this
-  // is showing and restore it on unmount, same as SwapProcessingScreen.
+  // This screen replaces the amount screen's body inline (EarnAmountScreen's
+  // or EarnWithdrawAmountScreen's), but that screen still has a registered
+  // header (via EarnNavigator) — hide it while this is showing and restore
+  // it on unmount, same as SwapProcessingScreen.
   useLayoutEffect(() => {
     navigation.setOptions({
       headerShown: false,

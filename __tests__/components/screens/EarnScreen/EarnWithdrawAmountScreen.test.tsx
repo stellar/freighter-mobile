@@ -307,6 +307,14 @@ const tapReview = async (
   await flush();
 };
 
+/** The submit Confirm started fails with `failure`; the screen comes back. */
+const failSubmit = (screen: Screen, failure: MockTransaction["failure"]) => {
+  mockTransaction = { status: "error", transactionHash: null, failure };
+  screen.rerender(screenElement());
+  mockTransaction = IDLE;
+  screen.rerender(screenElement());
+};
+
 /** The tap decides for real, reading through the screen's own read. */
 const decideForReal = () =>
   mockDecide.mockImplementationOnce(
@@ -932,6 +940,42 @@ describe("EarnWithdrawAmountScreen", () => {
       });
     });
 
+    // The biometric Confirm stays enabled while it verifies, so a second
+    // press can land before the system's prompt covers the screen.
+    it("signs and submits once for a second Confirm in the same Review", async () => {
+      await openNormalReview();
+      const { onConfirm } = reviewProps();
+
+      act(() => {
+        onConfirm();
+      });
+      act(() => {
+        onConfirm();
+      });
+
+      expect(mockSubmit).toHaveBeenCalledTimes(1);
+      expect(reviewSheet()?.ref.dismiss).toHaveBeenCalledTimes(1);
+    });
+
+    it("confirms again in the Review a retry opens after a failure", async () => {
+      const screen = await openNormalReview();
+      act(() => {
+        reviewProps().onConfirm();
+      });
+      failSubmit(screen, { kind: "other", availableRaw: null });
+
+      await tapReview(screen, "300", {
+        kind: "review",
+        preparedXdr: XDR,
+        scanResult: null,
+      });
+      act(() => {
+        reviewProps().onConfirm();
+      });
+
+      expect(mockSubmit).toHaveBeenCalledTimes(2);
+    });
+
     it("submits the position's token when the user holds none of it", async () => {
       useBalancesStore.setState({
         pricedBalances: { XLM: XLM_BALANCE("10") } as never,
@@ -1239,6 +1283,12 @@ describe("EarnWithdrawAmountScreen", () => {
         expect.objectContaining({ toastId: "earn-insufficient-balance" }),
       );
 
+      // The amount is above the limit now, so no tap takes the toast down.
+      mockDismissToast.mockClear();
+      fireEvent.press(screen.getByTestId("earn-withdraw-amount-cta"));
+      await flush();
+      expect(mockDismissToast).not.toHaveBeenCalledWith("earn-withdraw-failed");
+
       typeAmount(screen, "250");
 
       toastWith({
@@ -1264,6 +1314,71 @@ describe("EarnWithdrawAmountScreen", () => {
         duration: 0,
       });
       expect(mockReset).toHaveBeenCalledTimes(1);
+    });
+
+    // The toast is about the attempt that failed, so it mustn't stay up over
+    // the next one's Review and processing screen.
+    describe("a retry with the same amount", () => {
+      const failConfirm = async () => {
+        const screen = await renderAfterRead(null);
+        await tapReview(screen, "300", {
+          kind: "review",
+          preparedXdr: XDR,
+          scanResult: null,
+        });
+        act(() => {
+          reviewProps().onConfirm();
+        });
+        failSubmit(screen, { kind: "other", availableRaw: null });
+        toastWith({
+          title: "Your withdrawal didn't go through. Try again.",
+          toastId: "earn-withdraw-failed",
+        });
+        mockDismissToast.mockClear();
+        return screen;
+      };
+
+      it("takes the failure's toast down once Review withdraw is tapped", async () => {
+        const screen = await failConfirm();
+        mockDecide.mockResolvedValueOnce({
+          kind: "review",
+          preparedXdr: XDR,
+          scanResult: null,
+          simulationFailure: null,
+        });
+
+        fireEvent.press(screen.getByTestId("earn-withdraw-amount-cta"));
+        await flush();
+
+        expect(amountValue(screen)).toBe("300");
+        expect(mockDismissToast.mock.calls).toEqual([
+          ["earn-simulate-failed"],
+          ["earn-withdraw-failed"],
+        ]);
+        expect(reviewSheet()?.ref.present).toHaveBeenCalledTimes(2);
+      });
+
+      it("leaves it up when a guard stops the tap", async () => {
+        const screen = await failConfirm();
+        // No XLM left for the fee.
+        act(() => {
+          useBalancesStore.setState((state) => ({
+            pricedBalances: {
+              ...state.pricedBalances,
+              XLM: XLM_BALANCE("0"),
+            } as never,
+          }));
+        });
+
+        fireEvent.press(screen.getByTestId("earn-withdraw-amount-cta"));
+        await flush();
+
+        expect(
+          findMockSheet(NotEnoughTokenBottomSheet)?.ref.present,
+        ).toHaveBeenCalledTimes(1);
+        expect(mockDecide).toHaveBeenCalledTimes(1);
+        expect(mockDismissToast).not.toHaveBeenCalled();
+      });
     });
 
     it("goes Home to the Positions tab on Done", async () => {

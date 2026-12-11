@@ -11,8 +11,10 @@ export type BlendReserveData = {
 /**
  * A token's liquidity in a pool, in raw units. `availableRaw` is what the app
  * offers: what the screens show and size, and what a tap or a failed Confirm
- * stores. `payableRaw` is what the pool could pay out in this ledger, used
- * only to tell whether an amount still fits.
+ * stores, except a tap's read below the amount while the pool can still pay
+ * it, which leaves the screen's limit as it was. `payableRaw` is what the
+ * pool could pay out in this ledger, used only to tell whether an amount
+ * still fits.
  */
 export type WithdrawLiquidityRead = {
   availableRaw: bigint;
