@@ -1089,7 +1089,10 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
 
       <BottomSheet
         modalRef={reviewSheetRef}
-        bottomSheetModalProps={{ onDismiss: handleReviewDismiss }}
+        bottomSheetModalProps={{
+          accessible: false,
+          onDismiss: handleReviewDismiss,
+        }}
         analyticsEvent={AnalyticsEvent.VIEW_EARN_WITHDRAW_REVIEW}
         customContent={
           review ? (

@@ -677,6 +677,13 @@ describe("EarnWithdrawAmountScreen", () => {
       expect(reviewSheet()?.ref.present).toHaveBeenCalledTimes(1);
       expect(reviewProps().mode).toBe("normal");
       expectAvailable(screen, "300 USDC available");
+      expect(
+        (
+          reviewSheet()?.props as {
+            bottomSheetModalProps: { accessible: boolean };
+          }
+        ).bottomSheetModalProps.accessible,
+      ).toBe(false);
 
       act(() => {
         reviewProps().onCancel();

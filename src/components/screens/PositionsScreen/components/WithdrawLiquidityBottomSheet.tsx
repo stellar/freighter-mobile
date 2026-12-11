@@ -153,6 +153,7 @@ export const WithdrawLiquiditySheet: React.FC<{
   return (
     <BottomSheet
       modalRef={modalRef}
+      bottomSheetModalProps={{ accessible: false }}
       customContent={
         params ? (
           <WithdrawLiquidityBottomSheet

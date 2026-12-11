@@ -171,6 +171,7 @@ export const useAddTokenSecurityFlow = ({
     <BottomSheet
       modalRef={securitySheetRef}
       bottomSheetModalProps={{
+        accessible: false,
         onChange: clearApprovalOnOpen,
         // This sheet is the last step of an add attempt that carries a
         // security warning. Leaving it without approval is a rejection.

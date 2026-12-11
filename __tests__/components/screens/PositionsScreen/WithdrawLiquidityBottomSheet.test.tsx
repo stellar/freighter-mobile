@@ -43,7 +43,7 @@ const COPY: Record<
     title: "Why are deposits and withdrawals restricted?",
     intro: "This pool is currently frozen and isn't accepting new deposits.",
     paragraph:
-      "You can still withdraw a portion of your existing deposits subject to available liquidity.",
+      "You can still withdraw a portion of your existing deposits, subject to available liquidity.",
   },
   restricted_unavailable: {
     title: "Why can't I deposit or withdraw?",

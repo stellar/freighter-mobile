@@ -262,6 +262,7 @@ export const AddTrustlineSheets: React.FC<AddTrustlineSheetsProps> = ({
       {securitySheet}
       <BottomSheet
         modalRef={trustlineInfoRef}
+        bottomSheetModalProps={{ accessible: false }}
         customContent={
           <TrustlineInfoBottomSheet
             bottomSheetModalRef={trustlineInfoRef}
