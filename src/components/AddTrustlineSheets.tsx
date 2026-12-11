@@ -2,18 +2,18 @@ import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { AddTokenPromptBottomSheet } from "components/AddTokenPromptBottomSheet";
 import { AddTrustlineBottomSheet } from "components/AddTrustlineBottomSheet";
 import BottomSheet from "components/BottomSheet";
-import { SecurityDetailBottomSheet } from "components/blockaid";
 import { TrustlineInfoBottomSheet } from "components/screens/SwapScreen/components/TrustlineInfoBottomSheet";
 import { NETWORKS, mapNetworkToNetworkDetails } from "config/constants";
 import { ActiveAccount } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
 import { useDebugStore } from "ducks/debug";
+import { isMainnet } from "helpers/networks";
+import { useAddTokenSecurityFlow } from "hooks/useAddTokenSecurityFlow";
 import useAppTranslation from "hooks/useAppTranslation";
 import { useManageToken } from "hooks/useManageToken";
 import React, { useCallback, useMemo, useRef, useState } from "react";
-import { analytics } from "services/analytics";
 import { scanToken } from "services/blockaid/api";
-import { SecurityContext, SecurityLevel } from "services/blockaid/constants";
+import { SecurityLevel } from "services/blockaid/constants";
 import {
   assessTokenSecurity,
   createSecurityAssessment,
@@ -32,10 +32,12 @@ interface TrustlineDetails {
 }
 
 /**
- * Scans the token with Blockaid and reads the fee the add will sign with.
- * Never rejects: a failed scan reads as unable to scan, as on Add Token
- * (Blockaid scans mainnet only, so every other network lands there), and a
- * failed fee read is the network minimum (`getNetworkFees`'s fallback).
+ * Reads the fee the add will sign with and, on mainnet, scans the token with
+ * Blockaid. Never rejects:
+ * - Blockaid scans mainnet only, so elsewhere the token reads as safe with no
+ *   warnings, as Add Token's search shows it;
+ * - on mainnet a failed scan reads as unable to scan, as on Add Token;
+ * - a failed fee read is the network minimum (`getNetworkFees`'s fallback).
  */
 const loadTrustlineDetails = async ({
   token,
@@ -47,11 +49,23 @@ const loadTrustlineDetails = async ({
   debugOverride: SecurityLevel | null;
 }): Promise<TrustlineDetails> => {
   const { networkUrl } = mapNetworkToNetworkDetails(network);
+  const feesRead = getNetworkFees(stellarSdkServer(networkUrl));
+
+  if (!isMainnet(network)) {
+    const { recommendedFee } = await feesRead;
+
+    return {
+      scan: createSecurityAssessment(SecurityLevel.SAFE),
+      warnings: [],
+      feeXlm: recommendedFee,
+    };
+  }
+
   const [scanResult, { recommendedFee }] = await Promise.all([
     scanToken({ tokenCode: token.code, tokenIssuer: token.issuer, network })
       // Left undefined, the assessment below reads it as unable to scan.
       .catch(() => undefined),
-    getNetworkFees(stellarSdkServer(networkUrl)),
+    feesRead,
   ]);
 
   return {
@@ -78,11 +92,12 @@ export interface AddTrustlineSheetsProps {
 /**
  * Adds a missing trustline from inside a flow: the prompt asking for it,
  * then the add-trustline sheet, through the app's add-token path
- * (`useManageToken` → `useManageTokens` → `buildChangeTrustTx`). It keeps
- * Add Token's Blockaid scan and its hand-off between the add sheet and
- * `SecurityDetailBottomSheet`, and reports a rejection whenever the user
- * leaves without approving. The prompt's link and the sheet's reserve
- * banner explain trustlines in `TrustlineInfoBottomSheet`.
+ * (`useManageToken` → `useManageTokens` → `buildChangeTrustTx`). It follows
+ * Add Token's Blockaid flow through `useAddTokenSecurityFlow`: the security
+ * details first for a token Blockaid couldn't scan, the hand-off between them
+ * and the add sheet, and a rejection reported whenever the user leaves without
+ * approving. The prompt's link and the sheet's reserve banner explain
+ * trustlines in `TrustlineInfoBottomSheet`.
  *
  * The token's scan and the fee are read as the prompt opens, and "Add" waits
  * for them if they're still out: the fee shown is the fee the add signs with.
@@ -107,7 +122,6 @@ export const AddTrustlineSheets: React.FC<AddTrustlineSheetsProps> = ({
   );
 
   const addSheetRef = useRef<BottomSheetModal>(null);
-  const securitySheetRef = useRef<BottomSheetModal>(null);
   const trustlineInfoRef = useRef<BottomSheetModal>(null);
 
   const [details, setDetails] = useState<TrustlineDetails | null>(null);
@@ -118,8 +132,6 @@ export const AddTrustlineSheets: React.FC<AddTrustlineSheetsProps> = ({
   // Counts "Add" presses and prompt closings, so a press whose details land
   // after the prompt closed opens nothing.
   const addAttemptRef = useRef(0);
-
-  const scan = details?.scan ?? createSecurityAssessment(SecurityLevel.SAFE);
 
   const handleAdded = useCallback(() => {
     if (!account) {
@@ -141,6 +153,24 @@ export const AddTrustlineSheets: React.FC<AddTrustlineSheetsProps> = ({
     fee: details?.feeXlm,
   });
 
+  const scan = details?.scan ?? createSecurityAssessment(SecurityLevel.SAFE);
+  const {
+    presentAdd,
+    confirmAdd,
+    cancelAdd,
+    openSecurityDetails,
+    addSheetModalProps,
+    securitySheet,
+  } = useAddTokenSecurityFlow({
+    addSheetRef,
+    assessment: scan,
+    warnings: details?.warnings,
+    tokenCode: code,
+    // A trustline add always signs.
+    signs: true,
+    addToken,
+  });
+
   const loadDetails = useCallback(() => {
     if (!pendingDetailsRef.current) {
       pendingDetailsRef.current = loadTrustlineDetails({
@@ -151,52 +181,6 @@ export const AddTrustlineSheets: React.FC<AddTrustlineSheetsProps> = ({
     }
     return pendingDetailsRef.current;
   }, [code, issuer, network, overriddenBlockaidResponse]);
-
-  const securityWarnings = useMemo<SecurityWarning[]>(() => {
-    if (scan.isUnableToScan) {
-      return [
-        {
-          id: "unable-to-scan",
-          description: scan.details || t("blockaid.unableToScan.token"),
-          severity: "warning",
-        },
-      ];
-    }
-
-    return details?.warnings ?? [];
-  }, [scan.isUnableToScan, scan.details, details?.warnings, t]);
-
-  const securitySeverity = useMemo(() => {
-    if (scan.isMalicious) return SecurityLevel.MALICIOUS;
-    if (scan.isSuspicious) return SecurityLevel.SUSPICIOUS;
-    if (scan.isUnableToScan) return SecurityLevel.UNABLE_TO_SCAN;
-
-    return undefined;
-  }, [scan.isMalicious, scan.isSuspicious, scan.isUnableToScan]);
-
-  // True once the user approves. Cleared as each sheet opens, because a
-  // dismissal does not always run.
-  const hasApprovedAddRef = useRef(false);
-
-  // True while one sheet closes to open another sheet of the same attempt.
-  // The add sheet and the security detail sheet hand off to each other, and
-  // that hand-off is not a decision.
-  const isSheetHandoffRef = useRef(false);
-
-  /**
-   * Reports a rejection when the user leaves the add without approving, by
-   * any route. A trustline add always signs.
-   */
-  const reportDismissal = useCallback(() => {
-    if (isSheetHandoffRef.current) {
-      isSheetHandoffRef.current = false;
-      return;
-    }
-    if (hasApprovedAddRef.current) {
-      return;
-    }
-    analytics.trackInternalSignedTransactionRejected();
-  }, []);
 
   const handleAddPress = useCallback(() => {
     addAttemptRef.current += 1;
@@ -211,50 +195,9 @@ export const AddTrustlineSheets: React.FC<AddTrustlineSheetsProps> = ({
 
       setDetails(loaded);
       promptRef.current?.dismiss();
-      // An unscanned token shows why first, as on Add Token.
-      if (loaded.scan.isUnableToScan) {
-        securitySheetRef.current?.present();
-      } else {
-        addSheetRef.current?.present();
-      }
+      presentAdd(loaded.scan.isUnableToScan);
     });
-  }, [loadDetails, promptRef]);
-
-  const handleConfirm = useCallback(() => {
-    hasApprovedAddRef.current = true;
-    addToken();
-  }, [addToken]);
-
-  const handleCancel = useCallback(() => {
-    analytics.trackAddTokenRejected(code);
-    addSheetRef.current?.dismiss();
-  }, [code]);
-
-  const handleProceedAnyway = useCallback(() => {
-    // The user either returns to the add sheet or approves here. Both end the
-    // security detail sheet without a rejection.
-    if (scan.isUnableToScan) {
-      isSheetHandoffRef.current = true;
-    } else {
-      hasApprovedAddRef.current = true;
-    }
-
-    securitySheetRef.current?.dismiss();
-
-    // Unable to scan: the add sheet, with its banner, still asks to confirm.
-    if (scan.isUnableToScan) {
-      addSheetRef.current?.present();
-    } else {
-      addToken();
-    }
-  }, [addToken, scan.isUnableToScan]);
-
-  const handleSecurityWarningPress = useCallback(() => {
-    // The add sheet hands the same attempt to the security detail sheet.
-    isSheetHandoffRef.current = true;
-    addSheetRef.current?.dismiss();
-    securitySheetRef.current?.present();
-  }, []);
+  }, [loadDetails, presentAdd, promptRef]);
 
   const openTrustlineInfo = useCallback(() => {
     trustlineInfoRef.current?.present();
@@ -296,12 +239,7 @@ export const AddTrustlineSheets: React.FC<AddTrustlineSheetsProps> = ({
         modalRef={addSheetRef}
         bottomSheetModalProps={{
           accessible: false,
-          onChange: (index: number) => {
-            if (index >= 0) {
-              hasApprovedAddRef.current = false;
-            }
-          },
-          onDismiss: reportDismissal,
+          ...addSheetModalProps,
         }}
         customContent={
           <AddTrustlineBottomSheet
@@ -313,42 +251,15 @@ export const AddTrustlineSheets: React.FC<AddTrustlineSheetsProps> = ({
             isMalicious={scan.isMalicious}
             isSuspicious={scan.isSuspicious}
             isUnableToScan={scan.isUnableToScan}
-            onSecurityWarningPress={handleSecurityWarningPress}
+            onSecurityWarningPress={openSecurityDetails}
             onReservePress={openTrustlineInfo}
-            onCancel={handleCancel}
-            onConfirm={handleConfirm}
-            proceedAnywayAction={handleConfirm}
+            onCancel={cancelAdd}
+            onConfirm={confirmAdd}
+            proceedAnywayAction={confirmAdd}
           />
         }
       />
-      <BottomSheet
-        modalRef={securitySheetRef}
-        bottomSheetModalProps={{
-          onChange: (index: number) => {
-            if (index >= 0) {
-              hasApprovedAddRef.current = false;
-            }
-          },
-          // This sheet is the last step of an add that carries a security
-          // warning. Leaving it without approval is a rejection.
-          onDismiss: reportDismissal,
-        }}
-        customContent={
-          <SecurityDetailBottomSheet
-            warnings={securityWarnings}
-            onCancel={() => securitySheetRef.current?.dismiss()}
-            onProceedAnyway={handleProceedAnyway}
-            onClose={() => securitySheetRef.current?.dismiss()}
-            severity={securitySeverity}
-            securityContext={SecurityContext.TOKEN}
-            proceedAnywayText={
-              scan.isUnableToScan
-                ? t("common.continue")
-                : t("addTokenScreen.approveAnyway")
-            }
-          />
-        }
-      />
+      {securitySheet}
       <BottomSheet
         modalRef={trustlineInfoRef}
         customContent={

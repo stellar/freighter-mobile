@@ -121,14 +121,14 @@ const tokenScan = (resultType: string, description = "") => ({
 const lastManageTokenProps = () =>
   mockUseManageToken.mock.calls[mockUseManageToken.mock.calls.length - 1][0];
 
-const renderSheets = () => {
+const renderSheets = (network = NETWORKS.PUBLIC) => {
   const promptRef = React.createRef<BottomSheetModal>();
   const onAdded = jest.fn();
   const screen = renderWithProviders(
     <AddTrustlineSheets
       promptRef={promptRef}
       account={ACCOUNT}
-      network={NETWORKS.PUBLIC}
+      network={network}
       token={{ code: "USDC", issuer: USDC_ISSUER }}
       promptTitle="Add USDC to withdraw it"
       promptBody="You need to add USDC to your wallet before you can withdraw it. This requires a 0.5 XLM reserve."
@@ -386,13 +386,15 @@ describe("AddTrustlineSheets", () => {
     });
   });
 
-  describe("when the scan fails, as it does off mainnet", () => {
+  describe("when the scan fails on mainnet", () => {
     beforeEach(() => {
       mockScanToken.mockRejectedValue(new Error("Token scan failed"));
     });
 
     it("warns first that the token couldn't be scanned, then continues to the add sheet", async () => {
-      const { promptRef, getByText, getByTestId, queryByText } = renderSheets();
+      const { promptRef, getByText, getByTestId, queryByText } = renderSheets(
+        NETWORKS.PUBLIC,
+      );
       await openPrompt(promptRef);
 
       await pressAndSettle(getByText("Add USDC"));
@@ -415,6 +417,33 @@ describe("AddTrustlineSheets", () => {
       await pressAndSettle(getByText("Continue"));
 
       await waitFor(() => expect(mockAddToken).toHaveBeenCalledTimes(1));
+    });
+  });
+
+  describe("off mainnet", () => {
+    it("adds without a Blockaid scan, as Add Token does", async () => {
+      // Blockaid scans mainnet only: the real scan throws everywhere else.
+      mockScanToken.mockRejectedValue(new Error("NETWORK_NOT_SUPPORTED"));
+      const { promptRef, getByText, queryByText } = renderSheets(
+        NETWORKS.TESTNET,
+      );
+      await openPrompt(promptRef);
+
+      await pressAndSettle(getByText("Add USDC"));
+
+      expect(mockScanToken).not.toHaveBeenCalled();
+      expect(getByText("Add token")).toBeTruthy();
+      expect(queryByText("Unable to scan token")).toBeNull();
+      expect(queryByText("Proceed with caution")).toBeNull();
+      expect(queryByText(/flagged as/)).toBeNull();
+
+      await pressAndSettle(getByText("Confirm"));
+
+      await waitFor(() => expect(mockAddToken).toHaveBeenCalledTimes(1));
+      expect(lastManageTokenProps()).toMatchObject({
+        network: NETWORKS.TESTNET,
+        fee: FEE_XLM,
+      });
     });
   });
 });

@@ -7,8 +7,9 @@ import { View } from "react-native";
 
 export interface AddTokenActionsProps {
   onCancel: () => void;
-  onConfirm: () => void;
-  proceedAnywayAction?: () => void;
+  /** May return the add's promise, which the biometric button awaits. */
+  onConfirm: () => void | Promise<void>;
+  proceedAnywayAction?: () => void | Promise<void>;
   isLoading: boolean;
   isMalicious: boolean;
   isSuspicious: boolean;
