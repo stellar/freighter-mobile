@@ -7,6 +7,7 @@ import {
   Address,
   Transaction,
   Operation,
+  SorobanDataBuilder,
   XdrLargeInt,
   xdr,
 } from "@stellar/stellar-sdk";
@@ -24,7 +25,10 @@ import {
   getBlendContractErrorCode,
   getBlendWithdrawRequests,
 } from "helpers/blend";
-import { BlendWithdrawAuthMismatchError } from "helpers/blendWithdrawGuard";
+import {
+  BlendWithdrawAuthMismatchError,
+  assertBlendWithdrawAuth,
+} from "helpers/blendWithdrawGuard";
 import { analytics } from "services/analytics";
 import * as backend from "services/backend";
 import { stellarSdkServer } from "services/stellar";
@@ -874,11 +878,93 @@ describe("validateSwapTransactionParams", () => {
   });
 });
 
+const rootFor = (builtXdr: string) => {
+  const tx = TransactionBuilder.fromXDR(
+    builtXdr,
+    Networks.PUBLIC,
+  ) as Transaction;
+  const op = tx.operations[0] as Operation.InvokeHostFunction;
+  const invokeArgs = xdr.expectUnionVariant(
+    op.func,
+    "hostFunctionTypeInvokeContract",
+  ).invokeContract;
+  return { tx, invokeArgs };
+};
+
+// What simulation returns for a built Blend submit: the built call plus
+// `authCount` source-account auth entries, each authorizing that call, and
+// the resources a mainnet withdrawal declared when it ran out of
+// instructions, their resource fee added to the fee.
+const prepareFrom = (builtXdr: string, authCount: number) => {
+  const { tx, invokeArgs } = rootFor(builtXdr);
+  const auth = Array.from(
+    { length: authCount },
+    () =>
+      new xdr.SorobanAuthorizationEntry({
+        credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
+        rootInvocation: new xdr.SorobanAuthorizedInvocation({
+          function:
+            xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
+              invokeArgs,
+            ),
+          subInvocations: [],
+        }),
+      }),
+  );
+  return new TransactionBuilder(new Account(tx.source, "1000"), {
+    fee: tx.fee,
+    networkPassphrase: Networks.PUBLIC,
+    timebounds: { minTime: 0, maxTime: 0 },
+    sorobanData: new SorobanDataBuilder()
+      .setResources(1855858, 144, 1080)
+      .setResourceFee(17974)
+      .build(),
+  })
+    .addOperation(
+      Operation.invokeHostFunction({
+        func: xdr.HostFunction.hostFunctionTypeInvokeContract(invokeArgs),
+        auth,
+      }),
+    )
+    .build()
+    .toXDR();
+};
+
+const simulateWithAuthCount = (authCount: number) =>
+  (backend.simulateTransaction as jest.Mock).mockImplementation(
+    ({ xdr: builtXdr }: { xdr: string }) =>
+      Promise.resolve({
+        preparedTransaction: prepareFrom(builtXdr, authCount),
+        simulationResponse: { minResourceFee: "17974" },
+      }),
+  );
+
+// The XDR to sign declares the simulated 1,855,858 instructions and 17,974
+// stroops of resource fee plus 15%, rounded up, and the fee shown and checked
+// is that resource fee.
+const expectMarginedResources = ({
+  preparedXdr,
+  minResourceFee,
+}: Awaited<ReturnType<typeof buildBlendDepositTransaction>>) => {
+  const prepared = TransactionBuilder.fromXdr(
+    preparedXdr,
+    Networks.PUBLIC,
+  ) as Transaction;
+  const { sorobanData } = xdr.expectUnionVariant(
+    prepared.tx.ext,
+    "sorobanData",
+  );
+  expect(sorobanData.resources.instructions).toBe(2134237);
+  expect(sorobanData.resourceFee).toBe(BigInt(20671));
+  // The 100-stroop inclusion fee plus the new resource fee.
+  expect(prepared.fee).toBe("20771");
+  expect(minResourceFee).toBe("20671");
+};
+
 describe("buildBlendDepositTransaction", () => {
   const USDC_SAC = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
   const SENDER = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
   const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
-  const mockPreparedXdr = "mock_prepared_blend_xdr";
 
   const baseParams = {
     senderAddress: SENDER,
@@ -893,10 +979,7 @@ describe("buildBlendDepositTransaction", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    (backend.simulateTransaction as jest.Mock).mockResolvedValue({
-      preparedTransaction: mockPreparedXdr,
-      simulationResponse: { minResourceFee: "546395" },
-    });
+    simulateWithAuthCount(1);
   });
 
   it("rejects a deposit with no pool chosen", async () => {
@@ -942,8 +1025,7 @@ describe("buildBlendDepositTransaction", () => {
   it("submits a SupplyCollateral request against the allowlisted pool with the scaled amount", async () => {
     const result = await buildBlendDepositTransaction(baseParams);
 
-    expect(result.preparedXdr).toBe(mockPreparedXdr);
-    expect(result.minResourceFee).toBe("546395");
+    expectMarginedResources(result);
 
     const parsedTx = TransactionBuilder.fromXdr(
       result.xdr,
@@ -1059,18 +1141,19 @@ describe("buildBlendDepositTransaction", () => {
     expect(parsedTx.timeBounds?.maxTime).toBe(String(serverMaxTime));
   });
 
-  it("returns minResourceFee as null when the simulation response omits it", async () => {
-    (backend.simulateTransaction as jest.Mock).mockResolvedValue({
-      preparedTransaction: mockPreparedXdr,
-      simulationResponse: {},
-    });
+  it("takes the resource fee from the prepared transaction, not the simulation response", async () => {
+    (backend.simulateTransaction as jest.Mock).mockImplementation(
+      ({ xdr: builtXdr }: { xdr: string }) =>
+        Promise.resolve({
+          preparedTransaction: prepareFrom(builtXdr, 1),
+          simulationResponse: {},
+        }),
+    );
 
     const result = await buildBlendDepositTransaction(baseParams);
 
-    // A missing minResourceFee is left unknown (null), never coerced to "0" —
-    // a zero resource fee would understate the real cost and is
-    // indistinguishable from a genuine zero.
-    expect(result.minResourceFee).toBeNull();
+    // What the signed transaction declares, so it is never unknown.
+    expect(result.minResourceFee).toBe("20671");
   });
 
   it("throws a plain error when simulation succeeds with no prepared transaction", async () => {
@@ -1103,61 +1186,6 @@ describe("buildBlendWithdrawTransaction", () => {
     transactionTimeout: 180,
   };
 
-  const rootFor = (builtXdr: string) => {
-    const tx = TransactionBuilder.fromXDR(
-      builtXdr,
-      Networks.PUBLIC,
-    ) as Transaction;
-    const op = tx.operations[0] as Operation.InvokeHostFunction;
-    const invokeArgs = xdr.expectUnionVariant(
-      op.func,
-      "hostFunctionTypeInvokeContract",
-    ).invokeContract;
-    return { tx, invokeArgs };
-  };
-
-  // What simulation returns: the built call plus `authCount` source-account
-  // auth entries, each authorizing that call.
-  const prepareFrom = (builtXdr: string, authCount: number) => {
-    const { tx, invokeArgs } = rootFor(builtXdr);
-    const auth = Array.from(
-      { length: authCount },
-      () =>
-        new xdr.SorobanAuthorizationEntry({
-          credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
-          rootInvocation: new xdr.SorobanAuthorizedInvocation({
-            function:
-              xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
-                invokeArgs,
-              ),
-            subInvocations: [],
-          }),
-        }),
-    );
-    return new TransactionBuilder(new Account(SENDER, "1000"), {
-      fee: tx.fee,
-      networkPassphrase: Networks.PUBLIC,
-      timebounds: { minTime: 0, maxTime: 0 },
-    })
-      .addOperation(
-        Operation.invokeHostFunction({
-          func: xdr.HostFunction.hostFunctionTypeInvokeContract(invokeArgs),
-          auth,
-        }),
-      )
-      .build()
-      .toXDR();
-  };
-
-  const simulateWithAuthCount = (authCount: number) =>
-    (backend.simulateTransaction as jest.Mock).mockImplementation(
-      ({ xdr: builtXdr }: { xdr: string }) =>
-        Promise.resolve({
-          preparedTransaction: prepareFrom(builtXdr, authCount),
-          simulationResponse: { minResourceFee: "546395" },
-        }),
-    );
-
   beforeEach(() => {
     jest.clearAllMocks();
     simulateWithAuthCount(1);
@@ -1166,7 +1194,17 @@ describe("buildBlendWithdrawTransaction", () => {
   it("simulates one submit on the pool with the requests derived from the buckets", async () => {
     const result = await buildBlendWithdrawTransaction(baseParams);
 
-    expect(result.minResourceFee).toBe("546395");
+    expectMarginedResources(result);
+    // The build ran the guard on the margined XDR; it holds there.
+    expect(() =>
+      assertBlendWithdrawAuth({
+        builtXdr: result.xdr,
+        preparedXdr: result.preparedXdr,
+        networkPassphrase: Networks.PUBLIC,
+        poolId: POOL_ID,
+        publicKey: SENDER,
+      }),
+    ).not.toThrow();
 
     const sent = (backend.simulateTransaction as jest.Mock).mock.calls[0][0]
       .xdr as string;

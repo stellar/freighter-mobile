@@ -43,6 +43,7 @@ import {
   isContractDestination,
   isMuxedContract,
 } from "helpers/muxedContract";
+import { addInstructionMargin } from "helpers/soroban";
 import {
   isValidStellarAddress,
   isSameAccount,
@@ -883,14 +884,10 @@ interface BuildBlendDepositTransactionResult {
   xdr: string;
   preparedXdr: string;
   /**
-   * Resource fee in stroops reported by simulation, or `null` when the
-   * simulation response omits it. `SorobanSimulationResponse.minResourceFee`
-   * is optional; a missing value is left unknown here rather than coerced to
-   * "0" — a zero resource fee would understate the real cost and is
-   * indistinguishable from a genuine zero. Callers render this as "fee
-   * unavailable" rather than a real number.
+   * Resource fee in stroops that `preparedXdr` declares, margin included: the
+   * fee the user signs for, never the simulation's own `minResourceFee`.
    */
-  minResourceFee: string | null;
+  minResourceFee: string;
 }
 
 /**
@@ -953,8 +950,10 @@ interface BuildBlendSubmitParams {
 /**
  * Builds and simulates a Blend `pool.submit` with the given requests.
  *
- * Returns the built XDR, the prepared (assembled) XDR ready to sign, plus
- * `minResourceFee` so callers can render the fee breakdown.
+ * Returns the built XDR, and the prepared (assembled) XDR ready to sign with
+ * `INSTRUCTION_MARGIN_PERCENT` added to its instructions and resource fee
+ * (`addInstructionMargin`). `minResourceFee` is the resource fee that XDR
+ * declares, so the fee breakdown and the fee checks use what gets signed.
  *
  * The account is loaded from Horizon rather than soroban-rpc: the app does not
  * call Soroban RPC directly, which is why simulation goes through the v1
@@ -1029,10 +1028,15 @@ const buildBlendSubmitTransaction = async ({
     throw new Error(`Failed to simulate the Blend ${label}`);
   }
 
+  const margined = addInstructionMargin(
+    simulation.preparedTransaction,
+    networkDetails.networkPassphrase,
+  );
+
   return {
     xdr: builtTx.toXdr(),
-    preparedXdr: simulation.preparedTransaction,
-    minResourceFee: simulation.simulationResponse?.minResourceFee ?? null,
+    preparedXdr: margined.xdr,
+    minResourceFee: margined.resourceFee,
   };
 };
 
