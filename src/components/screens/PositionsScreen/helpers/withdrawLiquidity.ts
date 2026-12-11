@@ -1,5 +1,6 @@
 import { PositionTokenRow } from "components/screens/PositionsScreen/helpers/positionRows";
 import { NETWORKS } from "config/constants";
+import { getDevWithdrawLiquidityMode } from "config/devWithdrawLiquidity";
 import { getReserveAvailableRaw, toRawAmount } from "helpers/blendLiquidity";
 import { readBlendReserve } from "services/blend";
 
@@ -25,7 +26,25 @@ export const readWithdrawAvailable = async ({
   assetId,
   publicKey,
   network,
+  totalRaw,
+  amountRaw,
 }: ReadWithdrawAvailableParams): Promise<bigint | null> => {
+  // The development-only switch. "off" in every build but Freighter Dev.
+  switch (getDevWithdrawLiquidityMode()) {
+    case "limited":
+      return totalRaw / BigInt(2);
+    case "zero":
+      return BigInt(0);
+    case "drops_at_review":
+      if (amountRaw !== undefined) return amountRaw / BigInt(2);
+      break;
+    case "refused_at_review":
+      if (amountRaw !== undefined) return null;
+      break;
+    default:
+      break;
+  }
+
   const reserve = await readBlendReserve({
     poolId,
     assetId,

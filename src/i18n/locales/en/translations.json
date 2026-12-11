@@ -188,7 +188,9 @@
       "title": "Developer Settings",
       "warning": "Backend changes will take effect after restarting the app.",
       "backendV1Environment": "Backend V1 Environment",
-      "backendV2Environment": "Backend V2 Environment"
+      "backendV2Environment": "Backend V2 Environment",
+      "withdrawLiquidity": "Withdraw liquidity",
+      "withdrawLiquidityHint": "Overrides the liquidity Positions reads. Applies on the next read and resets when the app restarts."
     }
   },
   "networkSettingsScreen": {
