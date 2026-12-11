@@ -878,7 +878,8 @@
     "restrictedBadge": "Restricted",
     "line": {
       "limited": "Withdrawals temporarily limited",
-      "unavailable": "Withdrawals temporarily unavailable"
+      "unavailable": "Withdrawals temporarily unavailable",
+      "addTrustline": "Add {{code}} to your wallet to withdraw it."
     },
     "rowLabel": {
       "limited": "Limited withdrawals",
@@ -918,6 +919,31 @@
         "lead": "Withdrawals are also unavailable",
         "rest": "due to insufficient liquidity. New deposits may resume once the pool is unfrozen, and withdrawals depend on available liquidity."
       }
+    },
+    "from": "From",
+    "reviewWithdraw": "Review withdraw",
+    "networkFeeSheetBody": "You don't have enough available XLM to cover the transaction fee. Add XLM to continue with your withdrawal.",
+    "amount": {
+      "label": "You withdraw",
+      "available": "{{amount}} {{code}} available"
+    },
+    "review": {
+      "youAreWithdrawing": "You are withdrawing",
+      "liquidityChangedTitle": "Available liquidity changed",
+      "backToEdit": "Back to edit"
+    },
+    "errors": {
+      "aboveLiquidity": "Only {{available}} {{code}} is available to withdraw right now. Please try a smaller amount.",
+      "liquidityChanged": "Transaction failed due to liquidity change, please try again with a smaller amount.",
+      "poolRefusedSmaller": "The pool can't process this withdrawal right now. Please try again with a smaller amount.",
+      "poolRefused": "The pool can't process this withdrawal right now. Try again later.",
+      "withdrawFailed": "Your withdrawal didn't go through. Try again."
+    },
+    "processing": {
+      "inProgress": "Withdraw in progress",
+      "withdrawing": "Withdrawing {{amount}} from {{pool}}",
+      "complete": "Withdraw complete",
+      "withdrew": "Withdrew {{amount}} from {{pool}}"
     }
   },
   "earnPoolDetails": {

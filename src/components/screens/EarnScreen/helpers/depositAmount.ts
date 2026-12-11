@@ -1,4 +1,5 @@
 import BigNumber from "bignumber.js";
+import type { PercentageOption } from "components/PercentageButtons";
 import { DEFAULT_DECIMALS } from "config/constants";
 import { PricedBalance } from "config/types";
 import { isNativeBalance } from "helpers/assetIdentity";
@@ -33,6 +34,12 @@ export const hasDepositableBalance = ({
   }
   return new BigNumber(balance.total).gt(0);
 };
+
+/**
+ * Earn offers 25% / 50% / Max, without main Swap's 75%: on the deposit and the
+ * withdrawal amount screens.
+ */
+export const EARN_PERCENTAGES: PercentageOption[] = [25, 50, 100];
 
 /**
  * The amount a percentage button commits, on the deposit screen and in the

@@ -843,7 +843,8 @@
     "restrictedBadge": "Restrito",
     "line": {
       "limited": "Saques temporariamente limitados",
-      "unavailable": "Saques temporariamente indisponíveis"
+      "unavailable": "Saques temporariamente indisponíveis",
+      "addTrustline": "Adicione {{code}} à sua carteira para sacá-lo."
     },
     "rowLabel": {
       "limited": "Saques limitados",
@@ -883,6 +884,31 @@
         "lead": "Os saques também estão indisponíveis",
         "rest": "devido à liquidez insuficiente. Novos depósitos poderão ser retomados quando o pool for descongelado, e os saques dependem da liquidez disponível."
       }
+    },
+    "from": "De",
+    "reviewWithdraw": "Revisar saque",
+    "networkFeeSheetBody": "Você não tem XLM disponível suficiente para cobrir a taxa da transação. Adicione XLM para continuar com seu saque.",
+    "amount": {
+      "label": "Você saca",
+      "available": "{{amount}} {{code}} disponível"
+    },
+    "review": {
+      "youAreWithdrawing": "Você está sacando",
+      "liquidityChangedTitle": "A liquidez disponível mudou",
+      "backToEdit": "Voltar para editar"
+    },
+    "errors": {
+      "aboveLiquidity": "Apenas {{available}} {{code}} está disponível para saque agora. Tente um valor menor.",
+      "liquidityChanged": "A transação falhou devido a uma mudança na liquidez. Tente novamente com um valor menor.",
+      "poolRefusedSmaller": "O pool não pode processar este saque agora. Tente novamente com um valor menor.",
+      "poolRefused": "O pool não pode processar este saque agora. Tente novamente mais tarde.",
+      "withdrawFailed": "Seu saque não foi concluído. Tente novamente."
+    },
+    "processing": {
+      "inProgress": "Saque em andamento",
+      "withdrawing": "Sacando {{amount}} de {{pool}}",
+      "complete": "Saque concluído",
+      "withdrew": "{{amount}} sacado de {{pool}}"
     }
   },
   "earnPoolDetails": {

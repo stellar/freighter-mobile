@@ -4,10 +4,7 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import BigNumber from "bignumber.js";
 import { AmountCard } from "components/AmountCard";
 import BottomSheet from "components/BottomSheet";
-import {
-  PercentageButtons,
-  PercentageOption,
-} from "components/PercentageButtons";
+import { PercentageButtons } from "components/PercentageButtons";
 import TransactionSettingsBottomSheet from "components/TransactionSettingsBottomSheet";
 import { SecurityDetailBottomSheet } from "components/blockaid";
 import { BaseLayout } from "components/layout/BaseLayout";
@@ -17,6 +14,7 @@ import { PoolCard } from "components/screens/EarnScreen/components/PoolCard";
 import { PoolDetailsBottomSheet } from "components/screens/EarnScreen/components/PoolDetailsBottomSheet";
 import { ReceiveFundsBottomSheet } from "components/screens/EarnScreen/components/ReceiveFundsBottomSheet";
 import {
+  EARN_PERCENTAGES,
   EARN_TOAST_IDS,
   NotEnoughVariant,
   UNKNOWN_RESOURCE_FEE_FLOOR_XLM,
@@ -98,9 +96,6 @@ const NATIVE_TOKEN = {
   type: "native" as const,
   code: NATIVE_TOKEN_CODE as "XLM",
 };
-
-/** Earn offers 25% / 50% / Max, without main Swap's 75%. */
-const EARN_PERCENTAGES: PercentageOption[] = [25, 50, 100];
 
 type EarnAmountScreenProps = NativeStackScreenProps<
   EarnStackParamList,

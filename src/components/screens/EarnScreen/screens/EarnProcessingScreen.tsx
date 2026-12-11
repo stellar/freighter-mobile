@@ -8,11 +8,13 @@ import { BlendPoolIcon } from "components/screens/EarnScreen/components/BlendPoo
 import { EarnDepositDetailsBottomSheet } from "components/screens/EarnScreen/components/EarnDepositDetailsBottomSheet";
 import { getPoolDisplayName } from "components/screens/EarnScreen/helpers/poolDisplayName";
 import { EarnTransactionStatus } from "components/screens/EarnScreen/hooks/useEarnTransaction";
+import { getPositionPoolName } from "components/screens/PositionsScreen/helpers/positionFigures";
 import { Button } from "components/sds/Button";
 import Icon from "components/sds/Icon";
 import { Display, Text } from "components/sds/Typography";
 import { AnalyticsEvent, buildScreenViewedProps } from "config/analyticsConfig";
 import { mapNetworkToNetworkDetails } from "config/constants";
+import { Balance, Token } from "config/types";
 import { useAuthenticationStore } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
 import { useEarnStore } from "ducks/earn";
@@ -39,6 +41,15 @@ import { track } from "services/analytics/core";
  * twice that lifts it there.
  */
 const STATUS_BLOCK_LIFT = 134;
+
+/**
+ * Stand-ins for a withdrawal caption's amount and pool, so the translated
+ * sentence can be split around them and the two drawn in the primary color.
+ * Private-use characters, which no translation contains.
+ */
+const AMOUNT_SLOT = "\uE000";
+const POOL_SLOT = "\uE001";
+const CAPTION_SLOTS = new RegExp(`(${AMOUNT_SLOT}|${POOL_SLOT})`);
 
 export interface EarnProcessingScreenProps {
   /**
@@ -70,6 +81,18 @@ export interface EarnProcessingScreenProps {
   onCloseWhileSubmitting: () => void;
   /** Success's "Done" action: resets the earn duck and returns Home. */
   onDone: () => void;
+  /**
+   * A withdrawal from a Blend position, which the earn duck doesn't hold:
+   * the titles and caption say so, the card runs from the pool to the token,
+   * and the receipt is the withdrawal's. The deposit's screen views aren't
+   * tracked for it. Additive -- the deposit passes none.
+   */
+  withdrawal?: {
+    /** The pool's raw on-chain name; null names it "Blend pool". */
+    poolName: string | null;
+    tokenCode: string;
+    token: Token | Balance;
+  };
 }
 
 /**
@@ -87,6 +110,9 @@ export interface EarnProcessingScreenProps {
  * here (a full-screen "Deposit failed" step) — the design has
  * no such screen, so it was removed; `EarnAmountScreen` now returns
  * automatically to the normal amount screen on failure instead.
+ *
+ * A withdrawal renders the same screen with `withdrawal`, which carries the
+ * pool and token the earn duck holds for a deposit.
  */
 const EarnProcessingScreen: React.FC<EarnProcessingScreenProps> = ({
   status,
@@ -94,6 +120,7 @@ const EarnProcessingScreen: React.FC<EarnProcessingScreenProps> = ({
   transactionHash,
   onCloseWhileSubmitting,
   onDone,
+  withdrawal,
 }) => {
   const { t } = useAppTranslation();
   const { themeColors } = useColors();
@@ -108,6 +135,7 @@ const EarnProcessingScreen: React.FC<EarnProcessingScreenProps> = ({
     (state) => state.transactionXDR,
   );
   const hasEmittedSuccessView = useRef(false);
+  const isWithdrawal = !!withdrawal;
 
   const networkDetails = useMemo(
     () => mapNetworkToNetworkDetails(network),
@@ -126,13 +154,17 @@ const EarnProcessingScreen: React.FC<EarnProcessingScreenProps> = ({
   // analytics -- emit it manually. The component only ever mounts once
   // `status` has left "idle" (see `EarnAmountScreen`'s inline gate), so a
   // bare mount effect fires this exactly once per submission, mirroring
-  // `TransactionProcessingScreen`'s VIEW_SEND_PROCESSING emission.
+  // `TransactionProcessingScreen`'s VIEW_SEND_PROCESSING emission. These are
+  // the deposit funnel's stages, so a withdrawal tracks neither.
   useEffect(() => {
+    if (isWithdrawal) {
+      return;
+    }
     track(
       AnalyticsEvent.SCREEN_VIEWED,
       buildScreenViewedProps(AnalyticsEvent.VIEW_EARN_PROCESSING),
     );
-  }, []);
+  }, [isWithdrawal]);
 
   // This same screen also renders the terminal success state (see
   // `getStatusText`/`getStatusIcon` below), so emit the earn_success funnel
@@ -141,14 +173,18 @@ const EarnProcessingScreen: React.FC<EarnProcessingScreenProps> = ({
   // Guarded to fire at most once per mount, mirroring
   // `TransactionProcessingScreen`'s VIEW_SEND_SUCCESS emission.
   useEffect(() => {
-    if (status === "success" && !hasEmittedSuccessView.current) {
+    if (
+      !isWithdrawal &&
+      status === "success" &&
+      !hasEmittedSuccessView.current
+    ) {
       hasEmittedSuccessView.current = true;
       track(
         AnalyticsEvent.SCREEN_VIEWED,
         buildScreenViewedProps(AnalyticsEvent.VIEW_EARN_SUCCESS),
       );
     }
-  }, [status]);
+  }, [status, isWithdrawal]);
 
   // This screen replaces EarnAmountScreen's body inline, but that screen
   // still has a registered header (via EarnNavigator) — hide it while this
@@ -169,8 +205,50 @@ const EarnProcessingScreen: React.FC<EarnProcessingScreenProps> = ({
 
   const isSuccess = status === "success";
 
-  // "View transaction" opens the deposit's receipt; its own CTA links out to
-  // stellar.expert.
+  let title: string;
+  if (withdrawal) {
+    title = isSuccess
+      ? t("earnWithdraw.processing.complete")
+      : t("earnWithdraw.processing.inProgress");
+  } else {
+    title = isSuccess
+      ? t("earnProcessing.deposited")
+      : t("earnProcessing.depositing");
+  }
+
+  // "Withdrawing <amount> from <pool>": the sentence in the secondary color,
+  // the amount and the pool in the primary, in whatever order the language
+  // puts them.
+  const renderWithdrawalCaption = (w: NonNullable<typeof withdrawal>) => {
+    const slots = { amount: AMOUNT_SLOT, pool: POOL_SLOT };
+    const sentence = isSuccess
+      ? t("earnWithdraw.processing.withdrew", slots)
+      : t("earnWithdraw.processing.withdrawing", slots);
+
+    return sentence
+      .split(CAPTION_SLOTS)
+      .filter(Boolean)
+      .map((part) => {
+        if (part === AMOUNT_SLOT) {
+          return (
+            <Text key="amount" xl medium primary>
+              {formatTokenForDisplay(tokenAmount, w.tokenCode)}
+            </Text>
+          );
+        }
+        if (part === POOL_SLOT) {
+          return (
+            <Text key="pool" xl medium primary>
+              {getPositionPoolName(w.poolName, t)}
+            </Text>
+          );
+        }
+        return part;
+      });
+  };
+
+  // "View transaction" opens the deposit's (or the withdrawal's) receipt; its
+  // own CTA links out to stellar.expert.
   const depositDetailsSheetRef = useRef<BottomSheetModal>(null);
   const handleViewTransaction = useCallback(() => {
     depositDetailsSheetRef.current?.present();
@@ -204,39 +282,61 @@ const EarnProcessingScreen: React.FC<EarnProcessingScreenProps> = ({
                 medium
                 style={{ letterSpacing: -0.96, textAlign: "center" }}
               >
-                {isSuccess
-                  ? t("earnProcessing.deposited")
-                  : t("earnProcessing.depositing")}
+                {title}
               </Display>
             </View>
 
             {/* The deposit asset, an arrow, then the pool's Blend mark, over
-                "<amount> to <pool>". The same for both states. */}
+                "<amount> to <pool>"; a withdrawal runs the other way, from
+                the pool to the token. The same for both states. */}
             <View className="w-full items-center gap-[24px] rounded-[16px] bg-background-tertiary p-[24px]">
-              <View className="flex-row items-center justify-center gap-[16px]">
-                {depositBalance && (
-                  <TokenIcon token={depositBalance} size="lg" />
-                )}
-                <Icon.ArrowRight
-                  size={16}
-                  color={themeColors.foreground.primary}
-                />
-                <BlendPoolIcon className="size-[40px] rounded-[10px]" />
-              </View>
+              {withdrawal ? (
+                <View className="flex-row items-center justify-center gap-[16px]">
+                  <BlendPoolIcon className="size-[40px] rounded-[10px]" />
+                  <Icon.ArrowRight
+                    size={16}
+                    color={themeColors.foreground.primary}
+                  />
+                  <TokenIcon token={withdrawal.token} size="lg" />
+                </View>
+              ) : (
+                <View className="flex-row items-center justify-center gap-[16px]">
+                  {depositBalance && (
+                    <TokenIcon token={depositBalance} size="lg" />
+                  )}
+                  <Icon.ArrowRight
+                    size={16}
+                    color={themeColors.foreground.primary}
+                  />
+                  <BlendPoolIcon className="size-[40px] rounded-[10px]" />
+                </View>
+              )}
 
-              <Text
-                xl
-                medium
-                primary
-                textAlign="center"
-                testID="earn-processing-caption"
-              >
-                {formatTokenForDisplay(tokenAmount, selectedAssetCode)}
-                <Text xl medium secondary>
-                  {` ${t("earnProcessing.to")} `}
+              {withdrawal ? (
+                <Text
+                  xl
+                  medium
+                  secondary
+                  textAlign="center"
+                  testID="earn-processing-caption"
+                >
+                  {renderWithdrawalCaption(withdrawal)}
                 </Text>
-                {pool?.name && getPoolDisplayName(pool.name, t)}
-              </Text>
+              ) : (
+                <Text
+                  xl
+                  medium
+                  primary
+                  textAlign="center"
+                  testID="earn-processing-caption"
+                >
+                  {formatTokenForDisplay(tokenAmount, selectedAssetCode)}
+                  <Text xl medium secondary>
+                    {` ${t("earnProcessing.to")} `}
+                  </Text>
+                  {pool?.name && getPoolDisplayName(pool.name, t)}
+                </Text>
+              )}
             </View>
           </View>
         </View>
@@ -282,16 +382,30 @@ const EarnProcessingScreen: React.FC<EarnProcessingScreenProps> = ({
       <BottomSheet
         modalRef={depositDetailsSheetRef}
         customContent={
-          <EarnDepositDetailsBottomSheet
-            tokenAmount={tokenAmount || "0"}
-            tokenCode={selectedAssetCode}
-            token={depositBalance}
-            poolName={pool?.name ?? null}
-            transactionHash={transactionHash}
-            // The deposit's envelope, as built before signing.
-            transactionXdr={transactionXDR}
-            onClose={handleCloseDepositDetails}
-          />
+          withdrawal ? (
+            <EarnDepositDetailsBottomSheet
+              type="withdraw"
+              tokenAmount={tokenAmount || "0"}
+              tokenCode={withdrawal.tokenCode}
+              token={withdrawal.token}
+              poolName={withdrawal.poolName}
+              transactionHash={transactionHash}
+              // The withdrawal's envelope, as built before signing.
+              transactionXdr={transactionXDR}
+              onClose={handleCloseDepositDetails}
+            />
+          ) : (
+            <EarnDepositDetailsBottomSheet
+              tokenAmount={tokenAmount || "0"}
+              tokenCode={selectedAssetCode}
+              token={depositBalance}
+              poolName={pool?.name ?? null}
+              transactionHash={transactionHash}
+              // The deposit's envelope, as built before signing.
+              transactionXdr={transactionXDR}
+              onClose={handleCloseDepositDetails}
+            />
+          )
         }
       />
     </BaseLayout>

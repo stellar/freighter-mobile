@@ -8,17 +8,18 @@ import { View } from "react-native";
 
 /**
  * One row of the Sell/Receive summary on the swap review sheet, and the
- * deposited token's row on Earn's Review.
+ * deposited or withdrawn token's row on Earn's Reviews.
  *
  * `iconUrl` lets non-held tokens (destination side) reuse their search-row
  * logo. `isMalicious` takes precedence over `isSuspicious` for the badge
- * colour.
+ * colour. Without a `fiatString` the row has no fiat line: a withdrawal of a
+ * token with no price.
  */
 export const SwapReviewTokenRow: React.FC<{
   token: Token | Balance;
   amount: string;
   symbol: string;
-  fiatString: string;
+  fiatString?: string;
   iconUrl?: string;
   isMalicious?: boolean;
   isSuspicious?: boolean;
@@ -49,9 +50,11 @@ export const SwapReviewTokenRow: React.FC<{
       <Text lg medium primary>
         {formatTokenForDisplay(amount, symbol)}
       </Text>
-      <Text sm medium secondary>
-        {fiatString}
-      </Text>
+      {fiatString !== undefined && (
+        <Text sm medium secondary>
+          {fiatString}
+        </Text>
+      )}
     </View>
   </View>
 );
