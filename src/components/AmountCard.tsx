@@ -92,9 +92,9 @@ type AmountCardCommonProps = {
    *  existing Send/Swap caller is unchanged. */
   isLocked?: boolean;
   /** Ignores input for a while without changing how the card looks: the
-   *  amount can't be edited and the picker chip and $↔token toggle don't
-   *  respond. For while the screen builds the transaction for Review.
-   *  Additive -- defaults to false. */
+   *  amount can't be edited and the picker chip, the $↔token toggle and the
+   *  available-balance button don't respond. For while the screen builds the
+   *  transaction for Review. Additive -- defaults to false. */
   disabled?: boolean;
   pickerTestID?: string;
   testID?: string;
@@ -169,8 +169,16 @@ const HeaderRow: React.FC<{
   label: string;
   availableBalanceText?: string | null;
   onAvailableBalancePress?: () => void;
+  /** The card's: the available-balance button ignores presses. */
+  disabled?: boolean;
   testID?: string;
-}> = ({ label, availableBalanceText, onAvailableBalancePress, testID }) => {
+}> = ({
+  label,
+  availableBalanceText,
+  onAvailableBalancePress,
+  disabled,
+  testID,
+}) => {
   const { themeColors } = useColors();
 
   const balanceText = (
@@ -201,6 +209,7 @@ const HeaderRow: React.FC<{
         (onAvailableBalancePress ? (
           <TouchableOpacity
             onPress={onAvailableBalancePress}
+            disabled={disabled}
             activeOpacity={0.7}
             accessibilityRole="button"
             className="flex-row items-center gap-[4px]"
@@ -400,6 +409,7 @@ const EditableAmountCard: React.FC<AmountCardEditableProps> = ({
         label={label}
         availableBalanceText={availableBalanceText}
         onAvailableBalancePress={onAvailableBalancePress}
+        disabled={disabled}
         testID={testID}
       />
 
@@ -541,6 +551,7 @@ const ReadOnlyAmountCard: React.FC<AmountCardReadOnlyProps> = ({
         label={label}
         availableBalanceText={availableBalanceText}
         onAvailableBalancePress={onAvailableBalancePress}
+        disabled={disabled}
         testID={testID}
       />
 

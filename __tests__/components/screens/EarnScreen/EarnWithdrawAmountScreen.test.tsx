@@ -431,6 +431,22 @@ describe("EarnWithdrawAmountScreen", () => {
       expect(amountValue(screen)).toBe("140");
     });
 
+    it("keeps the limit's explanation shut while Review withdraw decides", async () => {
+      const screen = await renderAfterRead(usdc("280"));
+      typeAmount(screen, "200");
+      mockDecide.mockReturnValueOnce(new Promise(() => {}));
+      fireEvent.press(screen.getByTestId("earn-withdraw-amount-cta"));
+      await flush();
+
+      fireEvent.press(
+        screen.getByTestId("earn-withdraw-amount-card-available-balance"),
+      );
+      await flush();
+
+      expect(findMockSheet(WithdrawLiquidityBottomSheet)).toBeUndefined();
+      expect(screen.queryByText("Why is my withdrawal limited?")).toBeNull();
+    });
+
     it("says withdrawals are unavailable when nothing can be withdrawn", async () => {
       const screen = await renderAfterRead(BigInt(0));
 

@@ -369,6 +369,53 @@ describe("AmountCard", () => {
       expect(focusSpy).not.toHaveBeenCalled();
     });
 
+    it("ignores the available balance's button, which keeps its look", () => {
+      const onAvailableBalancePress = jest.fn();
+      const { getByTestId } = renderWithProviders(
+        <AmountCard
+          mode="editable"
+          label="You withdraw"
+          selectedToken={mockBalance}
+          onPickerPress={jest.fn()}
+          testID="card"
+          availableBalanceText="280 USDC available"
+          onAvailableBalancePress={onAvailableBalancePress}
+          converter={makeConverter()}
+          hasUsdPrice
+          disabled
+        />,
+      );
+
+      fireEvent.press(getByTestId("card-available-balance"));
+
+      expect(onAvailableBalancePress).not.toHaveBeenCalled();
+      expect(getByTestId("card-available-balance")).toHaveTextContent(
+        "280 USDC available",
+      );
+      expect(getByTestId("card-available-balance-info-icon")).toBeTruthy();
+    });
+
+    it("ignores a read-only card's available balance button too", () => {
+      const onAvailableBalancePress = jest.fn();
+      const { getByTestId } = renderWithProviders(
+        <AmountCard
+          mode="readonly"
+          label="You receive"
+          selectedToken={mockBalance}
+          onPickerPress={jest.fn()}
+          testID="card"
+          availableBalanceText="280 USDC available"
+          onAvailableBalancePress={onAvailableBalancePress}
+          primaryAmount="0"
+          disabled
+        />,
+      );
+
+      fireEvent.press(getByTestId("card-available-balance"));
+
+      expect(onAvailableBalancePress).not.toHaveBeenCalled();
+    });
+
     it("ignores a read-only card's picker chip", () => {
       const onPickerPress = jest.fn();
       const { getByTestId } = renderWithProviders(
