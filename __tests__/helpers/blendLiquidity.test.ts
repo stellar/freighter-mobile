@@ -1,7 +1,7 @@
 import {
   BlendReserveData,
   fromRawAmount,
-  getReserveAvailableRaw,
+  getReserveLiquidity,
   getWithdrawableRaw,
   getWithdrawState,
   isPoolRestricted,
@@ -74,49 +74,111 @@ describe("parseReserveRetval", () => {
   });
 });
 
-describe("getReserveAvailableRaw", () => {
-  it("subtracts the utilization term and slack from what suppliers own", () => {
-    expect(getReserveAvailableRaw(reserve())).toBe(BigInt(574999945));
+describe("getReserveLiquidity", () => {
+  // Today's formula, unchanged: what a withdrawal in this ledger could take.
+  describe("what the pool can pay", () => {
+    it("subtracts the utilization term and slack from what suppliers own", () => {
+      expect(getReserveLiquidity(reserve()).payableRaw).toBe(BigInt(574999945));
+    });
+
+    it("leaves no slack when nothing is owed", () => {
+      expect(
+        getReserveLiquidity(reserve({ dSupply: BigInt(0) })).payableRaw,
+      ).toBe(BigInt(1100000000));
+    });
+
+    it("floors what suppliers own", () => {
+      expect(
+        getReserveLiquidity(
+          reserve({
+            bSupply: BigInt(3),
+            bRate: BigInt("1333333333333"),
+            dSupply: BigInt(0),
+          }),
+        ).payableRaw,
+      ).toBe(BigInt(3));
+    });
+
+    it("rounds what is owed and the utilization term up", () => {
+      expect(
+        getReserveLiquidity({
+          bSupply: BigInt(1000),
+          bRate: BigInt("1000000000000"),
+          dSupply: BigInt(1),
+          dRate: BigInt("1000000000001"),
+        }).payableRaw,
+      ).toBe(BigInt(995));
+    });
+
+    it("never goes negative", () => {
+      expect(
+        getReserveLiquidity({
+          bSupply: BigInt(10),
+          bRate: BigInt("1000000000000"),
+          dSupply: BigInt(10),
+          dRate: BigInt("1000000000000"),
+        }).payableRaw,
+      ).toBe(BigInt(0));
+    });
   });
 
-  it("leaves no slack when nothing is owed", () => {
-    expect(getReserveAvailableRaw(reserve({ dSupply: BigInt(0) }))).toBe(
-      BigInt(1100000000),
-    );
-  });
+  // Interest lowers what the pool can pay every ledger, so the app offers a
+  // margin of what is owed less.
+  describe("what the app offers", () => {
+    it("is all of what suppliers own when nothing is owed", () => {
+      expect(getReserveLiquidity(reserve({ dSupply: BigInt(0) }))).toEqual({
+        availableRaw: BigInt(1100000000),
+        payableRaw: BigInt(1100000000),
+      });
+    });
 
-  it("floors what suppliers own", () => {
-    expect(
-      getReserveAvailableRaw(
-        reserve({
-          bSupply: BigInt(3),
-          bRate: BigInt("1333333333333"),
-          dSupply: BigInt(0),
+    it("is what the pool can pay less 10 ppm of what is owed", () => {
+      // 525,000,000 owed: 5,250 less.
+      expect(getReserveLiquidity(reserve())).toEqual({
+        availableRaw: BigInt(574994695),
+        payableRaw: BigInt(574999945),
+      });
+    });
+
+    it("rounds the margin up", () => {
+      // 100,001 owed: 2 less.
+      expect(
+        getReserveLiquidity({
+          bSupply: BigInt(1000000),
+          bRate: BigInt("1000000000000"),
+          dSupply: BigInt(100001),
+          dRate: BigInt("1000000000000"),
         }),
-      ),
-    ).toBe(BigInt(3));
-  });
+      ).toEqual({ availableRaw: BigInt(899994), payableRaw: BigInt(899996) });
+    });
 
-  it("rounds what is owed and the utilization term up", () => {
-    expect(
-      getReserveAvailableRaw({
-        bSupply: BigInt(1000),
-        bRate: BigInt("1000000000000"),
-        dSupply: BigInt(1),
-        dRate: BigInt("1000000000001"),
-      }),
-    ).toBe(BigInt(995));
-  });
+    // Fixed v2.1 USDC on 2026-12-08 (spec 3): 112,857 supplied, 91,102
+    // borrowed, about 21,755 available.
+    it("offers 0.91102 USDC less on Fixed v2.1's USDC", () => {
+      expect(
+        getReserveLiquidity({
+          bSupply: BigInt("1128570000000"),
+          bRate: BigInt("1000000000000"),
+          dSupply: BigInt("911020000000"),
+          dRate: BigInt("1000000000000"),
+        }),
+      ).toEqual({
+        availableRaw: BigInt("217540798695"),
+        payableRaw: BigInt("217549908895"),
+      });
+    });
 
-  it("never goes negative", () => {
-    expect(
-      getReserveAvailableRaw({
-        bSupply: BigInt(10),
-        bRate: BigInt("1000000000000"),
-        dSupply: BigInt(10),
-        dRate: BigInt("1000000000000"),
-      }),
-    ).toBe(BigInt(0));
+    it("is 0 when the margin is more than the pool can pay", () => {
+      // 46 payable, and 10,000,000 owed: 100 less.
+      expect(
+        getReserveLiquidity({
+          bSupply: BigInt(10000050),
+          bRate: BigInt("1000000000000"),
+          dSupply: BigInt(10000000),
+          dRate: BigInt("1000000000000"),
+        }),
+      ).toEqual({ availableRaw: BigInt(0), payableRaw: BigInt(46) });
+    });
   });
 });
 

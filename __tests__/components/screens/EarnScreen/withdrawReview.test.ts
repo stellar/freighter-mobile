@@ -1,9 +1,11 @@
 import Blockaid from "@blockaid/client";
+import { liquidityRead } from "__tests__/support/positionFixtures";
 import {
   decideWithdrawReview,
   getWithdrawRefusal,
 } from "components/screens/EarnScreen/helpers/withdrawReview";
 import { SimulateWithdrawResult } from "components/screens/EarnScreen/hooks/useSimulateEarnWithdraw";
+import { WithdrawLiquidityRead } from "helpers/blendLiquidity";
 
 /** The amount the user asks to withdraw, in raw units. */
 const AMOUNT = BigInt(500);
@@ -28,10 +30,10 @@ const refused = (
 
 /** Runs the decision with the reads answering in order. */
 const decide = async (
-  reads: (bigint | null)[],
+  reads: (WithdrawLiquidityRead | null)[],
   simulation: SimulateWithdrawResult,
 ) => {
-  const readAvailable = jest.fn<Promise<bigint | null>, []>();
+  const readAvailable = jest.fn<Promise<WithdrawLiquidityRead | null>, []>();
   reads.forEach((value) => readAvailable.mockResolvedValueOnce(value));
   const simulate = jest
     .fn<Promise<SimulateWithdrawResult>, []>()
@@ -47,8 +49,11 @@ const decide = async (
 };
 
 describe("decideWithdrawReview", () => {
-  it("opens the warning with the fresh read, building nothing, when the amount no longer fits", async () => {
-    const { decision, simulate } = await decide([BigInt(280)], SIMULATED);
+  it("opens the warning with what the fresh read offers, building nothing, when the amount is above what the pool can pay", async () => {
+    const { decision, simulate } = await decide(
+      [liquidityRead(BigInt(280), BigInt(499))],
+      SIMULATED,
+    );
 
     expect(decision).toEqual({
       kind: "warning",
@@ -59,7 +64,13 @@ describe("decideWithdrawReview", () => {
   });
 
   it.each([
-    ["covers the amount", BigInt(500)],
+    ["covers the amount", liquidityRead(BigInt(500))],
+    // What the app offers sits a margin below what the pool can pay, and an
+    // amount in between still fits.
+    [
+      "offers less, though the pool can still pay it",
+      liquidityRead(BigInt(480), BigInt(500)),
+    ],
     // A failed read never blocks the user: the simulation judges.
     ["is unknown", null],
   ])(
@@ -82,15 +93,15 @@ describe("decideWithdrawReview", () => {
   );
 
   describe("when the pool refuses for liquidity (#1207)", () => {
-    it("reads again and opens the warning with that read when it's short", async () => {
+    it("reads again and opens the warning with what that read offers when the pool can't pay the amount", async () => {
       const { decision, readAvailable } = await decide(
-        [BigInt(500), BigInt(100)],
+        [liquidityRead(BigInt(500)), liquidityRead(BigInt(90), BigInt(100))],
         refused(1207, POOL_LIQUIDITY),
       );
 
       expect(decision).toEqual({
         kind: "warning",
-        availableRaw: BigInt(100),
+        availableRaw: BigInt(90),
         simulationFailure: POOL_LIQUIDITY,
       });
       expect(readAvailable).toHaveBeenCalledTimes(2);
@@ -100,12 +111,17 @@ describe("decideWithdrawReview", () => {
       ["is unknown", null],
       // An alert would then read "Only 600 … is available" to someone asking
       // for 500.
-      ["covers the amount", BigInt(600)],
+      ["covers the amount", liquidityRead(BigInt(600))],
+      // Compared as the first read is: with what the pool can pay.
+      [
+        "offers less, though the pool can still pay it",
+        liquidityRead(BigInt(480), BigInt(500)),
+      ],
     ])(
       "asks for a smaller amount when the second read %s",
       async (_, secondRead) => {
         const { decision, readAvailable } = await decide(
-          [BigInt(500), secondRead],
+          [liquidityRead(BigInt(500)), secondRead],
           refused(1207, POOL_LIQUIDITY),
         );
 
@@ -121,7 +137,7 @@ describe("decideWithdrawReview", () => {
 
   it("asks to add the token, with no second read, when its trustline is missing (#13)", async () => {
     const { decision, readAvailable } = await decide(
-      [BigInt(500)],
+      [liquidityRead(BigInt(500))],
       refused(13, NO_TRUSTLINE),
     );
 
@@ -149,7 +165,7 @@ describe("decideWithdrawReview", () => {
     "says the pool can't process it, with no second read, when %s",
     async (_, code, message) => {
       const { decision, readAvailable } = await decide(
-        [BigInt(500)],
+        [liquidityRead(BigInt(500))],
         refused(code, message),
       );
 

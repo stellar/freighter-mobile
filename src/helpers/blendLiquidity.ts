@@ -9,6 +9,17 @@ export type BlendReserveData = {
 };
 
 /**
+ * A token's liquidity in a pool, in raw units. `availableRaw` is what the app
+ * offers: what the screens show and size, and what a tap or a failed Confirm
+ * stores. `payableRaw` is what the pool could pay out in this ledger, used
+ * only to tell whether an amount still fits.
+ */
+export type WithdrawLiquidityRead = {
+  availableRaw: bigint;
+  payableRaw: bigint;
+};
+
+/**
  * What a token's withdraw can do: everything it holds, only part of it, or
  * nothing, because the pool has less liquid than the account supplied.
  */
@@ -71,27 +82,38 @@ const RATE_SCALE = BigInt(1_000_000_000_000);
 const UTIL_SCALE = BigInt(10_000_000);
 const UTIL_MAX = BigInt(9_999_999);
 const SLACK = BigInt(2);
+// 10 ppm of what's owed: interest lowers what the pool can pay every ledger.
+const DRIFT_MARGIN_DIVISOR = BigInt(100_000);
 const ceilDiv = (a: bigint, b: bigint) => (a + b - BigInt(1)) / b; // a >= 0, b > 0
+const atLeastZero = (value: bigint) => (value > BigInt(0) ? value : BigInt(0));
 
 /**
- * What the pool can pay out of a reserve right now, in raw units: what
- * suppliers own, less what must stay to keep utilization under the pool's
- * cap, with a little slack for rounding. Rounds against the withdrawer at
- * every step, and never goes below zero.
+ * A reserve's liquidity, in raw units. What the pool can pay out right now
+ * (`payableRaw`) is what suppliers own, less what must stay to keep
+ * utilization under the pool's cap, with a little slack for rounding. Each
+ * ledger's interest then lowers it, so what the app offers (`availableRaw`)
+ * is that less 10 ppm of what borrowers owe: about 5 minutes of that drift
+ * at 100% utilization. Both round against the withdrawer at every step and
+ * never go below zero.
  */
-export const getReserveAvailableRaw = ({
+export const getReserveLiquidity = ({
   bRate,
   bSupply,
   dRate,
   dSupply,
-}: BlendReserveData): bigint => {
+}: BlendReserveData): WithdrawLiquidityRead => {
   const supplied = (bSupply * bRate) / RATE_SCALE; // floor: what suppliers own
   const owed = ceilDiv(dSupply * dRate, RATE_SCALE); // ceil: what borrowers owe
   if (owed === BigInt(0)) {
-    return supplied;
+    return { availableRaw: supplied, payableRaw: supplied };
   }
-  const available = supplied - ceilDiv(owed * UTIL_SCALE, UTIL_MAX) - SLACK;
-  return available > BigInt(0) ? available : BigInt(0);
+  const payableRaw = atLeastZero(
+    supplied - ceilDiv(owed * UTIL_SCALE, UTIL_MAX) - SLACK,
+  );
+  return {
+    availableRaw: atLeastZero(payableRaw - ceilDiv(owed, DRIFT_MARGIN_DIVISOR)),
+    payableRaw,
+  };
 };
 
 /**

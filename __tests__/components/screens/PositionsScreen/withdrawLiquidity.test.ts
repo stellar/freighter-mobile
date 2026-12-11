@@ -1,10 +1,11 @@
+import { liquidityRead } from "__tests__/support/positionFixtures";
 import {
   getRowRawAmounts,
   readWithdrawAvailable,
 } from "components/screens/PositionsScreen/helpers/withdrawLiquidity";
 import { NETWORKS } from "config/constants";
 import { DevWithdrawLiquidityMode } from "config/devWithdrawLiquidity";
-import { getReserveAvailableRaw } from "helpers/blendLiquidity";
+import { getReserveLiquidity } from "helpers/blendLiquidity";
 import { readBlendReserve } from "services/blend";
 
 jest.mock("services/blend", () => ({ readBlendReserve: jest.fn() }));
@@ -30,7 +31,7 @@ describe("readWithdrawAvailable", () => {
     mockMode.mockReturnValue("off");
   });
 
-  it("returns the reserve's available liquidity", async () => {
+  it("returns what the pool can pay out of the reserve and what the app offers", async () => {
     const reserve = {
       bRate: BigInt("1100000000000"),
       bSupply: BigInt("1000000000"),
@@ -39,9 +40,11 @@ describe("readWithdrawAvailable", () => {
     };
     mockRead.mockResolvedValue(reserve);
 
-    await expect(readWithdrawAvailable(params)).resolves.toBe(
-      getReserveAvailableRaw(reserve),
-    );
+    // 525,000,000 owed: the app offers 5,250 less than the pool can pay.
+    await expect(readWithdrawAvailable(params)).resolves.toEqual({
+      availableRaw: BigInt(574994695),
+      payableRaw: BigInt(574999945),
+    });
     expect(mockRead).toHaveBeenCalledWith({
       poolId: "CPOOL",
       assetId: "CASSET",
@@ -57,14 +60,14 @@ describe("readWithdrawAvailable", () => {
 });
 
 describe("readWithdrawAvailable with the development-only switch", () => {
-  // A reserve worth 1000 raw units of liquidity.
+  // A reserve worth 1000 raw units of liquidity, with nothing owed.
   const reserve = {
     bRate: BigInt("1000000000000"),
     bSupply: BigInt(1000),
     dRate: BigInt("1000000000000"),
     dSupply: BigInt(0),
   };
-  const REAL = getReserveAvailableRaw(reserve);
+  const REAL = BigInt(1000);
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -72,10 +75,12 @@ describe("readWithdrawAvailable with the development-only switch", () => {
   });
 
   it("has a real read worth 1000", () => {
-    expect(REAL).toBe(BigInt(1000));
+    expect(getReserveLiquidity(reserve)).toEqual(liquidityRead(REAL));
   });
 
-  // [mode, read without an amount, read with 300, reads of the real reserve]
+  // [mode, read without an amount, read with 300, reads of the real reserve].
+  // Each value is both what the app offers and what the pool can pay: the
+  // switch keeps no margin.
   it.each<[DevWithdrawLiquidityMode, bigint | null, bigint | null, number]>([
     ["off", REAL, REAL, 2],
     ["limited", BigInt(250), BigInt(250), 0],
@@ -85,12 +90,16 @@ describe("readWithdrawAvailable with the development-only switch", () => {
   ])(
     "%s: reads %s without an amount, %s with 300",
     async (mode, without, withAmount, reserveReads) => {
+      const asRead = (value: bigint | null) =>
+        value === null ? null : liquidityRead(value);
       mockMode.mockReturnValue(mode);
 
-      await expect(readWithdrawAvailable(params)).resolves.toBe(without);
+      await expect(readWithdrawAvailable(params)).resolves.toEqual(
+        asRead(without),
+      );
       await expect(
         readWithdrawAvailable({ ...params, amountRaw: BigInt(300) }),
-      ).resolves.toBe(withAmount);
+      ).resolves.toEqual(asRead(withAmount));
       expect(mockRead).toHaveBeenCalledTimes(reserveReads);
     },
   );

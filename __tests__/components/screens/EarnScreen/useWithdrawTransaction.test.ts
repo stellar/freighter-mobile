@@ -1,4 +1,5 @@
 import { renderHook, act } from "@testing-library/react-native";
+import { liquidityRead } from "__tests__/support/positionFixtures";
 import BigNumber from "bignumber.js";
 import { useEarnTransaction } from "components/screens/EarnScreen/hooks/useEarnTransaction";
 import {
@@ -14,6 +15,7 @@ import { ActiveAccount } from "ducks/auth";
 import { useEarnStore } from "ducks/earn";
 import { usePositionsStore } from "ducks/positions";
 import { SubmitTransactionOutcome } from "ducks/transactionBuilder";
+import { WithdrawLiquidityRead } from "helpers/blendLiquidity";
 import { BlendWithdrawAuthMismatchError } from "helpers/blendWithdrawGuard";
 import { buildBlendWithdrawTransaction } from "services/transactionService";
 
@@ -270,7 +272,7 @@ describe("useWithdrawTransaction", () => {
 
   it("waits for no withdrawal when the submit fails", async () => {
     mockSubmitTransaction.mockResolvedValue(TRAPPED);
-    mockRead.mockResolvedValue(usdc(600));
+    mockRead.mockResolvedValue(liquidityRead(usdc(600)));
 
     await submit();
 
@@ -282,22 +284,36 @@ describe("useWithdrawTransaction", () => {
       mockSubmitTransaction.mockResolvedValue(TRAPPED);
     });
 
-    it("is a liquidity failure, with the fresh read, when the amount no longer fits", async () => {
-      mockRead.mockResolvedValue(usdc(100));
+    it("is a liquidity failure, with what the fresh read offers, when the amount is above what the pool can pay", async () => {
+      mockRead.mockResolvedValue(liquidityRead(usdc(90), usdc(100)));
 
       const result = await submit();
 
       expect(result.current.status).toBe("error");
       expect(result.current.failure).toEqual({
         kind: "liquidity",
-        availableRaw: usdc(100),
+        availableRaw: usdc(90),
       });
       expect(mockRead).toHaveBeenCalledWith(withdrawalRead);
       expect(mockResimulate).not.toHaveBeenCalled();
     });
 
+    // What the app offers sits a margin below what the pool can pay, and an
+    // amount in between still fits.
+    it("is another failure when the pool can still pay the amount, though the fresh read offers less", async () => {
+      mockRead.mockResolvedValue(liquidityRead(usdc(499), usdc(500)));
+
+      const result = await submit();
+
+      expect(result.current.failure).toEqual({
+        kind: "other",
+        availableRaw: usdc(499),
+      });
+      expect(mockResimulate).not.toHaveBeenCalled();
+    });
+
     it("is another failure when the fresh read still covers the amount", async () => {
-      mockRead.mockResolvedValue(usdc(600));
+      mockRead.mockResolvedValue(liquidityRead(usdc(600)));
 
       const result = await submit();
 
@@ -312,7 +328,7 @@ describe("useWithdrawTransaction", () => {
     // Withdrawing everything asks the pool for 1.005× each bucket (502.5
     // here), but the user confirmed 500, and 501 covers that.
     it("compares the fresh read with the amount shown, never a full exit's 1.005× request", async () => {
-      mockRead.mockResolvedValue(usdc(501));
+      mockRead.mockResolvedValue(liquidityRead(usdc(501)));
 
       const result = await submit({
         ...withdrawal,
@@ -494,7 +510,7 @@ describe("useWithdrawTransaction", () => {
             land = resolve;
           }),
       );
-      mockRead.mockResolvedValue(usdc(100));
+      mockRead.mockResolvedValue(liquidityRead(usdc(100)));
       const result = renderWithdrawTransaction();
       let pending: Promise<void> = Promise.resolve();
       act(() => {
@@ -524,10 +540,10 @@ describe("useWithdrawTransaction", () => {
 
     it("still asks the pool again after an unknown read, writing nothing, when abandoned during the read", async () => {
       mockSubmitTransaction.mockResolvedValue(TRAPPED);
-      let answerRead: (value: bigint | null) => void = () => {};
+      let answerRead: (value: WithdrawLiquidityRead | null) => void = () => {};
       mockRead.mockImplementation(
         () =>
-          new Promise<bigint | null>((resolve) => {
+          new Promise<WithdrawLiquidityRead | null>((resolve) => {
             answerRead = resolve;
           }),
       );
@@ -699,8 +715,8 @@ describe("useWithdrawTransaction", () => {
 
     describe("a failure the network answered", () => {
       it.each([
-        ["the pool can no longer pay it out", usdc(100), true],
-        ["the pool could still pay it out", usdc(600), false],
+        ["the pool can no longer pay it out", liquidityRead(usdc(100)), true],
+        ["the pool could still pay it out", liquidityRead(usdc(600)), false],
       ])(
         "reports a failed contract call once when %s",
         async (_, available, liquidityFailure) => {

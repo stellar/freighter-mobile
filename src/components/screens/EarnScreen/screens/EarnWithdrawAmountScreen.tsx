@@ -206,8 +206,8 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
   );
   const token = useMemo(() => getPositionRowToken(row), [row]);
 
-  // What the pool can pay out of the token: read on open, and again by the
-  // Review tap, which keeps what it reads.
+  // What the app offers of the token, a margin below what the pool can pay
+  // out: read on open, and again by the Review tap, which keeps it.
   const liquidityAssets = useMemo(
     () => [{ assetId, totalRaw }],
     [assetId, totalRaw],
@@ -341,10 +341,10 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
     dismissToast,
   });
 
-  // An amount a fresh read put above the limit while a message already says
-  // it doesn't fit: the toast of a withdrawal that failed on liquidity, or
-  // the warning Review the tap's read opened. The limit's toast waits until
-  // the amount changes.
+  // An amount a fresh read put above the limit: the toast of a withdrawal
+  // that failed on liquidity, or the warning Review the tap's read opened,
+  // already says it doesn't fit, and Review opens as usual for one the pool
+  // can still pay. The limit's toast waits until the amount changes.
   const suppressedAboveLimitAmountRef = useRef<string | null>(null);
 
   // An amount above the limit reads as Deposit's does: a toast with the
@@ -608,7 +608,7 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
       decision = await decideWithdrawReview({
         amountRaw: reviewAmountRaw,
         readAvailable: async () => {
-          const value = await readWithdrawAvailable({
+          const liquidity = await readWithdrawAvailable({
             poolId,
             assetId,
             publicKey,
@@ -616,17 +616,21 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
             totalRaw,
             amountRaw: reviewAmountRaw,
           });
-          // The card and the chips follow what the pool can pay out now.
+          // The card and the chips follow what the app offers now.
           if (isCurrent()) {
-            // A shortfall opens Review's warning, which already says so:
-            // the limit's toast waits until the amount changes, as after a
+            // An amount above it opens Review's warning, which already says
+            // so, or Review as usual when the pool can still pay it: the
+            // limit's toast waits until the amount changes, as after a
             // failed Confirm.
-            if (value !== null && value < reviewAmountRaw) {
+            if (
+              liquidity !== null &&
+              liquidity.availableRaw < reviewAmountRaw
+            ) {
               suppressedAboveLimitAmountRef.current = amountText;
             }
-            setAvailable(assetId, value);
+            setAvailable(assetId, liquidity?.availableRaw ?? null);
           }
-          return value;
+          return liquidity;
         },
         simulate: async () => {
           const result = await simulate({

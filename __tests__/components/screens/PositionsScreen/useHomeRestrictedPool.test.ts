@@ -4,6 +4,7 @@ import {
   POOL_ID,
   USDC_SAC,
   catalogPool,
+  liquidityRead,
   poolPosition,
   supplyRow,
 } from "__tests__/support/positionFixtures";
@@ -74,7 +75,9 @@ describe("useHomeRestrictedPool", () => {
     // Everything can be withdrawn, unless a test says otherwise.
     mockRead.mockImplementation(({ assetId }) =>
       Promise.resolve(
-        assetId === USDC_SAC ? BigInt("5001223000") : BigInt("1000000000"),
+        liquidityRead(
+          assetId === USDC_SAC ? BigInt("5001223000") : BigInt("1000000000"),
+        ),
       ),
     );
   });
@@ -107,7 +110,9 @@ describe("useHomeRestrictedPool", () => {
   it("names the pool when a token can be withdrawn only in part", async () => {
     mockRead.mockImplementation(({ assetId }) =>
       Promise.resolve(
-        assetId === USDC_SAC ? BigInt("2800000000") : BigInt("1000000000"),
+        liquidityRead(
+          assetId === USDC_SAC ? BigInt("2800000000") : BigInt("1000000000"),
+        ),
       ),
     );
 
@@ -119,7 +124,9 @@ describe("useHomeRestrictedPool", () => {
 
   it("names the pool when a token can't be withdrawn at all", async () => {
     mockRead.mockImplementation(({ assetId }) =>
-      Promise.resolve(assetId === USDC_SAC ? BigInt(0) : BigInt("1000000000")),
+      Promise.resolve(
+        liquidityRead(assetId === USDC_SAC ? BigInt(0) : BigInt("1000000000")),
+      ),
     );
 
     const { result } = setup();
@@ -164,7 +171,7 @@ describe("useHomeRestrictedPool", () => {
   // otherwise.
   it("reads nothing, and names no pool, while deposits are off", async () => {
     useRemoteConfigStore.setState({ earn_deposit: false });
-    mockRead.mockResolvedValue(BigInt("2800000000"));
+    mockRead.mockResolvedValue(liquidityRead(BigInt("2800000000")));
 
     const { result } = setup();
     await flush();

@@ -21,6 +21,7 @@ import {
   USDC_SAC,
   catalogPool,
   catalogReserve,
+  liquidityRead,
   poolPosition,
   pricedUsdcBalance,
   supplyRow,
@@ -664,7 +665,7 @@ describe("TokenPositionScreen", () => {
       setLoadedPositions([
         poolPosition({ supply: [supplyRow({ totalTokens: "5001200000" })] }),
       ]);
-    const LIMITED = BigInt("2800000000");
+    const LIMITED = liquidityRead(BigInt("2800000000"));
     const flush = () => act(async () => {});
     const renderAfterRead = async () => {
       const screen = renderScreen();
@@ -722,7 +723,7 @@ describe("TokenPositionScreen", () => {
     });
 
     it("disables Withdraw with nothing to withdraw, the line explaining why", async () => {
-      mockRead.mockResolvedValue(BigInt(0));
+      mockRead.mockResolvedValue(liquidityRead(BigInt(0)));
 
       const screen = await renderAfterRead();
 
@@ -777,7 +778,7 @@ describe("TokenPositionScreen", () => {
       });
 
       it("alerts that both are unavailable with nothing to withdraw", async () => {
-        mockRead.mockResolvedValue(BigInt(0));
+        mockRead.mockResolvedValue(liquidityRead(BigInt(0)));
 
         const screen = await renderAfterRead();
 
@@ -802,7 +803,7 @@ describe("TokenPositionScreen", () => {
       });
 
       it("keeps today's notice over Deposit when the token withdraws in full", async () => {
-        mockRead.mockResolvedValue(BigInt("5001200000"));
+        mockRead.mockResolvedValue(liquidityRead(BigInt("5001200000")));
 
         const screen = await renderAfterRead();
 
@@ -875,7 +876,7 @@ describe("TokenPositionScreen", () => {
         const screen = await renderAfterRead();
         expect(mockRead).toHaveBeenCalledTimes(1);
 
-        mockRead.mockResolvedValue(BigInt(0));
+        mockRead.mockResolvedValue(liquidityRead(BigInt(0)));
         await act(async () => {
           await screen
             .getByTestId("token-position-screen")
@@ -891,7 +892,7 @@ describe("TokenPositionScreen", () => {
   });
 
   describe("missing trustline", () => {
-    const LIMITED = BigInt("2800000000");
+    const LIMITED = liquidityRead(BigInt("2800000000"));
     const flush = () => act(async () => {});
     const renderAfterRead = async (assetId = USDC_SAC) => {
       const screen = renderScreen(POOL_ID, assetId);

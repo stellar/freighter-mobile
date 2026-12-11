@@ -19,6 +19,7 @@ import {
   POOL_ID,
   USDC_SAC,
   catalogPool,
+  liquidityRead,
   poolPosition,
   supplyRow,
 } from "__tests__/support/positionFixtures";
@@ -43,6 +44,7 @@ import { useEarnStore } from "ducks/earn";
 import { useHistoryStore } from "ducks/history";
 import { usePositionsStore } from "ducks/positions";
 import { useRemoteConfigStore } from "ducks/remoteConfig";
+import { WithdrawLiquidityRead } from "helpers/blendLiquidity";
 import { pxValue } from "helpers/dimensions";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
@@ -519,7 +521,7 @@ describe("PoolPositionScreen", () => {
   // What the pool can pay out is read once on open and on the pull, and shown
   // on the rows. A frozen pool where a token is limited is restricted.
   describe("withdraw liquidity", () => {
-    const LIMITED = BigInt("2800000000");
+    const LIMITED = liquidityRead(BigInt("2800000000"));
     const flush = () => act(async () => {});
     const subtitle = (screen: ReturnType<typeof renderScreen>) =>
       screen.getByTestId("position-row-USDC-subtitle");
@@ -572,7 +574,7 @@ describe("PoolPositionScreen", () => {
     });
 
     it("labels a row with nothing to withdraw", async () => {
-      mockRead.mockResolvedValue(BigInt(0));
+      mockRead.mockResolvedValue(liquidityRead(BigInt(0)));
 
       const screen = renderScreen();
       await flush();
@@ -581,7 +583,7 @@ describe("PoolPositionScreen", () => {
     });
 
     it("keeps a normal row's APY", async () => {
-      mockRead.mockResolvedValue(BigInt("5001223000"));
+      mockRead.mockResolvedValue(liquidityRead(BigInt("5001223000")));
 
       const screen = renderScreen();
       await flush();
@@ -644,7 +646,7 @@ describe("PoolPositionScreen", () => {
       });
 
       it("shows today's notice when every token withdraws in full", async () => {
-        mockRead.mockResolvedValue(BigInt("5001223000"));
+        mockRead.mockResolvedValue(liquidityRead(BigInt("5001223000")));
 
         const screen = renderScreen();
         await flush();
@@ -706,9 +708,9 @@ describe("PoolPositionScreen", () => {
         await flush();
         expect(mockRead).toHaveBeenCalledTimes(1);
 
-        let finishRead: (value: bigint) => void = () => {};
+        let finishRead: (value: WithdrawLiquidityRead) => void = () => {};
         mockRead.mockReturnValue(
-          new Promise<bigint>((resolve) => {
+          new Promise<WithdrawLiquidityRead>((resolve) => {
             finishRead = resolve;
           }),
         );

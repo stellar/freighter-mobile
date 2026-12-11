@@ -1,7 +1,9 @@
 import { act, renderHook } from "@testing-library/react-native";
+import { liquidityRead } from "__tests__/support/positionFixtures";
 import { readWithdrawAvailable } from "components/screens/PositionsScreen/helpers/withdrawLiquidity";
 import { useWithdrawLiquidity } from "components/screens/PositionsScreen/hooks/useWithdrawLiquidity";
 import { NETWORKS } from "config/constants";
+import { WithdrawLiquidityRead } from "helpers/blendLiquidity";
 
 jest.mock(
   "components/screens/PositionsScreen/helpers/withdrawLiquidity",
@@ -38,8 +40,8 @@ const setup = (props: Props = initial) =>
   );
 
 const deferred = () => {
-  let resolve!: (value: bigint | null) => void;
-  const promise = new Promise<bigint | null>((r) => {
+  let resolve!: (value: WithdrawLiquidityRead | null) => void;
+  const promise = new Promise<WithdrawLiquidityRead | null>((r) => {
     resolve = r;
   });
   return { promise, resolve };
@@ -48,12 +50,17 @@ const deferred = () => {
 describe("useWithdrawLiquidity", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    // Each read offers less than its pool could pay this ledger.
     mockRead.mockImplementation(({ assetId }) =>
-      Promise.resolve(assetId === "A" ? BigInt(7) : BigInt(8)),
+      Promise.resolve(
+        assetId === "A"
+          ? liquidityRead(BigInt(7), BigInt(17))
+          : liquidityRead(BigInt(8), BigInt(18)),
+      ),
     );
   });
 
-  it("reads each asset once on mount and stores the values", async () => {
+  it("reads each asset once on mount and stores what each read offers", async () => {
     const { result } = setup();
     expect(result.current.isReading).toBe(true);
 
@@ -118,7 +125,7 @@ describe("useWithdrawLiquidity", () => {
     await act(async () => {});
 
     mockRead.mockImplementation(({ assetId }) =>
-      Promise.resolve(assetId === "A" ? null : BigInt(9)),
+      Promise.resolve(assetId === "A" ? null : liquidityRead(BigInt(9))),
     );
     await act(async () => {
       await result.current.refresh();
@@ -142,12 +149,14 @@ describe("useWithdrawLiquidity", () => {
     mockRead.mockImplementation(() => slow.promise);
     const { result, rerender } = setup();
 
-    mockRead.mockImplementation(() => Promise.resolve(BigInt(1)));
+    mockRead.mockImplementation(() =>
+      Promise.resolve(liquidityRead(BigInt(1))),
+    );
     rerender({ ...initial, publicKey: "GNEW" });
     expect(result.current.availableByAsset).toEqual({});
 
     await act(async () => {
-      slow.resolve(BigInt(999));
+      slow.resolve(liquidityRead(BigInt(999)));
       await slow.promise;
     });
     expect(result.current.availableByAsset).toEqual({
@@ -163,7 +172,7 @@ describe("useWithdrawLiquidity", () => {
     const { result, unmount } = setup();
     unmount();
     await act(async () => {
-      slow.resolve(BigInt(5));
+      slow.resolve(liquidityRead(BigInt(5)));
       await slow.promise;
     });
     expect(result.current.availableByAsset).toEqual({});
@@ -176,7 +185,7 @@ describe("useWithdrawLiquidity", () => {
     await act(async () => {});
     mockRead.mockClear();
     mockRead.mockImplementation(({ assetId }) =>
-      Promise.resolve(assetId === "A" ? BigInt(70) : BigInt(80)),
+      Promise.resolve(liquidityRead(assetId === "A" ? BigInt(70) : BigInt(80))),
     );
 
     await act(async () => {

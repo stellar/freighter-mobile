@@ -15,10 +15,11 @@ const merge = (previous: Available, assetId: string, value: bigint | null) =>
     : { ...previous, [assetId]: value };
 
 /**
- * A pool's withdrawable liquidity for each of its tokens, read when the pool,
- * account, network or set of tokens changes (never when only the amounts do)
- * and again on `refresh`. A key that is absent hasn't been read; null is
- * unknown. A result that lands after the inputs changed is dropped.
+ * What the app offers of each of a pool's tokens (each read's `availableRaw`),
+ * read when the pool, account, network or set of tokens changes (never when
+ * only the amounts do) and again on `refresh`. A key that is absent hasn't
+ * been read; null is unknown. A result that lands after the inputs changed is
+ * dropped.
  */
 export const useWithdrawLiquidity = ({
   poolId,
@@ -54,7 +55,7 @@ export const useWithdrawLiquidity = ({
     setIsReading(true);
     await Promise.all(
       assetsRef.current.map(async ({ assetId, totalRaw }) => {
-        const value = await readWithdrawAvailable({
+        const liquidity = await readWithdrawAvailable({
           poolId,
           assetId,
           publicKey,
@@ -62,7 +63,9 @@ export const useWithdrawLiquidity = ({
           totalRaw,
         });
         if (id === requestId.current) {
-          setAvailableByAsset((previous) => merge(previous, assetId, value));
+          setAvailableByAsset((previous) =>
+            merge(previous, assetId, liquidity?.availableRaw ?? null),
+          );
         }
       }),
     );

@@ -1,7 +1,11 @@
 import { PositionTokenRow } from "components/screens/PositionsScreen/helpers/positionRows";
 import { NETWORKS } from "config/constants";
 import { getDevWithdrawLiquidityMode } from "config/devWithdrawLiquidity";
-import { getReserveAvailableRaw, toRawAmount } from "helpers/blendLiquidity";
+import {
+  WithdrawLiquidityRead,
+  getReserveLiquidity,
+  toRawAmount,
+} from "helpers/blendLiquidity";
 import { readBlendReserve } from "services/blend";
 
 export type ReadWithdrawAvailableParams = {
@@ -17,8 +21,15 @@ export type ReadWithdrawAvailableParams = {
   amountRaw?: bigint;
 };
 
+/** A development-only switch's value: offered and payable alike, no margin. */
+const devRead = (raw: bigint): WithdrawLiquidityRead => ({
+  availableRaw: raw,
+  payableRaw: raw,
+});
+
 /**
- * What the pool can pay out of one token right now, in raw units; null when
+ * One token's liquidity in a pool right now, in raw units: what the app
+ * offers of it and what the pool can pay (`getReserveLiquidity`); null when
  * it can't be read. Every liquidity read in the app goes through here.
  */
 export const readWithdrawAvailable = async ({
@@ -28,15 +39,15 @@ export const readWithdrawAvailable = async ({
   network,
   totalRaw,
   amountRaw,
-}: ReadWithdrawAvailableParams): Promise<bigint | null> => {
+}: ReadWithdrawAvailableParams): Promise<WithdrawLiquidityRead | null> => {
   // The development-only switch. "off" in every build but Freighter Dev.
   switch (getDevWithdrawLiquidityMode()) {
     case "limited":
-      return totalRaw / BigInt(2);
+      return devRead(totalRaw / BigInt(2));
     case "zero":
-      return BigInt(0);
+      return devRead(BigInt(0));
     case "drops_at_review":
-      if (amountRaw !== undefined) return amountRaw / BigInt(2);
+      if (amountRaw !== undefined) return devRead(amountRaw / BigInt(2));
       break;
     case "refused_at_review":
       if (amountRaw !== undefined) return null;
@@ -51,7 +62,7 @@ export const readWithdrawAvailable = async ({
     publicKey,
     network,
   });
-  return reserve ? getReserveAvailableRaw(reserve) : null;
+  return reserve ? getReserveLiquidity(reserve) : null;
 };
 
 /** A row's holdings in raw units, in total and by bucket. */

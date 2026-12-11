@@ -8,6 +8,7 @@ import {
   POOL_ID,
   USDC_ISSUER,
   USDC_SAC,
+  liquidityRead,
   pricedUsdcBalance,
 } from "__tests__/support/positionFixtures";
 import { sacTransferTransactionXdr } from "__tests__/support/sacTransferFixtures";
@@ -32,6 +33,7 @@ import { useBalancesStore } from "ducks/balances";
 import { TabType, useHomeTabsStore } from "ducks/homeTabs";
 import { useTransactionBuilderStore } from "ducks/transactionBuilder";
 import { useTransactionSettingsStore } from "ducks/transactionSettings";
+import { WithdrawLiquidityRead } from "helpers/blendLiquidity";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
 
@@ -245,9 +247,9 @@ const flush = () =>
     });
   });
 
-/** Opens the screen; its liquidity read resolves with `available`. */
-const renderAfterRead = async (available: bigint | null) => {
-  mockRead.mockResolvedValueOnce(available);
+/** Opens the screen; its liquidity read resolves with `read`. */
+const renderAfterRead = async (read: WithdrawLiquidityRead | null) => {
+  mockRead.mockResolvedValueOnce(read);
   const screen = renderWithProviders(screenElement());
   await flush();
   return screen;
@@ -255,7 +257,7 @@ const renderAfterRead = async (available: bigint | null) => {
 
 /** Opens the screen with its liquidity read still in flight. */
 const renderWhileReading = () => {
-  let finishRead: (value: bigint | null) => void = () => {};
+  let finishRead: (value: WithdrawLiquidityRead | null) => void = () => {};
   mockRead.mockImplementationOnce(
     () =>
       new Promise((resolve) => {
@@ -265,7 +267,7 @@ const renderWhileReading = () => {
   const screen = renderWithProviders(screenElement());
   return {
     screen,
-    finishRead: async (value: bigint | null) => {
+    finishRead: async (value: WithdrawLiquidityRead | null) => {
       finishRead(value);
       await flush();
     },
@@ -386,7 +388,7 @@ describe("EarnWithdrawAmountScreen", () => {
     });
 
     it("offers no limit line or info while the whole position can be withdrawn", async () => {
-      const screen = await renderAfterRead(usdc("900"));
+      const screen = await renderAfterRead(liquidityRead(usdc("900")));
 
       expectAvailable(screen, "500.12 USDC available");
       expect(
@@ -402,7 +404,7 @@ describe("EarnWithdrawAmountScreen", () => {
 
   describe("limited liquidity", () => {
     it("shows what can be withdrawn, explaining why from the available text", async () => {
-      const screen = await renderAfterRead(usdc("280"));
+      const screen = await renderAfterRead(liquidityRead(usdc("280")));
 
       expectAvailable(screen, "280 USDC available");
       expect(
@@ -428,15 +430,19 @@ describe("EarnWithdrawAmountScreen", () => {
     });
 
     it("says withdrawals are limited under the fiat row", async () => {
-      const screen = await renderAfterRead(usdc("280"));
+      const screen = await renderAfterRead(liquidityRead(usdc("280")));
 
       expect(
         screen.getByTestId("earn-withdraw-amount-limit-line"),
       ).toHaveTextContent("Withdrawals temporarily limited");
     });
 
-    it("sizes the chips by what can be withdrawn", async () => {
-      const screen = await renderAfterRead(usdc("280"));
+    // The pool could pay 281 this ledger, but interest lowers that every
+    // ledger: the read offers 280.
+    it("sizes the chips by what the read offers, never by what the pool can pay", async () => {
+      const screen = await renderAfterRead(
+        liquidityRead(usdc("280"), usdc("281")),
+      );
 
       fireEvent.press(screen.getByTestId("percentage-100"));
       expect(amountValue(screen)).toBe("280");
@@ -447,7 +453,7 @@ describe("EarnWithdrawAmountScreen", () => {
     });
 
     it("keeps the limit's explanation shut while Review withdraw decides", async () => {
-      const screen = await renderAfterRead(usdc("280"));
+      const screen = await renderAfterRead(liquidityRead(usdc("280")));
       typeAmount(screen, "200");
       mockDecide.mockReturnValueOnce(new Promise(() => {}));
       fireEvent.press(screen.getByTestId("earn-withdraw-amount-cta"));
@@ -463,7 +469,7 @@ describe("EarnWithdrawAmountScreen", () => {
     });
 
     it("says withdrawals are unavailable when nothing can be withdrawn", async () => {
-      const screen = await renderAfterRead(BigInt(0));
+      const screen = await renderAfterRead(liquidityRead(BigInt(0)));
 
       expect(
         screen.getByTestId("earn-withdraw-amount-limit-line"),
@@ -484,7 +490,7 @@ describe("EarnWithdrawAmountScreen", () => {
 
   describe("an amount above the limits", () => {
     it("says how much the pool can pay out, with Review withdraw off", async () => {
-      const screen = await renderAfterRead(usdc("280"));
+      const screen = await renderAfterRead(liquidityRead(usdc("280")));
 
       typeAmount(screen, "300");
 
@@ -498,7 +504,7 @@ describe("EarnWithdrawAmountScreen", () => {
     });
 
     it("says what Deposit says above the position", async () => {
-      const screen = await renderAfterRead(usdc("280"));
+      const screen = await renderAfterRead(liquidityRead(usdc("280")));
 
       typeAmount(screen, "600");
 
@@ -510,7 +516,7 @@ describe("EarnWithdrawAmountScreen", () => {
     });
 
     it("takes the message down once the amount fits", async () => {
-      const screen = await renderAfterRead(usdc("280"));
+      const screen = await renderAfterRead(liquidityRead(usdc("280")));
 
       typeAmount(screen, "300");
       typeAmount(screen, "200");
@@ -534,7 +540,7 @@ describe("EarnWithdrawAmountScreen", () => {
       const [{ amountRaw, readAvailable, simulate }] = mockDecide.mock.calls[0];
       expect(amountRaw).toBe(usdc("300"));
 
-      mockRead.mockResolvedValueOnce(usdc("200"));
+      mockRead.mockResolvedValueOnce(liquidityRead(usdc("200")));
       await act(async () => {
         await readAvailable();
       });
@@ -612,7 +618,7 @@ describe("EarnWithdrawAmountScreen", () => {
       const screen = await renderAfterRead(null);
       typeAmount(screen, "300");
       decideForReal();
-      mockRead.mockResolvedValueOnce(usdc("280"));
+      mockRead.mockResolvedValueOnce(liquidityRead(usdc("280")));
 
       fireEvent.press(screen.getByTestId("earn-withdraw-amount-cta"));
       await flush();
@@ -637,13 +643,48 @@ describe("EarnWithdrawAmountScreen", () => {
       });
     });
 
+    it("opens Review for an amount the read offers less than but the pool can still pay, saying nothing of the limit until the amount changes", async () => {
+      const screen = await renderAfterRead(null);
+      typeAmount(screen, "300");
+      decideForReal();
+      mockRead.mockResolvedValueOnce(
+        liquidityRead(usdc("299.9"), usdc("300.1")),
+      );
+      mockSimulate.mockResolvedValueOnce({
+        ok: true,
+        preparedXdr: XDR,
+        scanResult: null,
+      });
+
+      fireEvent.press(screen.getByTestId("earn-withdraw-amount-cta"));
+      await flush();
+
+      expect(mockSimulate).toHaveBeenCalledTimes(1);
+      expect(reviewSheet()?.ref.present).toHaveBeenCalledTimes(1);
+      expect(reviewProps().mode).toBe("normal");
+      expectAvailable(screen, "299.9 USDC available");
+      expect(mockShowToast).not.toHaveBeenCalledWith(
+        expect.objectContaining({ toastId: "earn-insufficient-balance" }),
+      );
+
+      act(() => {
+        reviewProps().onCancel();
+      });
+      typeAmount(screen, "300.05");
+
+      toastWith({
+        title: ABOVE_LIQUIDITY("299.9"),
+        toastId: "earn-insufficient-balance",
+      });
+    });
+
     it("says a shortfall the read after the pool's liquidity refusal finds once too", async () => {
       const screen = await renderAfterRead(null);
       typeAmount(screen, "300");
       decideForReal();
       mockRead
-        .mockResolvedValueOnce(usdc("400"))
-        .mockResolvedValueOnce(usdc("200"));
+        .mockResolvedValueOnce(liquidityRead(usdc("400")))
+        .mockResolvedValueOnce(liquidityRead(usdc("200")));
       mockSimulate.mockResolvedValueOnce({
         ok: false,
         contractErrorCode: 1207,
@@ -830,7 +871,9 @@ describe("EarnWithdrawAmountScreen", () => {
         plainSupplyTokens: "0",
       }),
     ]);
-    mockRead.mockResolvedValueOnce(BigInt("123456789123456789123456789"));
+    mockRead.mockResolvedValueOnce(
+      liquidityRead(BigInt("123456789123456789123456789")),
+    );
     const screen = renderWithProviders(screenElement(FOO_CONTRACT, "FOO"));
     await flush();
 
@@ -1269,8 +1312,8 @@ describe("EarnWithdrawAmountScreen", () => {
     describe("Max", () => {
       it.each([
         ["while the whole position can be withdrawn", null, false],
-        ["when liquidity limits it", usdc("280"), true],
-        ["when nothing can be withdrawn", BigInt(0), true],
+        ["when liquidity limits it", liquidityRead(usdc("280")), true],
+        ["when nothing can be withdrawn", liquidityRead(BigInt(0)), true],
       ])(
         "is reported once, saying whether liquidity limited it, %s",
         async (_, available, limited) => {
@@ -1298,7 +1341,7 @@ describe("EarnWithdrawAmountScreen", () => {
     });
 
     it("reports the limit's explanation from the available text once, with the sheet", async () => {
-      const screen = await renderAfterRead(usdc("280"));
+      const screen = await renderAfterRead(liquidityRead(usdc("280")));
 
       fireEvent.press(
         screen.getByTestId("earn-withdraw-amount-card-available-balance"),
@@ -1364,7 +1407,7 @@ describe("EarnWithdrawAmountScreen", () => {
         result: Record<string, unknown>,
       ) => {
         decideForReal();
-        mockRead.mockResolvedValueOnce(usdc("400"));
+        mockRead.mockResolvedValueOnce(liquidityRead(usdc("400")));
         mockSimulate.mockResolvedValueOnce(result);
         fireEvent.press(screen.getByTestId("earn-withdraw-amount-cta"));
         await flush();
@@ -1401,8 +1444,8 @@ describe("EarnWithdrawAmountScreen", () => {
         typeAmount(screen, "300");
         decideForReal();
         mockRead
-          .mockResolvedValueOnce(usdc("400"))
-          .mockResolvedValueOnce(usdc("200"));
+          .mockResolvedValueOnce(liquidityRead(usdc("400")))
+          .mockResolvedValueOnce(liquidityRead(usdc("200")));
         mockSimulate.mockResolvedValueOnce({
           ok: false,
           contractErrorCode: 1207,
@@ -1455,7 +1498,7 @@ describe("EarnWithdrawAmountScreen", () => {
         const screen = await renderAfterRead(null);
         typeAmount(screen, "300");
         decideForReal();
-        mockRead.mockResolvedValueOnce(usdc("400"));
+        mockRead.mockResolvedValueOnce(liquidityRead(usdc("400")));
         let finishSimulation: (result: unknown) => void = () => {};
         mockSimulate.mockReturnValueOnce(
           new Promise((resolve) => {
@@ -1483,7 +1526,7 @@ describe("EarnWithdrawAmountScreen", () => {
         const screen = await renderAfterRead(null);
         typeAmount(screen, "300");
         decideForReal();
-        mockRead.mockResolvedValueOnce(usdc("200"));
+        mockRead.mockResolvedValueOnce(liquidityRead(usdc("200")));
 
         fireEvent.press(screen.getByTestId("earn-withdraw-amount-cta"));
         await flush();

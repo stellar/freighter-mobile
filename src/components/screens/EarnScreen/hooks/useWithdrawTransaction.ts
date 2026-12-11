@@ -52,8 +52,8 @@ export type WithdrawSubmission = {
 
 /**
  * Why a withdrawal failed after Confirm: `liquidity` when the pool can no
- * longer pay out the amount, else `other`. `availableRaw` is the fresh
- * liquidity read, when one landed.
+ * longer pay out the amount, else `other`. `availableRaw` is what the fresh
+ * liquidity read offers, when one landed.
  */
 export type WithdrawFailure = {
   kind: "liquidity" | "other";
@@ -71,8 +71,9 @@ const otherFailure = (availableRaw: bigint | null = null): WithdrawFailure => ({
 /**
  * Classifies a withdrawal the network refused. A failed contract call carries
  * no reason, so a `function_trapped` result reads the pool's liquidity again:
- * it's a liquidity failure when the amount shown no longer fits. Only when
- * that read is unknown is the pool asked again with the same withdrawal, and
+ * it's a liquidity failure when the amount shown is more than the pool can
+ * pay (`payableRaw`), whatever the read offers. Only when that read is
+ * unknown is the pool asked again with the same withdrawal, and
  * only its #1207 then means liquidity (re-asking when the read shows enough
  * couldn't return #1207 from the same ledger state). Anything else is
  * `other`. It runs to the end even when the user has closed away from the
@@ -94,7 +95,7 @@ const classifyWithdrawFailure = async ({
   }
 
   const { poolId, assetId, amountRaw, totalRaw } = submission;
-  const availableRaw = await readWithdrawAvailable({
+  const liquidity = await readWithdrawAvailable({
     poolId,
     assetId,
     publicKey,
@@ -102,10 +103,10 @@ const classifyWithdrawFailure = async ({
     totalRaw,
     amountRaw,
   });
-  if (availableRaw !== null) {
-    return availableRaw < amountRaw
-      ? { kind: "liquidity", availableRaw }
-      : otherFailure(availableRaw);
+  if (liquidity !== null) {
+    return liquidity.payableRaw < amountRaw
+      ? { kind: "liquidity", availableRaw: liquidity.availableRaw }
+      : otherFailure(liquidity.availableRaw);
   }
 
   // The service, not the duck: the duck would replace the staged
