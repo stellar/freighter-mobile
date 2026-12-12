@@ -170,44 +170,39 @@ export const parseLinkedText = (text: string): LinkedTextSegment[] => {
         segments.push({ text: link.label, url: link.url });
         emitted = link.end;
         searchFrom = link.end;
-        continue;
+      } else {
+        // Not a complete markdown link - this "[" is just literal text.
+        // Keep it pending and resume searching right after it (e.g. it may
+        // be a stray bracket preceding the real link, per the nested-bracket
+        // test case).
+        searchFrom = bracketIndex + 1;
       }
-
-      // Not a complete markdown link - this "[" is just literal text.
-      // Keep it pending and resume searching right after it (e.g. it may
-      // be a stray bracket preceding the real link, per the nested-bracket
-      // test case).
-      searchFrom = bracketIndex + 1;
-      continue;
-    }
-
-    if (httpsIndex === -1) {
+    } else if (httpsIndex === -1) {
       break;
-    }
+    } else {
+      const urlEnd = findUrlEnd(text, httpsIndex, BARE_URL_BOUNDARY_CHAR);
+      const { url, trailing } = splitTrailingPunctuation(
+        text.slice(httpsIndex, urlEnd),
+      );
 
-    const urlEnd = findUrlEnd(text, httpsIndex, BARE_URL_BOUNDARY_CHAR);
-    const { url, trailing } = splitTrailingPunctuation(
-      text.slice(httpsIndex, urlEnd),
-    );
+      if (!isValidHttpsUrl(url)) {
+        // Not a real URL (e.g. bare "https://" with no host) - leave it as
+        // plain text and keep scanning past the prefix.
+        searchFrom = httpsIndex + HTTPS_PREFIX.length;
+      } else {
+        if (httpsIndex > emitted) {
+          segments.push({ text: text.slice(emitted, httpsIndex) });
+        }
+        segments.push({ text: url, url });
+        emitted = httpsIndex + url.length;
+        searchFrom = emitted;
 
-    if (!isValidHttpsUrl(url)) {
-      // Not a real URL (e.g. bare "https://" with no host) - leave it as
-      // plain text and keep scanning past the prefix.
-      searchFrom = httpsIndex + HTTPS_PREFIX.length;
-      continue;
-    }
-
-    if (httpsIndex > emitted) {
-      segments.push({ text: text.slice(emitted, httpsIndex) });
-    }
-    segments.push({ text: url, url });
-    emitted = httpsIndex + url.length;
-    searchFrom = emitted;
-
-    if (trailing) {
-      segments.push({ text: trailing });
-      emitted += trailing.length;
-      searchFrom = emitted;
+        if (trailing) {
+          segments.push({ text: trailing });
+          emitted += trailing.length;
+          searchFrom = emitted;
+        }
+      }
     }
   }
 

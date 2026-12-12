@@ -1,4 +1,3 @@
-import StellarHDWallet from "stellar-hd-wallet";
 import {
   Asset,
   Horizon,
@@ -8,6 +7,7 @@ import {
   Networks,
   BASE_FEE,
 } from "@stellar/stellar-sdk";
+import StellarHDWallet from "stellar-hd-wallet";
 
 // ── Pinned testnet config (see spec "Verified testnet facts") ────────────────
 export const HORIZON_URL = "https://horizon-testnet.stellar.org";
@@ -40,7 +40,12 @@ export function deriveKeypairFromMnemonic(mnemonic, index = 0) {
  * Format provisioning results as newline-separated KEY=VALUE lines for the
  * shell runner to `export`. Only includes keys whose value is present.
  */
-export function formatProvisionOutput({ mnemonic, recipient, usdcCode, usdcIssuer }) {
+export function formatProvisionOutput({
+  mnemonic,
+  recipient,
+  usdcCode,
+  usdcIssuer,
+}) {
   const lines = [];
   if (mnemonic) lines.push(`E2E_TEST_FUNDED_RECOVERY_PHRASE=${mnemonic}`);
   if (recipient) lines.push(`E2E_TEST_RECIPIENT_ADDRESS=${recipient}`);
@@ -64,7 +69,9 @@ export async function fundWithFriendbot(publicKey, { retries = 5 } = {}) {
   let lastErr;
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
-      const res = await fetch(`${FRIENDBOT_URL}?addr=${encodeURIComponent(publicKey)}`);
+      const res = await fetch(
+        `${FRIENDBOT_URL}?addr=${encodeURIComponent(publicKey)}`,
+      );
       if (res.ok) return;
       lastErr = new Error(`friendbot HTTP ${res.status}`);
     } catch (e) {
@@ -72,7 +79,9 @@ export async function fundWithFriendbot(publicKey, { retries = 5 } = {}) {
     }
     if (attempt < retries) await sleep(attempt * 2000);
   }
-  throw new Error(`friendbot failed for ${publicKey} after ${retries} attempts: ${lastErr}`);
+  throw new Error(
+    `friendbot failed for ${publicKey} after ${retries} attempts: ${lastErr}`,
+  );
 }
 
 /** Poll Horizon until the account is visible (friendbot funding settled). */
