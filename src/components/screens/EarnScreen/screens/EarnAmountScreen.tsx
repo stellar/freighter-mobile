@@ -270,10 +270,10 @@ const EarnAmountScreen: React.FC<EarnAmountScreenProps> = ({
   // when the user left shows nothing once it's ready.
   const exitCountRef = useRef(0);
 
-  // `scanResult` is undefined both before any simulation has run and when the
-  // scan itself was unavailable (e.g. testnet, where Blockaid throws
-  // NETWORK_NOT_SUPPORTED) — `assessTransactionSecurity` already treats both
-  // the same way: "unable to scan", never a clean bill of health.
+  // `scanResult` is undefined both before any simulation has run and when
+  // there was no scan (it failed, or off mainnet, where Blockaid doesn't
+  // scan) — `assessTransactionSecurity` already treats both the same way:
+  // "unable to scan", never a clean bill of health.
   // The same assessment, warnings and severity Send shows: a deposit Blockaid
   // couldn't scan lists an "Unable to scan" reason rather than none.
   const {

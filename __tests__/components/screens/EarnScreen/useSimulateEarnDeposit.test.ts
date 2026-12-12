@@ -45,7 +45,7 @@ const baseParams: Parameters<
   decimals: 7,
   transactionFee: "0.00001",
   transactionTimeout: 30,
-  network: NETWORKS.TESTNET,
+  network: NETWORKS.PUBLIC,
   senderAddress: "GSENDER",
 };
 
@@ -78,15 +78,13 @@ describe("useSimulateEarnDeposit", () => {
     );
   });
 
-  // This is the load-bearing regression test: `scanTransaction` throws
-  // NETWORK_NOT_SUPPORTED on any non-mainnet network (i.e. every TESTNET
-  // deposit). The scan failure must degrade to "unable to scan"
-  // (`scanResult: undefined`) and must NOT fail the simulation itself —
-  // otherwise every testnet deposit would report "simulation failed" when
-  // only the security scan was unavailable.
-  it("does not fail the simulation when the Blockaid scan throws (e.g. testnet)", async () => {
+  // A failed scan must degrade to "unable to scan" (`scanResult:
+  // undefined`) and must NOT fail the simulation itself: only the security
+  // scan was unavailable, not the deposit.
+  it("does not fail the simulation when the Blockaid scan throws", async () => {
     mockBuildBlendDepositTransaction.mockResolvedValue("prepared-xdr");
-    mockScanTransaction.mockRejectedValue(new Error("NETWORK_NOT_SUPPORTED"));
+    const scanError = new Error("Request failed with status code 502");
+    mockScanTransaction.mockRejectedValue(scanError);
 
     const { result } = renderHook(() => useSimulateEarnDeposit());
 
@@ -101,7 +99,36 @@ describe("useSimulateEarnDeposit", () => {
     });
     expect(result.current.error).toBeNull();
     expect(result.current.scanResult).toBeUndefined();
+    expect(logger.error).toHaveBeenCalledWith(
+      "useSimulateEarnDeposit",
+      "Transaction scan failed",
+      scanError,
+    );
   });
+
+  // Blockaid scans mainnet only: elsewhere there is nothing to ask and
+  // nothing to report, and Review reads no verdict as "unable to scan".
+  it.each([NETWORKS.TESTNET, NETWORKS.FUTURENET])(
+    "doesn't scan or report anything on %s",
+    async (network) => {
+      mockBuildBlendDepositTransaction.mockResolvedValue("prepared-xdr");
+
+      const { result } = renderHook(() => useSimulateEarnDeposit());
+
+      let outcome;
+      await act(async () => {
+        outcome = await result.current.simulate({ ...baseParams, network });
+      });
+
+      expect(outcome).toEqual({
+        preparedXdr: "prepared-xdr",
+        scanResult: undefined,
+      });
+      expect(result.current.error).toBeNull();
+      expect(mockScanTransaction).not.toHaveBeenCalled();
+      expect(logger.error).not.toHaveBeenCalled();
+    },
+  );
 
   it("surfaces the builder store's own error message when the build fails", async () => {
     mockBuildBlendDepositTransaction.mockResolvedValue(null);

@@ -4,6 +4,7 @@ import { logger } from "config/logger";
 import { useTransactionBuilderStore } from "ducks/transactionBuilder";
 import { getBlendContractErrorCode } from "helpers/blend";
 import { isBlendWithdrawAuthMismatchMessage } from "helpers/blendWithdrawGuard";
+import { isMainnet } from "helpers/networks";
 import { useBlockaidTransaction } from "hooks/blockaid/useBlockaidTransaction";
 import { useCallback, useState } from "react";
 import { BuildBlendWithdrawParams } from "services/transactionService";
@@ -19,7 +20,7 @@ export type SimulateWithdrawResult =
   | {
       ok: true;
       preparedXdr: string;
-      /** Null when the scan failed or was unavailable (e.g. testnet). */
+      /** Null when the scan failed, or off mainnet, where there is no scan. */
       scanResult: Blockaid.StellarTransactionScanResponse | null;
     }
   | {
@@ -38,10 +39,11 @@ export type SimulateWithdrawResult =
  * submit step reads it from. A failure is returned with its contract error
  * code, which the Review tap's decision reads.
  *
- * The Blockaid scan has its own try/catch: `scanTransaction` throws on every
- * network but mainnet, and an unavailable scan must never fail the
- * withdrawal. It resolves with `scanResult: null` instead: no verdict, which
- * means "unable to scan", never a clean result.
+ * The Blockaid scan has its own try/catch: an unavailable scan must never
+ * fail the withdrawal. It resolves with `scanResult: null` instead: no
+ * verdict, which means "unable to scan", never a clean result. Blockaid
+ * scans mainnet only, so elsewhere the scan isn't asked for and nothing is
+ * reported: `scanResult` is null, as for a failed scan.
  */
 export const useSimulateEarnWithdraw = () => {
   const buildBlendWithdrawTransaction = useTransactionBuilderStore(
@@ -90,14 +92,17 @@ export const useSimulateEarnWithdraw = () => {
         // signs. The service casts the backend's data unchecked, so a missing
         // verdict can arrive as undefined.
         let scanResult: Blockaid.StellarTransactionScanResponse | null = null;
-        try {
-          scanResult = (await scanTransaction(preparedXdr, "internal")) ?? null;
-        } catch (scanError) {
-          logger.error(
-            "useSimulateEarnWithdraw",
-            "Transaction scan failed",
-            scanError,
-          );
+        if (isMainnet(params.network)) {
+          try {
+            scanResult =
+              (await scanTransaction(preparedXdr, "internal")) ?? null;
+          } catch (scanError) {
+            logger.error(
+              "useSimulateEarnWithdraw",
+              "Transaction scan failed",
+              scanError,
+            );
+          }
         }
 
         return { ok: true, preparedXdr, scanResult };

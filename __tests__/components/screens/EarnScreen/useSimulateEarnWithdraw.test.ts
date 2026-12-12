@@ -49,11 +49,11 @@ const params: BuildBlendWithdrawParams = {
   transactionTimeout: 180,
 };
 
-const simulate = async () => {
+const simulate = async (overrides: Partial<BuildBlendWithdrawParams> = {}) => {
   const { result } = renderHook(() => useSimulateEarnWithdraw());
   let outcome: SimulateWithdrawResult | undefined;
   await act(async () => {
-    outcome = await result.current.simulate(params);
+    outcome = await result.current.simulate({ ...params, ...overrides });
   });
   return outcome;
 };
@@ -93,18 +93,40 @@ describe("useSimulateEarnWithdraw", () => {
     );
   });
 
-  // `scanTransaction` throws on every network but mainnet, so this is every
-  // testnet withdrawal: "unable to scan", never a failed simulation.
+  // "Unable to scan", never a failed simulation.
   it("still returns the transaction, unscanned, when the scan fails", async () => {
     mockBuildBlendWithdrawTransaction.mockResolvedValue("prepared-xdr");
-    mockScanTransaction.mockRejectedValue(new Error("NETWORK_NOT_SUPPORTED"));
+    const scanError = new Error("Request failed with status code 502");
+    mockScanTransaction.mockRejectedValue(scanError);
 
     expect(await simulate()).toEqual({
       ok: true,
       preparedXdr: "prepared-xdr",
       scanResult: null,
     });
+    expect(logger.error).toHaveBeenCalledWith(
+      "useSimulateEarnWithdraw",
+      "Transaction scan failed",
+      scanError,
+    );
   });
+
+  // Blockaid scans mainnet only: elsewhere there is nothing to ask and
+  // nothing to report, and Review reads no verdict as "unable to scan".
+  it.each([NETWORKS.TESTNET, NETWORKS.FUTURENET])(
+    "doesn't scan or report anything on %s",
+    async (network) => {
+      mockBuildBlendWithdrawTransaction.mockResolvedValue("prepared-xdr");
+
+      expect(await simulate({ network })).toEqual({
+        ok: true,
+        preparedXdr: "prepared-xdr",
+        scanResult: null,
+      });
+      expect(mockScanTransaction).not.toHaveBeenCalled();
+      expect(logger.error).not.toHaveBeenCalled();
+    },
+  );
 
   it("returns no verdict, as null, when the scan resolves without one", async () => {
     mockBuildBlendWithdrawTransaction.mockResolvedValue("prepared-xdr");
