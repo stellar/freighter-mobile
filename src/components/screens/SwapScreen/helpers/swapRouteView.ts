@@ -4,7 +4,7 @@ import BigNumber from "bignumber.js";
 import { DestinationTokenDescriptor } from "components/screens/SwapScreen/helpers/types";
 import { NATIVE_TOKEN_CODE } from "config/constants";
 import {
-  DiscoverProtocol,
+  SwapHop,
   SwapRoute,
   Token,
   TokenTypeWithCustomToken,
@@ -28,7 +28,6 @@ export interface SwapRouteToken {
 
 export interface SwapRouteVenue {
   name: string;
-  /** Undefined for a venue /protocols doesn't list: it gets a generic icon. */
   iconUrl?: string;
   /** A bundled logo; takes precedence over iconUrl. */
   iconSource?: ImageSourcePropType;
@@ -137,14 +136,12 @@ const resolveToken = (
  */
 export const buildSwapRouteView = ({
   route,
-  protocols,
   balanceItems,
   destination,
   tokenLists = [],
   networkPassphrase,
 }: {
   route: SwapRoute | null | undefined;
-  protocols: DiscoverProtocol[];
   balanceItems: HeldBalanceItem[];
   destination?: DestinationTokenDescriptor | null;
   /** Verified token lists: names and icons for unheld contract tokens. */
@@ -152,23 +149,17 @@ export const buildSwapRouteView = ({
   /** Maps XLM's own contract to XLM. */
   networkPassphrase?: string;
 }): SwapRouteView | null => {
-  const paths = (route?.paths ?? []).filter((p) => p.hops.length > 0);
+  // Backend-v2 serialises a nil slice as null, not [].
+  const paths = (route?.paths ?? []).filter((p) => (p.hops?.length ?? 0) > 0);
   if (paths.length === 0) return null;
 
-  // First entry wins on a duplicate key, as on the extension.
-  const protocolByVenue = new Map(
-    [...protocols].reverse().map((p) => [venueKey(p.name), p]),
-  );
-  const toVenue = (name: string): SwapRouteVenue => {
-    // Not in /protocols: listing it there would show it in Discovery.
-    if (venueKey(name) === STELLAR_DEX_VENUE) {
+  // The backend names venues and supplies their icons; only the classic DEX
+  // is drawn from a bundled asset.
+  const toVenue = (hop: SwapHop): SwapRouteVenue => {
+    if (venueKey(hop.venue) === STELLAR_DEX_VENUE) {
       return { name: "Stellar DEX", iconSource: logos.stellar };
     }
-    // The protocol list holds the display name, whatever casing routing sends.
-    const listed = protocolByVenue.get(venueKey(name));
-    return listed
-      ? { name: listed.name, iconUrl: listed.iconUrl }
-      : { name, iconUrl: undefined };
+    return { name: hop.venue, iconUrl: hop.icon || undefined };
   };
   const context = { balanceItems, destination, tokenLists, networkPassphrase };
 
@@ -179,7 +170,7 @@ export const buildSwapRouteView = ({
     ];
     return {
       share: formatRouteShare(path.share),
-      hopVenues: path.hops.map((hop) => toVenue(hop.venue)),
+      hopVenues: path.hops.map(toVenue),
       poolCount: path.hops.filter((hop) => hop.pool).length || null,
       tokens,
       amounts: path.hops.every((hop) => hop.toAmount)
