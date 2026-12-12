@@ -305,9 +305,9 @@ const EarnAmountScreen: React.FC<EarnAmountScreenProps> = ({
         assetCode: tokenCode,
         message: simulateError,
       });
-      // The raw error (a pool's host error, or a network failure) is already
-      // on Sentry (`useSimulateEarnDeposit` logs it); the user gets a plain
-      // reason instead. A balance rejection on an XLM deposit is the fee,
+      // The builder store's `runBlendBuild` already logs the raw error: a
+      // network failure as an error, a pool's refusal as a warning. The user
+      // gets a plain reason instead. A balance rejection on an XLM deposit is the fee,
       // not the amount: the CTA already gates anything above the spendable
       // balance, so what is left is a deposit that cannot also pay for
       // itself. On any other token it is that token's balance. Every other
