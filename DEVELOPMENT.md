@@ -9,17 +9,17 @@ workflow, pull request requirements, and how to use LLMs responsibly here — se
 
 ## Prerequisites
 
-| Tool           | Version       | Install                                                                                     |
-| -------------- | ------------- | ------------------------------------------------------------------------------------------- |
-| Node.js        | >= 22         | [nodejs.org](https://nodejs.org) or `nvm install 22` — team runs v22 locally                |
-| Yarn           | 4.10.0        | `corepack enable && corepack prepare yarn@4.10.0 --activate`                                |
-| Ruby           | 3.1.7         | [rbenv](https://github.com/rbenv/rbenv) or [rvm](https://rvm.io/) — the version CI runs     |
-| CocoaPods      | 1.15.2        | `gem install cocoapods -v 1.15.2` — must match `Podfile.lock` version                       |
-| Watchman       | Latest        | `brew install watchman`                                                                     |
-| JDK            | 17            | [Adoptium](https://adoptium.net/) or Android Studio                                         |
-| Xcode          | Latest stable | Mac App Store (iOS only)                                                                    |
-| Android Studio | Latest stable | [developer.android.com](https://developer.android.com/studio)                               |
-| Maestro CLI    | Latest        | `brew install mobile-dev-inc/tap/maestro` (e2e tests only)                                  |
+| Tool           | Version       | Install                                                                                 |
+| -------------- | ------------- | --------------------------------------------------------------------------------------- |
+| Node.js        | >= 22         | [nodejs.org](https://nodejs.org) or `nvm install 22` — team runs v22 locally            |
+| Yarn           | 4.10.0        | `corepack enable && corepack prepare yarn@4.10.0 --activate`                            |
+| Ruby           | 3.1.7         | [rbenv](https://github.com/rbenv/rbenv) or [rvm](https://rvm.io/) — the version CI runs |
+| CocoaPods      | 1.15.2        | `gem install cocoapods -v 1.15.2` — must match `Podfile.lock` version                   |
+| Watchman       | Latest        | `brew install watchman`                                                                 |
+| JDK            | 17            | [Adoptium](https://adoptium.net/) or Android Studio                                     |
+| Xcode          | Latest stable | Mac App Store (iOS only)                                                                |
+| Android Studio | Latest stable | [developer.android.com](https://developer.android.com/studio)                           |
+| Maestro CLI    | Latest        | `brew install mobile-dev-inc/tap/maestro` (e2e tests only)                              |
 
 **Android SDK requirements** (install via Android Studio SDK Manager):
 
@@ -294,14 +294,14 @@ source of truth for the authentication state machine.
 
 ## Further Reading
 
-| Topic                      | Location                                                                                      |
-| -------------------------- | --------------------------------------------------------------------------------------------- |
-| WalletConnect RPC methods  | [`docs/walletconnect-rpc-methods.md`](docs/walletconnect-rpc-methods.md)                      |
-| E2E testing (6 guides)     | [`e2e/docs/`](e2e/docs/)                                                                      |
-| Mock dApp for testing      | [`mock-dapp/README.md`](mock-dapp/README.md)                                                  |
-| Release process            | [`RELEASE.md`](RELEASE.md)                                                                    |
-| All scripts & commands     | `package.json`                                                                                |
-| Best practices (LLM guide) | [`docs/best-practices`](docs/best-practices/) |
+| Topic                      | Location                                                                 |
+| -------------------------- | ------------------------------------------------------------------------ |
+| WalletConnect RPC methods  | [`docs/walletconnect-rpc-methods.md`](docs/walletconnect-rpc-methods.md) |
+| E2E testing (6 guides)     | [`e2e/docs/`](e2e/docs/)                                                 |
+| Mock dApp for testing      | [`mock-dapp/README.md`](mock-dapp/README.md)                             |
+| Release process            | [`RELEASE.md`](RELEASE.md)                                               |
+| All scripts & commands     | `package.json`                                                           |
+| Best practices (LLM guide) | [`docs/best-practices`](docs/best-practices/)                            |
 
 **Questions?** Open a
 [GitHub Discussion](https://github.com/stellar/freighter-mobile/discussions) or

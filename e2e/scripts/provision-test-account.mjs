@@ -1,5 +1,7 @@
 #!/usr/bin/env node
+import { Keypair } from "@stellar/stellar-sdk";
 import { parseArgs } from "node:util";
+
 import {
   TESTNET_USDC_CODE,
   TESTNET_USDC_ISSUER,
@@ -12,7 +14,6 @@ import {
   swapXlmToUsdc,
   createFundedAccount,
 } from "./lib/stellar-testnet.mjs";
-import { Keypair } from "@stellar/stellar-sdk";
 
 // Amount of USDC to acquire when --with-usdc-balance is set. The flows send
 // 0.000001 USDC, so this is ample margin and keeps the swap cheap.
@@ -65,6 +66,8 @@ async function main() {
 }
 
 main().catch((err) => {
-  process.stderr.write(`provision-test-account failed: ${err?.message ?? err}\n`);
+  process.stderr.write(
+    `provision-test-account failed: ${err?.message ?? err}\n`,
+  );
   process.exit(1);
 });
