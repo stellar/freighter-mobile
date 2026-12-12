@@ -436,8 +436,9 @@ const EarnAmountScreen: React.FC<EarnAmountScreenProps> = ({
     ],
   );
 
-  // True once the user confirms the deposit, so Review closing for the
-  // submit isn't reported as a rejection. Reset each time Review opens.
+  // True once the user confirms the deposit: Review closing for the submit
+  // isn't reported as a rejection, and another Confirm in the same Review
+  // does nothing. Reset each time Review opens.
   const hasApprovedDepositRef = useRef(false);
 
   // Set when a fee saved in Review leaves the deposit short of its fees:
@@ -611,9 +612,14 @@ const EarnAmountScreen: React.FC<EarnAmountScreenProps> = ({
    * it both sets the processing flag and kicks off the sign/submit work.
    */
   const handleConfirmDeposit = useCallback(() => {
-    // Every confirm path ends here. A build still running, or one that
-    // failed, leaves nothing that matches Review to sign, and one short of
-    // its fees would fail at submission.
+    // Every confirm path ends here, once per Review: a second press on the
+    // biometric Confirm can land before the system's prompt covers the
+    // screen, and would sign and submit the same deposit again. A build
+    // still running, or one that failed, leaves nothing that matches Review
+    // to sign, and one short of its fees would fail at submission.
+    if (hasApprovedDepositRef.current) {
+      return;
+    }
     const { isBuilding: isBuildingNow, transactionXDR } =
       useTransactionBuilderStore.getState();
     if (

@@ -1551,6 +1551,79 @@ describe("EarnAmountScreen", () => {
     });
   });
 
+  // The biometric Confirm stays enabled while it verifies, so a second press
+  // can land before the system's prompt covers the screen.
+  describe("one Confirm per Review", () => {
+    const confirmReview = () => {
+      // eslint-disable-next-line no-underscore-dangle
+      const review = [...globalThis.__earnAmountMockSheetContents]
+        .reverse()
+        .find((content) => "onSettingsPress" in (content.props as object)) as
+        | React.ReactElement<{ onConfirm: () => void }>
+        | undefined;
+      act(() => {
+        review?.props.onConfirm();
+      });
+    };
+
+    const openReview = async (screen: ReturnType<typeof renderScreen>) => {
+      await fireEvent.press(screen.getByTestId("earn-amount-cta"));
+      await Promise.resolve();
+      await Promise.resolve();
+      act(() => {
+        useTransactionBuilderStore.setState({
+          transactionXDR: "prepared-xdr",
+          isBuilding: false,
+        });
+      });
+    };
+
+    it("signs and submits once for a second Confirm in the same Review", async () => {
+      const screen = renderScreen();
+      await openReview(screen);
+
+      confirmReview();
+      confirmReview();
+
+      expect(mockSubmitEarnTransaction).toHaveBeenCalledTimes(1);
+    });
+
+    it("confirms again in a Review opened again", async () => {
+      const screen = renderScreen();
+      await openReview(screen);
+      confirmReview();
+
+      await openReview(screen);
+      confirmReview();
+
+      expect(mockSubmitEarnTransaction).toHaveBeenCalledTimes(2);
+    });
+
+    it("confirms again in the Review a retry opens after a failure", async () => {
+      const screen = renderScreen();
+      await openReview(screen);
+      confirmReview();
+
+      // The deposit fails; the screen comes back with the failure's toast.
+      mockEarnTransactionStatus = "error";
+      screen.rerender(
+        <EarnAmountScreen navigation={makeNavigation()} route={makeRoute()} />,
+      );
+      mockEarnTransactionStatus = "idle";
+      screen.rerender(
+        <EarnAmountScreen navigation={makeNavigation()} route={makeRoute()} />,
+      );
+      expect(mockShowToast).toHaveBeenCalledWith(
+        expect.objectContaining({ toastId: "earn-deposit-failed" }),
+      );
+
+      await openReview(screen);
+      confirmReview();
+
+      expect(mockSubmitEarnTransaction).toHaveBeenCalledTimes(2);
+    });
+  });
+
   // A higher fee leaves less XLM, so the deposit Review shows may no longer
   // cover its own fees once the user saves one.
   describe("a fee change in Review", () => {
