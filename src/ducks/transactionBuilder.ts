@@ -11,6 +11,7 @@ import {
 import { logger } from "config/logger";
 import { PricedBalance } from "config/types";
 import { useDebugStore } from "ducks/debug";
+import { getBlendContractErrorCode } from "helpers/blend";
 import { getTokenDecimals, stroopToXlm } from "helpers/formatAmount";
 import { isContractDestination, isMuxedContract } from "helpers/muxedContract";
 import { isMuxedAccount } from "helpers/stellar";
@@ -221,6 +222,11 @@ export const useTransactionBuilderStore = create<TransactionBuilderState>(
      * XDR and fees, unless a newer build has started since. A successful
      * build's `minResourceFee` is the margined fee its prepared XDR declares,
      * never null, so the fee stored here is null only until a build succeeds.
+     *
+     * A failure whose message carries a contract error code is the pool
+     * refusing the request in simulation (too much utilization, a supply cap,
+     * no trustline for the payout, ...). The flows show it to the user, so
+     * it's logged as a warning; any other failure is an error.
      */
     const runBlendBuild = async (
       label: string,
@@ -264,7 +270,11 @@ export const useTransactionBuilderStore = create<TransactionBuilderState>(
         return built.preparedXdr;
       } catch (error) {
         const errorMessage = extractErrorMessage(error);
-        logger.error("TransactionBuilderStore", label, error);
+        if (getBlendContractErrorCode(errorMessage) !== null) {
+          logger.warn("TransactionBuilderStore", label, errorMessage);
+        } else {
+          logger.error("TransactionBuilderStore", label, error);
+        }
 
         if (get().requestId === newRequestId) {
           set({ error: errorMessage, isBuilding: false, transactionXDR: null });
