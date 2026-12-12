@@ -177,6 +177,14 @@ const linePathValue = (tree: RenderedTree): string => {
 const isReduceMotionEnabled =
   AccessibilityInfo.isReduceMotionEnabled as jest.Mock;
 
+// Only the morph tests wait for the reduced-motion query. Elsewhere its answer
+// would land after the test, an update outside act, so it never answers and
+// the chart keeps its starting value (motion reduced), the one those tests
+// have always rendered with.
+beforeEach(() => {
+  isReduceMotionEnabled.mockReturnValue(new Promise(() => {}));
+});
+
 /**
  * Runs the animation forward and lets everything it queues land: Reanimated
  * drives its frames off timers here, and the tween's completion callback hops

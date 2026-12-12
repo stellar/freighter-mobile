@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { renderHook, waitFor } from "@testing-library/react-native";
+import { act, renderHookAsync, waitFor } from "@testing-library/react-native";
 import { logger } from "config/logger";
 import { isDev } from "helpers/isEnv";
 import { getDeviceLanguage } from "helpers/localeUtils";
@@ -106,7 +106,7 @@ describe("useAppUpdate", () => {
   });
 
   it("should return correct values when remote config is initialized", async () => {
-    const { result } = renderHook(() => useAppUpdate());
+    const { result } = await renderHookAsync(() => useAppUpdate());
 
     expect(result.current.currentVersion).toBe("1.6.23");
     expect(result.current.requiredVersion).toBe("1.6.24");
@@ -122,7 +122,7 @@ describe("useAppUpdate", () => {
     expect(typeof result.current.openAppStore).toBe("function");
   });
 
-  it("should return fallback message when update text is disabled", () => {
+  it("should return fallback message when update text is disabled", async () => {
     mockUseRemoteConfigStore.mockReturnValue({
       required_app_version: "1.6.23",
       latest_app_version: "1.6.24",
@@ -133,12 +133,12 @@ describe("useAppUpdate", () => {
       isInitialized: true,
     });
 
-    const { result } = renderHook(() => useAppUpdate());
+    const { result } = await renderHookAsync(() => useAppUpdate());
 
     expect(result.current.updateMessage).toBe("appUpdate.defaultMessage");
   });
 
-  it("should return fallback message when no payload is provided", () => {
+  it("should return fallback message when no payload is provided", async () => {
     mockUseRemoteConfigStore.mockReturnValue({
       required_app_version: "1.6.23",
       latest_app_version: "1.6.24",
@@ -149,27 +149,27 @@ describe("useAppUpdate", () => {
       isInitialized: true,
     });
 
-    const { result } = renderHook(() => useAppUpdate());
+    const { result } = await renderHookAsync(() => useAppUpdate());
 
     expect(result.current.updateMessage).toBe("appUpdate.defaultMessage");
   });
 
-  it("should use Portuguese text when language is pt", () => {
+  it("should use Portuguese text when language is pt", async () => {
     // Mock getDeviceLanguage to return Portuguese
     (getDeviceLanguage as jest.Mock).mockReturnValue("pt");
 
-    const { result } = renderHook(() => useAppUpdate());
+    const { result } = await renderHookAsync(() => useAppUpdate());
 
     expect(result.current.updateMessage).toBe(
       "Atualização disponível em Português",
     );
   });
 
-  it("should fallback to English when current language is not available", () => {
+  it("should fallback to English when current language is not available", async () => {
     // Mock getDeviceLanguage to return French (not available in payload)
     (getDeviceLanguage as jest.Mock).mockReturnValue("fr");
 
-    const { result } = renderHook(() => useAppUpdate());
+    const { result } = await renderHookAsync(() => useAppUpdate());
 
     expect(result.current.updateMessage).toBe("Update available in English");
   });
@@ -187,7 +187,7 @@ describe("useAppUpdate", () => {
       isInitialized: false,
     });
 
-    const { result } = renderHook(() => useAppUpdate());
+    const { result } = await renderHookAsync(() => useAppUpdate());
 
     expect(result.current.showFullScreenUpdateNotice).toBe(false);
 
@@ -211,7 +211,7 @@ describe("useAppUpdate", () => {
       isInitialized: true,
     });
 
-    const { result } = renderHook(() => useAppUpdate());
+    const { result } = await renderHookAsync(() => useAppUpdate());
 
     expect(result.current.currentVersion).toBe("1.6.23");
     expect(result.current.requiredVersion).toBe("1.6.24");
@@ -240,7 +240,7 @@ describe("useAppUpdate", () => {
       isInitialized: true,
     });
 
-    const { result } = renderHook(() => useAppUpdate());
+    const { result } = await renderHookAsync(() => useAppUpdate());
 
     expect(result.current.currentVersion).toBe("1.6.23");
     expect(result.current.latestVersion).toBe("1.6.23");
@@ -266,7 +266,7 @@ describe("useAppUpdate", () => {
       isInitialized: true,
     });
 
-    const { result } = renderHook(() => useAppUpdate());
+    const { result } = await renderHookAsync(() => useAppUpdate());
 
     expect(result.current.currentVersion).toBe("1.6.23");
     expect(result.current.requiredVersion).toBe("1.7.0");
@@ -295,7 +295,7 @@ describe("useAppUpdate", () => {
       isInitialized: true,
     });
 
-    const { result } = renderHook(() => useAppUpdate());
+    const { result } = await renderHookAsync(() => useAppUpdate());
 
     expect(result.current.currentVersion).toBe("1.6.23");
     expect(result.current.requiredVersion).toBe("1.6.24");
@@ -324,7 +324,7 @@ describe("useAppUpdate", () => {
       isInitialized: true,
     });
 
-    const { result } = renderHook(() => useAppUpdate());
+    const { result } = await renderHookAsync(() => useAppUpdate());
 
     expect(result.current.currentVersion).toBe("1.6.23");
     expect(result.current.requiredVersion).toBe("1.5.0");
@@ -338,7 +338,7 @@ describe("useAppUpdate", () => {
     expect(result.current.updateMessage).toBe("No update needed");
   });
 
-  it("should use overridden version in dev mode", () => {
+  it("should use overridden version in dev mode", async () => {
     mockUseDebugStore.mockReturnValue({
       overriddenAppVersion: "1.6.20",
     });
@@ -346,13 +346,13 @@ describe("useAppUpdate", () => {
     // Mock isDev to return true for this test
     (isDev as unknown as jest.Mock).mockReturnValue(true);
 
-    const { result } = renderHook(() => useAppUpdate());
+    const { result } = await renderHookAsync(() => useAppUpdate());
 
     expect(result.current.currentVersion).toBe("1.6.20");
   });
 
   it("should call openAppStore correctly", async () => {
-    const { result } = renderHook(() => useAppUpdate());
+    const { result } = await renderHookAsync(() => useAppUpdate());
 
     await result.current.openAppStore();
 
@@ -370,7 +370,7 @@ describe("useAppUpdate", () => {
     const error = new Error("Failed to open URL");
     (Linking.openURL as jest.Mock).mockRejectedValue(error);
 
-    const { result } = renderHook(() => useAppUpdate());
+    const { result } = await renderHookAsync(() => useAppUpdate());
 
     await result.current.openAppStore();
 
@@ -390,7 +390,7 @@ describe("useAppUpdate", () => {
     // Mock AsyncStorage to return the current version as dismissed
     (AsyncStorage.getItem as jest.Mock).mockResolvedValue("1.6.23"); // Current version
 
-    const { result } = renderHook(() => useAppUpdate());
+    const { result } = await renderHookAsync(() => useAppUpdate());
 
     await waitFor(() => {
       expect(result.current.showFullScreenUpdateNotice).toBe(false);
@@ -401,7 +401,7 @@ describe("useAppUpdate", () => {
     // Mock AsyncStorage to return a different version as dismissed
     (AsyncStorage.getItem as jest.Mock).mockResolvedValue("1.6.22"); // Different version
 
-    const { result } = renderHook(() => useAppUpdate());
+    const { result } = await renderHookAsync(() => useAppUpdate());
 
     await waitFor(() => {
       expect(result.current.showFullScreenUpdateNotice).toBe(true);
@@ -412,13 +412,13 @@ describe("useAppUpdate", () => {
     const mockSetItem = AsyncStorage.setItem as jest.Mock;
     (AsyncStorage.getItem as jest.Mock).mockResolvedValue(null);
 
-    const { result } = renderHook(() => useAppUpdate());
+    const { result } = await renderHookAsync(() => useAppUpdate());
 
     await waitFor(() => {
       expect(result.current.showFullScreenUpdateNotice).toBe(true);
     });
 
-    await result.current.dismissFullScreenNotice();
+    await act(() => result.current.dismissFullScreenNotice());
 
     expect(mockSetItem).toHaveBeenCalledWith(
       "appUpdateDismissedRequiredVersion",
