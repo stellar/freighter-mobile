@@ -31,6 +31,8 @@ import {
   AuthStatus,
   HashKey,
   KeyPair,
+  MnemonicMap,
+  SecretSourceType,
   TemporaryStore,
 } from "config/types";
 import { useAccountsFiatTotalsStore } from "ducks/accountsFiatTotals";
@@ -44,6 +46,11 @@ import { usePreferencesStore } from "ducks/preferences";
 import { usePricesStore } from "ducks/prices";
 import { useRecentProtocolsStore } from "ducks/recentProtocols";
 import { useWalletKitStore } from "ducks/walletKit";
+import { withAccountMutationLock } from "helpers/accountMutationLock";
+import {
+  getNextDefaultAccountName,
+  normalizeAccountName,
+} from "helpers/accountName";
 import { clearAllWebViewData } from "helpers/browser";
 import {
   deriveKeyFromPassword,
@@ -52,9 +59,16 @@ import {
   encryptDataWithDerivedKey,
 } from "helpers/encryptPassword";
 import { markEthenaLaunchPromoSeen } from "helpers/ethenaLaunchPromo";
+import { findAccountById, findAccountByPublicKey } from "helpers/findAccount";
+import { removeAllKeystoreEntries } from "helpers/keyManager/ReactNativeKeychainFacade";
 import { createKeyManager } from "helpers/keyManager/keyManager";
 import { markRebrandAnnouncementSeen } from "helpers/rebrandAnnouncement";
+import {
+  isValidImportMnemonic,
+  normalizeAndTrimRecoveryPhrase,
+} from "helpers/recoveryPhrase";
 import { clearScreenshotDek } from "helpers/screenshotCrypto";
+import { settleAll } from "helpers/settleAll";
 import { scrubStrKeys } from "helpers/stellarStrKey";
 import { clearWalletKitStorage } from "helpers/walletKitUtil";
 import { t } from "i18next";
@@ -62,14 +76,34 @@ import { AppState, Keyboard } from "react-native";
 import ReactNativeBiometrics from "react-native-biometrics";
 import * as Keychain from "react-native-keychain";
 import { analytics } from "services/analytics";
-import { clearAuthKeypairCache } from "services/auth/authKeypairCache";
+import {
+  getDerivationIndices,
+  lowestUnusedIndex,
+  markDerivationIndexUsed,
+  releaseDerivationIndex,
+} from "services/auth/derivationIndices";
+import { deriveAuthKeypair } from "services/auth/deriveAuthKeypair";
+import { linkWalletSources } from "services/auth/linkSources";
+import { clearLinkStatus, getLinkConflicts } from "services/auth/linkStatus";
+import {
+  addSecretSource,
+  getDefaultMnemonic,
+  getHeldMnemonic,
+  getPhraseSourceId,
+  getSecretKeySourceId,
+  getSecretSources,
+  pinFirstSource,
+  removeSecretSource,
+} from "services/auth/secretSources";
+import { getWalletSources } from "services/auth/walletSources";
+import { clearCachedWalletSources } from "services/auth/walletSourcesCache";
 import {
   clearBackgroundedAt,
   getAutoLockTimer,
   getBackgroundedAt,
   persistAutoLockTimer,
 } from "services/autoLock";
-import { getAccount } from "services/stellar";
+import { getAccount, isAccountFunded } from "services/stellar";
 import {
   clearNonSensitiveData,
   clearTemporaryData,
@@ -155,25 +189,65 @@ interface ImportWalletParams {
 }
 
 /**
+ * Parameters for importWalletFromSecretKey function
+ *
+ * @interface ImportWalletFromSecretKeyParams
+ * @property {string} secretKey - The Stellar secret key to onboard from
+ * @property {string} password - User's password for encrypting the imported wallet
+ */
+interface ImportWalletFromSecretKeyParams {
+  secretKey: string;
+  password: string;
+}
+
+/**
  * Parameters for storeAccount function
  *
  * @interface StoreAccountParams
- * @property {string} mnemonicPhrase - The mnemonic phrase for the wallet
+ * @property {string} [mnemonicPhrase] - The phrase that derived the key pair; absent for a secret-key import (optional)
+ * @property {string} [phraseSourceId] - The source id of `mnemonicPhrase`. When given, the phrase is held in the session's mnemonic map under it (optional)
+ * @property {string} sourceId - The `SecretSource` the account is rooted in, recorded on the account
+ * @property {number} [derivationIndex] - The index on `phraseSourceId` that derived `keyPair` (optional)
  * @property {string} password - User's password for encrypting the wallet
  * @property {KeyPair} keyPair - The public and private key pair
  * @property {boolean} [importedFromSecretKey] - Whether the account was imported from an external secret key (optional)
  * @property {boolean} [shouldRefreshHashKey] - Whether to refresh the hash key (optional)
  * @property {boolean} [shouldSetActiveAccount] - Whether to set this account as active (optional)
- * @property {number} [accountNumber] - The account number for derivation (optional)
+ * @property {string} [accountName] - The name the user chose (optional)
  */
 interface StoreAccountParams {
-  mnemonicPhrase: string;
+  /**
+   * The phrase that derived `keyPair`. Required for a derived account and
+   * stamped into its keystore, which is where sign-in still collects the held
+   * phrase from. A secret-key import has none.
+   */
+  mnemonicPhrase?: string;
+  /**
+   * The source id of `mnemonicPhrase`. When given, the phrase is held in the
+   * session's mnemonic map under it.
+   */
+  phraseSourceId?: string;
+  /**
+   * The `SecretSource` the account is rooted in: the phrase it was derived
+   * from, or its own secret key for a standalone import. Required and never
+   * inferred from `phraseSourceId`.
+   */
+  sourceId: string;
+  /**
+   * The index on `phraseSourceId` that derived `keyPair`. Marked used the
+   * moment the keystore exists. Secret-key imports have none.
+   */
+  derivationIndex?: number;
   password: string;
   keyPair: KeyPair;
   importedFromSecretKey?: boolean;
   shouldRefreshHashKey?: boolean;
   shouldSetActiveAccount?: boolean;
-  accountNumber?: number;
+  /**
+   * The name the user chose. Absent or blank, the next default name not
+   * already in use.
+   */
+  accountName?: string;
 }
 
 /**
@@ -242,6 +316,10 @@ interface AuthState {
 
   // Biometric authentication state
   signInMethod: LoginType;
+
+  // Source ids /user/link reported as belonging to another user (#68). Not
+  // shown yet: the conflict UI is waiting on design.
+  linkConflicts: string[];
 }
 
 /**
@@ -293,6 +371,7 @@ interface ImportSecretKeyParams {
  * @property {Function} signIn - Signs in a user with the provided password
  * @property {Function} importWallet - Imports a wallet with the provided seed phrase and password
  * @property {Function} importSecretKey - Imports a secret key and adds it to the accounts list
+ * @property {Function} linkSources - Sends /user/link for every unsettled source in the background and refreshes linkConflicts
  * @property {Function} getAuthStatus - Gets the current authentication status
  * @property {Function} fetchActiveAccount - Fetches the currently active account
  * @property {Function} refreshActiveAccount - Refreshes the active account data
@@ -308,12 +387,45 @@ interface AuthActions {
   signUp: (params: SignUpParams) => Promise<boolean>;
   signIn: (params: SignInParams) => Promise<void>;
   importWallet: (params: ImportWalletParams) => Promise<boolean>;
+  /** Onboards a wallet from a secret key, replacing whatever was stored. */
+  importWalletFromSecretKey: (
+    params: ImportWalletFromSecretKeyParams,
+  ) => Promise<boolean>;
   verifyMnemonicPhrase: (mnemonicPhrase: string) => boolean;
   importSecretKey: (params: ImportSecretKeyParams) => Promise<void>;
+  linkSources: () => void;
   getAuthStatus: () => Promise<AuthStatus>;
   renameAccount: (params: RenameAccountParams) => Promise<void>;
   getAllAccounts: () => Promise<void>;
-  createAccount: (password: string) => Promise<void>;
+  /**
+   * Adds an account at its phrase's lowest unused derivation index. `sourceId`
+   * names the phrase; absent, the active account's phrase is used, else the
+   * pinned source, else the first held. `accountName` names it; absent or
+   * blank, the next default name.
+   */
+  createAccount: (
+    password: string,
+    sourceId?: string,
+    accountName?: string,
+  ) => Promise<void>;
+  /**
+   * Stores the phrase `generatePendingRecoveryPhrase` is holding as a new
+   * phrase source and adds its first account, which becomes active.
+   */
+  addRecoveryPhraseSource: (
+    password: string,
+    pendingPhraseId: string,
+    accountName?: string,
+  ) => Promise<void>;
+  /**
+   * Stores the phrase `holdPendingRecoveryPhrase` is holding as a new phrase
+   * source, with its index 0 and every funded index up to 49. The first
+   * becomes active; nothing already in the wallet changes.
+   */
+  importRecoveryPhrase: (
+    password: string,
+    pendingPhraseId: string,
+  ) => Promise<void>;
   selectAccount: (publicKey: string) => Promise<void>;
   selectNetwork: (network: NETWORKS) => Promise<void>;
   initializeNetwork: () => Promise<void>;
@@ -337,6 +449,8 @@ interface AuthActions {
     password: string,
     activeAccountId?: string | null,
   ) => Promise<Key>;
+  /** The decrypted temporary store for the current auth status; null when locked, expired, or unreadable. */
+  getTemporaryStore: () => Promise<TemporaryStore | null>;
 
   clearError: () => void;
   clearAccountError: () => void;
@@ -377,6 +491,7 @@ const initialState: Omit<AuthState, "network"> = {
   navigationRef: null,
   // Biometric authentication initial state
   signInMethod: LoginType.PASSWORD,
+  linkConflicts: [],
 };
 
 /**
@@ -627,6 +742,60 @@ const decryptTemporaryStore = async (
   ) as TemporaryStore;
 };
 
+/**
+ * A temporary store written before the mnemonic map existed holds one
+ * `mnemonicPhrase`. The extension needs no migration because every lock
+ * removes its store, but the mobile store survives lock, so an upgraded
+ * install can decrypt one. Move the phrase under its source id in place
+ * rather than invalidating the session.
+ */
+const upgradeLegacyTemporaryStore = async (
+  store: TemporaryStore,
+  hashKey: HashKey,
+): Promise<TemporaryStore> => {
+  const { mnemonicPhrase, ...rest } = store as TemporaryStore & {
+    mnemonicPhrase?: string;
+  };
+
+  if (rest.mnemonics || typeof mnemonicPhrase !== "string") {
+    return store;
+  }
+
+  const mnemonics: MnemonicMap = {};
+  if (mnemonicPhrase) {
+    try {
+      mnemonics[await getPhraseSourceId(mnemonicPhrase)] = mnemonicPhrase;
+    } catch (error) {
+      // One unreadable phrase must not lock the user out: the private keys
+      // are already in hand, so every account can still sign.
+      logger.error(
+        "upgradeLegacyTemporaryStore",
+        "Failed to derive the phrase source id",
+        error,
+      );
+    }
+  }
+
+  const upgraded: TemporaryStore = { ...rest, mnemonics };
+
+  // decryptTemporaryStore just warmed the cache; derive only if it did not.
+  let derivedKey = derivedKeyCache;
+  if (!derivedKey) {
+    derivedKey = await deriveKeyFromPassword({
+      password: hashKey.hashKey,
+      saltParam: hashKey.salt,
+    });
+    await setDerivedKeyCache(derivedKey);
+  }
+
+  await secureDataStorage.setItem(
+    SENSITIVE_STORAGE_KEYS.TEMPORARY_STORE,
+    encryptDataWithDerivedKey(JSON.stringify(upgraded), derivedKey),
+  );
+
+  return upgraded;
+};
+
 // Track repeated failures for monitoring
 let getTemporaryStoreFailureCount = 0;
 let lastFailureTimestamp = 0;
@@ -717,18 +886,20 @@ const getTemporaryStore = async (
     let decryptedTemporaryStore: TemporaryStore | null = null;
 
     try {
-      decryptedTemporaryStore = await decryptTemporaryStore(
+      decryptedTemporaryStore = await upgradeLegacyTemporaryStore(
+        await decryptTemporaryStore(hashKey, temporaryStore),
         hashKey,
-        temporaryStore,
       );
     } catch (error) {
       // Error will be handled in the failure tracking below
     }
 
+    // A secret-key-only wallet holds an empty map, so only its presence is
+    // checked, not its size.
     if (
       decryptedTemporaryStore &&
       decryptedTemporaryStore.privateKeys &&
-      decryptedTemporaryStore.mnemonicPhrase
+      decryptedTemporaryStore.mnemonics
     ) {
       getTemporaryStoreFailureCount = 0;
       return decryptedTemporaryStore;
@@ -908,20 +1079,26 @@ const generateHashKey = async (password: string): Promise<HashKey> => {
  *
  * @param {Object} input - The input parameters
  * @param {string} input.password - The user's password for encryption
- * @param {string} input.mnemonicPhrase - The mnemonic phrase to store
+ * @param {string} [input.mnemonicPhrase] - The mnemonic phrase to hold; absent when the opened keystore carries none
+ * @param {string} [input.phraseSourceId] - The source id of `mnemonicPhrase`; without it the phrase is not held
+ * @param {MnemonicMap} [input.otherMnemonics] - Further phrases to hold, by source id, after `mnemonicPhrase` (optional)
  * @param {Object} input.activeKeyPair - The active key pair with account info
  * @param {boolean} input.shouldRefreshHashKey - Whether to refresh the hash key
  * @returns {Promise<void>}
  */
 const createTemporaryStore = async (input: {
   password: string;
-  mnemonicPhrase: string;
+  mnemonicPhrase?: string;
+  phraseSourceId?: string;
+  otherMnemonics?: MnemonicMap;
   activeKeyPair: KeyPair & { accountName: string; id: string };
   shouldRefreshHashKey?: boolean;
 }): Promise<void> => {
   const {
     password,
     mnemonicPhrase,
+    phraseSourceId,
+    otherMnemonics = {},
     activeKeyPair,
     shouldRefreshHashKey = true,
   } = input;
@@ -980,6 +1157,21 @@ const createTemporaryStore = async (input: {
       hashKeyObj = retrievedHashKey;
     }
 
+    // Every held phrase keyed by source id. A hash-key refresh starts from an
+    // empty map and holds the phrases the caller unlocked with; a merge keeps
+    // the phrases the session already holds. The unlocked phrase goes in
+    // before the others: with nothing pinned, getDefaultMnemonic takes the
+    // first held phrase.
+    const mnemonics: MnemonicMap = { ...temporaryStore?.mnemonics };
+    if (mnemonicPhrase && phraseSourceId) {
+      mnemonics[phraseSourceId] = mnemonicPhrase;
+    }
+    Object.entries(otherMnemonics).forEach(([sourceId, phrase]) => {
+      if (!mnemonics[sourceId]) {
+        mnemonics[sourceId] = phrase;
+      }
+    });
+
     // Create the temporary store object
     const temporaryStoreObj = {
       ...temporaryStore,
@@ -988,7 +1180,7 @@ const createTemporaryStore = async (input: {
         ...preservedPrivateKeys,
         [activeKeyPair.id]: activeKeyPair.privateKey,
       },
-      mnemonicPhrase,
+      mnemonics,
     } as TemporaryStore;
 
     // Derive and cache the key — avoids the double-scrypt on
@@ -1023,19 +1215,38 @@ const createTemporaryStore = async (input: {
  */
 const storeAccount = async ({
   mnemonicPhrase,
+  phraseSourceId,
+  sourceId,
+  derivationIndex,
   password,
   keyPair,
-  accountNumber,
+  accountName: requestedAccountName,
   shouldRefreshHashKey = true,
   shouldSetActiveAccount = true,
   importedFromSecretKey = false,
 }: StoreAccountParams): Promise<void> => {
   const { publicKey, privateKey } = keyPair;
 
-  // Store the key using the key manager
+  if (derivationIndex !== undefined && !phraseSourceId) {
+    throw new Error("A derivation index belongs to a phrase source");
+  }
+  if (!importedFromSecretKey && !mnemonicPhrase) {
+    throw new Error("A derived account must carry its phrase");
+  }
+  if (importedFromSecretKey && mnemonicPhrase) {
+    throw new Error("A secret-key import carries no phrase");
+  }
+
+  // A derived keystore keeps its phrase so sign-in can collect it; an
+  // import's keystore says only that it is one. Provenance itself (type and
+  // source) lives on the plain-storage account record, not in the keystore.
+  const extra = mnemonicPhrase
+    ? { imported: importedFromSecretKey, mnemonicPhrase }
+    : { imported: importedFromSecretKey };
+
   const keyMetadata = {
     key: {
-      extra: { mnemonicPhrase },
+      extra,
       type: KeyType.plaintextKey,
       publicKey,
       privateKey,
@@ -1044,31 +1255,58 @@ const storeAccount = async ({
     encrypterName: ScryptEncrypter.name,
   };
 
-  const [keyStore, accountListRaw] = await Promise.all([
+  // Settled, not raced: a failed read must not leave the keystore write
+  // running past the caller's rollback, which would keep the key on device.
+  const [keyStore, accountListRaw] = await settleAll([
     keyManager.storeKey(keyMetadata),
     dataStorage.getItem(STORAGE_KEYS.ACCOUNT_LIST),
   ]);
 
+  // Mark the index before anything else makes the account real. A mark that
+  // failed after the account list write would leave a stored account whose
+  // index the next add re-derives; a mark that succeeded before a later
+  // failure leaves at worst a gap.
+  if (derivationIndex !== undefined && phraseSourceId) {
+    await markDerivationIndexUsed({
+      sourceId: phraseSourceId,
+      index: derivationIndex,
+    });
+  }
+
   const accountList = accountListRaw
     ? (JSON.parse(accountListRaw) as Account[])
     : [];
-  const accountName = t("authStore.account", {
-    number: accountNumber ?? accountList.length + 1,
+  const formatAccountName = (number: number) =>
+    t("authStore.account", { number });
+  const accountName =
+    normalizeAccountName(requestedAccountName) ??
+    getNextDefaultAccountName(
+      accountList.map(({ name }) => name),
+      formatAccountName,
+    );
+
+  // Listed before it is made active. An active id with no list entry makes
+  // signIn recreate the account without knowing its source, so a write that
+  // never lands must leave the account listed but inactive, not the reverse.
+  await appendAccount({
+    id: keyStore.id,
+    sourceId,
+    name: accountName,
+    publicKey,
+    importedFromSecretKey,
   });
 
-  await Promise.all([
+  // Settled, not raced: when one write fails the others still finish before
+  // this throws, so a rollback after it can't be undone by a late write
+  // (e.g. the biometric password landing after the rollback removed it).
+  await settleAll([
     shouldSetActiveAccount
       ? dataStorage.setItem(STORAGE_KEYS.ACTIVE_ACCOUNT_ID, keyStore.id)
       : Promise.resolve(),
-    appendAccount({
-      id: keyStore.id,
-      name: accountName,
-      publicKey,
-      importedFromSecretKey,
-    }),
     createTemporaryStore({
       password,
       mnemonicPhrase,
+      phraseSourceId,
       activeKeyPair: {
         publicKey,
         privateKey,
@@ -1100,24 +1338,113 @@ const deriveKeyPair = (params: DeriveKeypairParams) => {
   };
 };
 
+/*
+  A phrase for a new source in this wallet, generated or typed, held until
+  the user confirms with their password. Module state rather than store
+  state, so it never shows up in a store snapshot, a selector or navigation
+  params, and the screens never pass it back: `addRecoveryPhraseSource` and
+  `importRecoveryPhrase` read it from here. Cleared once stored, when the
+  flow is left, and on lock, log out or wipe.
+
+  Each generation gets an id the screens carry instead of the phrase. The
+  backup screen keeps the phrase it showed while the held one can be
+  replaced underneath it (a second generation, e.g. from a double tap), so
+  confirming must name the generation the user saw.
+*/
+let pendingRecoveryPhrase: { mnemonicPhrase: string; id: string } | null = null;
+let pendingRecoveryPhraseCount = 0;
+
+/**
+ * Holds a phrase the user typed until `importRecoveryPhrase` stores it, in
+ * the same slot a generated phrase uses. A second call replaces it.
+ *
+ * @param {string} mnemonicPhrase - The phrase, already normalized
+ * @returns The id of this hold, for the screens to pass along
+ */
+export const holdPendingRecoveryPhrase = (mnemonicPhrase: string): string => {
+  pendingRecoveryPhraseCount += 1;
+  pendingRecoveryPhrase = {
+    mnemonicPhrase,
+    // Unique within the process, which is all it has to be: the phrase never
+    // outlives it.
+    id: `pending-phrase-${pendingRecoveryPhraseCount}`,
+  };
+  return pendingRecoveryPhrase.id;
+};
+
+/**
+ * Generates the phrase for a new source in an existing wallet and holds it
+ * until `addRecoveryPhraseSource` stores it. Nothing is persisted. A second
+ * call replaces the held phrase, so backing out and starting over never
+ * stores the abandoned one.
+ *
+ * @returns The id of this generation, for the screens to pass along
+ */
+export const generatePendingRecoveryPhrase = (): string =>
+  holdPendingRecoveryPhrase(
+    StellarHDWallet.generateMnemonic({ entropyBits: 128 }),
+  );
+
+/**
+ * The held phrase, if it's still the one generation `pendingPhraseId` made.
+ *
+ * @param {string} pendingPhraseId - The id `generatePendingRecoveryPhrase` returned
+ */
+export const getPendingRecoveryPhrase = (
+  pendingPhraseId: string,
+): string | null =>
+  pendingPhraseId && pendingRecoveryPhrase?.id === pendingPhraseId
+    ? pendingRecoveryPhrase.mnemonicPhrase
+    : null;
+
+/**
+ * Drops the held phrase without storing it. With an id, only if it's still
+ * that generation, so a screen going away can't drop a newer one.
+ *
+ * @param {string} [pendingPhraseId] - Limits the clear to that generation (optional)
+ */
+export const clearPendingRecoveryPhrase = (pendingPhraseId?: string): void => {
+  if (
+    pendingPhraseId === undefined ||
+    pendingRecoveryPhrase?.id === pendingPhraseId
+  ) {
+    pendingRecoveryPhrase = null;
+  }
+};
+
 /**
  * Clears all data from the key manager, temporary store (sensitive),
  * and non-sensitive data
+ *
+ * Keys are removed through the key manager's index, then every keystore
+ * entry left in the keychain is swept, indexed or not. An entry whose index
+ * write failed, or an index that lost ids, would otherwise survive the wipe,
+ * and iOS keeps keychain items across reinstalls.
  *
  * @returns {Promise<void>}
  */
 const clearAllData = async (): Promise<void> => {
   clearDerivedKeyCache();
-  clearAuthKeypairCache();
+  clearCachedWalletSources();
+  clearPendingRecoveryPhrase();
 
-  const allKeys = await keyManager.loadAllKeyIds();
+  try {
+    const allKeys = await keyManager.loadAllKeyIds();
 
-  await Promise.all([
-    ...allKeys.map((key) => keyManager.removeKey(key)),
-    clearTemporaryData(),
-    clearNonSensitiveData(),
-    dataStorage.remove(STORAGE_KEYS.COLLECTIBLES_LIST),
-  ]);
+    await Promise.all([
+      ...allKeys.map((key) => keyManager.removeKey(key)),
+      clearTemporaryData(),
+      clearNonSensitiveData(),
+      // clearNonSensitiveData removes the map too; this also moves the epoch,
+      // so a link pass from the replaced wallet stores nothing.
+      clearLinkStatus(),
+      dataStorage.remove(STORAGE_KEYS.COLLECTIBLES_LIST),
+    ]);
+  } finally {
+    // After the index-based removals, so it doesn't race their index
+    // writes, and even when one of them failed.
+    await removeAllKeystoreEntries();
+  }
 };
 
 /**
@@ -1171,16 +1498,99 @@ const getKeyFromKeyManager = async (
   return result;
 };
 
+const FUNDED_LOOKUP_TIMEOUT_MS = 5_000;
+
+/**
+ * Rejects once the lookup has taken `FUNDED_LOOKUP_TIMEOUT_MS`. Horizon's
+ * loadAccount takes no abort signal, so the request itself runs on; only the
+ * wait for it ends.
+ */
+const withFundedLookupDeadline = <T>(lookup: Promise<T>): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error("Account lookup timed out")),
+      FUNDED_LOOKUP_TIMEOUT_MS,
+    );
+  });
+  return Promise.race([lookup, timeout]).finally(() => clearTimeout(timer));
+};
+
+/** Resolves to null once the lookup has taken `FUNDED_LOOKUP_TIMEOUT_MS`. */
+const withFundedLookupTimeout = <T>(lookup: Promise<T>): Promise<T | null> =>
+  withFundedLookupDeadline(lookup).catch(() => null);
+
+/** How many indices a phrase import checks: 0, plus 1 to 49 if funded. */
+const PHRASE_IMPORT_DISCOVERY_DEPTH = 50;
+const MAX_LOOKUPS_IN_FLIGHT = 10;
+
+/**
+ * Checks indices `from` to `to` (inclusive) on mainnet. `funded` lists the
+ * funded ones, ascending. Only a 404 counts as unfunded: any other error or a
+ * lookup slower than `FUNDED_LOOKUP_TIMEOUT_MS` is a failed lookup, counted
+ * in `failedCount`. Callers decide what a failed lookup means. At most
+ * MAX_LOOKUPS_IN_FLIGHT lookups run at once.
+ *
+ * @param {StellarHDWallet} wallet - The phrase's wallet
+ * @param {number} from - The first index to check
+ * @param {number} to - The last index to check
+ * @returns {Promise<{ funded: number[]; failedCount: number }>} The funded indices and how many lookups failed
+ */
+const discoverFundedIndices = async (
+  wallet: StellarHDWallet,
+  from: number,
+  to: number,
+): Promise<{ funded: number[]; failedCount: number }> => {
+  const indices = Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  const funded = new Set<number>();
+  let failedCount = 0;
+  let next = 0;
+
+  const worker = async () => {
+    while (next < indices.length) {
+      const index = indices[next];
+      next += 1;
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        const isFunded = await withFundedLookupDeadline(
+          isAccountFunded(wallet.getPublicKey(index), NETWORKS.PUBLIC),
+        );
+        if (isFunded) {
+          funded.add(index);
+        }
+      } catch (error) {
+        failedCount += 1;
+        logger.error(
+          "discoverFundedIndices",
+          `Account lookup failed at index ${index}`,
+          error,
+        );
+      }
+    }
+  };
+
+  await Promise.all(
+    Array.from(
+      { length: Math.min(MAX_LOOKUPS_IN_FLIGHT, indices.length) },
+      worker,
+    ),
+  );
+
+  return { funded: indices.filter((index) => funded.has(index)), failedCount };
+};
+
 /**
  * Derive keypairs from the mnemonic phrase and verify if they exist on the network.
  * If they do, create accounts for them.
  *
  * @param {string} mnemonicPhrase - The mnemonic phrase to verify
+ * @param {string} phraseSourceId - The source id the phrase is held under
  * @param {string} password - The password for encryption
  * @returns {Promise<void>}
  */
 const verifyAndCreateExistingAccountsOnNetwork = async (
   mnemonicPhrase: string,
+  phraseSourceId: string,
   password: string,
   authStatus: AuthStatus,
 ): Promise<void> => {
@@ -1213,6 +1623,7 @@ const verifyAndCreateExistingAccountsOnNetwork = async (
   const keyPairs = Array.from(
     { length: ACCOUNTS_TO_VERIFY_ON_EXISTING_MNEMONIC_PHRASE },
     (_, i) => ({
+      index: i,
       publicKey: wallet.getPublicKey(i),
       privateKey: wallet.getSecret(i),
     }),
@@ -1228,9 +1639,15 @@ const verifyAndCreateExistingAccountsOnNetwork = async (
     return;
   }
 
-  // Only make network calls for accounts we don't have locally
+  // Only make network calls for accounts we don't have locally. Bounded:
+  // this runs under the account-mutation lock, and a stalled lookup would
+  // hold off a wipe. A lookup that times out reads as unfunded, as a failed
+  // one does. That is deliberate: failing here would wipe the wallet the
+  // user just recovered. An account missed this way can be added later by
+  // importing the same phrase from Add wallet, which fails on a failed
+  // lookup (see `prepareRecoveryPhraseImport`).
   const promises = accountsToVerify.map((keyPair) =>
-    getAccount(keyPair.publicKey, NETWORKS.PUBLIC),
+    withFundedLookupTimeout(getAccount(keyPair.publicKey, NETWORKS.PUBLIC)),
   );
 
   const result = await Promise.all(promises);
@@ -1253,6 +1670,9 @@ const verifyAndCreateExistingAccountsOnNetwork = async (
     return;
   }
 
+  // Grows as the batch is named, so its accounts skip each other's names too.
+  const takenNames = existingAccounts.map(({ name }) => name);
+
   // Store each key sequentially. The key manager maintains a shared allKeyIds
   // index via read-modify-write. Parallel storeKey calls race on that index and
   // cause some IDs to be silently dropped, producing the key-manager desync bug.
@@ -1262,14 +1682,16 @@ const verifyAndCreateExistingAccountsOnNetwork = async (
         Array<{ account: Account; privateKey: string; id: string }>
       >,
       keyPair,
-      index,
     ) => {
       const acc = await accPromise;
-      const accountNumber = existingAccounts.length + index + 1;
+      const name = getNextDefaultAccountName(takenNames, (number) =>
+        t("authStore.account", { number }),
+      );
+      takenNames.push(name);
 
       const keyStore = await keyManager.storeKey({
         key: {
-          extra: { mnemonicPhrase },
+          extra: { imported: false, mnemonicPhrase },
           type: KeyType.plaintextKey,
           publicKey: keyPair.publicKey,
           privateKey: keyPair.privateKey,
@@ -1278,10 +1700,18 @@ const verifyAndCreateExistingAccountsOnNetwork = async (
         encrypterName: ScryptEncrypter.name,
       });
 
+      // Mark the funded index before the account is written anywhere else,
+      // as storeAccount does.
+      await markDerivationIndexUsed({
+        sourceId: phraseSourceId,
+        index: keyPair.index,
+      });
+
       acc.push({
         account: {
           id: keyStore.id,
-          name: t("authStore.account", { number: accountNumber }),
+          sourceId: phraseSourceId,
+          name,
           publicKey: keyPair.publicKey,
           importedFromSecretKey: false,
         },
@@ -1324,10 +1754,13 @@ const verifyAndCreateExistingAccountsOnNetwork = async (
   });
 
   // Create the updated temporary store object
-  const updatedTemporaryStore = {
+  const updatedTemporaryStore: TemporaryStore = {
     ...latestTemporaryStore,
     privateKeys: updatedPrivateKeys,
-    mnemonicPhrase,
+    mnemonics: {
+      ...latestTemporaryStore.mnemonics,
+      [phraseSourceId]: mnemonicPhrase,
+    },
   };
 
   // Convert to JSON and encrypt
@@ -1441,38 +1874,441 @@ export function clearAccountData(
 }
 
 /**
+ * How far past the larger of the account count and the recovery scan to look
+ * for a derived account's index. Pre-V2 builds started a new account at the
+ * derived-account count and skipped keys the wallet already held, so an index
+ * can sit past the current count once accounts have been removed.
+ */
+const INDEX_SEARCH_MARGIN = 10;
+
+/**
+ * The highest index to search for a wallet holding `accountCount` accounts.
+ */
+const indexSearchLimit = (accountCount: number): number =>
+  Math.max(accountCount, ACCOUNTS_TO_VERIFY_ON_EXISTING_MNEMONIC_PHRASE) +
+  INDEX_SEARCH_MARGIN;
+
+/**
+ * The index each of `publicKeys` sits at under `mnemonicPhrase`, searching
+ * 0..`limit` and stopping once every key is found. A key not found is absent
+ * from the result.
+ */
+const findDerivationIndices = (
+  mnemonicPhrase: string,
+  publicKeys: string[],
+  limit: number,
+): Map<string, number> => {
+  const wanted = new Set(publicKeys);
+  const found = new Map<string, number>();
+  const wallet = StellarHDWallet.fromMnemonic(mnemonicPhrase);
+
+  for (let index = 0; index <= limit && found.size < wanted.size; index += 1) {
+    const publicKey = wallet.getPublicKey(index);
+    if (wanted.has(publicKey) && !found.has(publicKey)) {
+      found.set(publicKey, index);
+    }
+  }
+
+  return found;
+};
+
+/**
+ * Pre-V2 migration, unlock pass (port of the extension's #76). Runs at
+ * sign-in while the password is in hand, and resolves every account recorded
+ * before `Account.sourceId` existed.
+ *
+ * The extension also has an install pass that queues accounts in a
+ * `pendingAttribution` list, writes hardware provenance and repairs legacy
+ * `keyId` shapes. Mobile needs none of it: the plain-storage account list
+ * already says which accounts are secret-key imports, an account with no
+ * `sourceId` is the pending entry, and mobile has no hardware accounts or
+ * legacy id shapes. Removing or recovering a wallet wipes the list, so stale
+ * pending entries cannot outlive it either.
+ *
+ * - The wallet phrase (the one sign-in reads, which pre-V2 builds also took
+ *   the analytics id from) is registered first so it takes "Seed Phrase 1"
+ *   and, through addSecretSource, the pin. That keeps the pinned source equal
+ *   to the wallet's existing `metrics_user_id`. This is the only place the
+ *   pre-V2 identity rule applies; afterwards identity is the pinned source.
+ * - Each derived account is rooted in that phrase and its actual index is
+ *   marked. Mobile never had the extension's global counter, so there is no
+ *   range to seed; the create-account skip loop still covers an index the
+ *   search misses.
+ * - Each secret-key import becomes its own "Secret Key N", in list order. Its
+ *   key comes from the session's cached copy, else its keystore.
+ *
+ * The source registrations (each pins the first source if nothing is
+ * pinned) and index marks are written before the account list, and all of them are idempotent, so a pass that fails part way
+ * resumes on the next unlock. An account whose source cannot be derived stays
+ * without one and can still sign. If the wallet holds a phrase whose id cannot
+ * be derived, the pass writes nothing, so an import never takes the pin that
+ * belongs to the phrase.
+ *
+ * Only adds data: no keystore is rewritten, and a downgraded build ignores
+ * the new keys. Accounts that build adds carry no `sourceId`, so they are
+ * attributed on the next unlock after upgrading again.
+ *
+ * @param {string} password - The password that just opened the active keystore
+ * @param {string | undefined} mnemonicPhrase - The wallet phrase sign-in read, if any
+ * @param {Function} resolvePhraseSourceId - That phrase's source id, or undefined
+ * @returns {Promise<void>}
+ */
+const attributePendingAccounts = async (
+  password: string,
+  mnemonicPhrase: string | undefined,
+  resolvePhraseSourceId: () => Promise<string | undefined>,
+): Promise<void> => {
+  const accountList = await getAllAccounts();
+  const pending = accountList.filter((account) => !account.sourceId);
+
+  if (!pending.length) {
+    return;
+  }
+
+  // Registered before any import so the wallet phrase takes "Seed Phrase 1"
+  // and, through addSecretSource, the pin, which never moves after that.
+  // Outside the per-account catch: if the record or pin write fails, nothing
+  // has been attributed and the whole pass retries. A held phrase whose id did
+  // not resolve (the resolver has already logged why) ends the pass with
+  // nothing written, so no import can take the pin; the next unlock retries.
+  const phraseSourceId = await resolvePhraseSourceId();
+  if (mnemonicPhrase && !phraseSourceId) {
+    return;
+  }
+  if (phraseSourceId) {
+    await addSecretSource({
+      id: phraseSourceId,
+      type: SecretSourceType.PHRASE,
+    });
+  }
+
+  const pendingDerivedKeys = pending
+    .filter(({ importedFromSecretKey }) => !importedFromSecretKey)
+    .map(({ publicKey }) => publicKey);
+  const derivationIndices =
+    phraseSourceId && mnemonicPhrase && pendingDerivedKeys.length
+      ? findDerivationIndices(
+          mnemonicPhrase,
+          pendingDerivedKeys,
+          indexSearchLimit(accountList.length),
+        )
+      : new Map<string, number>();
+
+  // The session was just rebuilt or verified, so LOCKED passes the read gate
+  // the same way createTemporaryStore's merge path does.
+  const temporaryStore = await getTemporaryStore(AUTH_STATUS.LOCKED);
+
+  const resolveSourceId = async (
+    account: Account,
+  ): Promise<string | undefined> => {
+    if (!account.importedFromSecretKey) {
+      if (!phraseSourceId) {
+        return undefined;
+      }
+      const index = derivationIndices.get(account.publicKey);
+      if (index !== undefined) {
+        await markDerivationIndexUsed({ sourceId: phraseSourceId, index });
+      }
+      return phraseSourceId;
+    }
+
+    const privateKey =
+      temporaryStore?.privateKeys?.[account.id] ??
+      (await keyManager.loadKey(account.id, password)).privateKey;
+
+    if (!privateKey) {
+      return undefined;
+    }
+
+    const sourceId = await getSecretKeySourceId(privateKey);
+    await addSecretSource({ id: sourceId, type: SecretSourceType.SECRET_KEY });
+    return sourceId;
+  };
+
+  // Sequential, in list order, so "Secret Key N" follows the order the
+  // imports were added.
+  const updatedAccountList = await accountList.reduce(
+    async (accPromise: Promise<Account[]>, account) => {
+      const acc = await accPromise;
+
+      if (account.sourceId) {
+        acc.push(account);
+        return acc;
+      }
+
+      try {
+        const sourceId = await resolveSourceId(account);
+        acc.push(sourceId ? { ...account, sourceId } : account);
+      } catch (error) {
+        logger.error(
+          "attributePendingAccounts",
+          "Failed to attribute an account to its source",
+          error,
+        );
+        acc.push(account);
+      }
+
+      return acc;
+    },
+    Promise.resolve([] as Account[]),
+  );
+
+  await dataStorage.setItem(
+    STORAGE_KEYS.ACCOUNT_LIST,
+    JSON.stringify(updatedAccountList),
+  );
+};
+
+/**
+ * Loads into the temporary store the private key of every account it does not
+ * hold yet, with the password sign-in just verified.
+ *
+ * The extension's unlock opens every keystore; mobile holds only the keys it
+ * has touched (the active one, accounts added this session, and keys carried
+ * over from the previous store), and getActiveAccount fills the rest one at a
+ * time. Enumerating the wallet's sources needs every account's key, so the
+ * gaps are filled here, while the password is in hand. Usually nothing is
+ * missing and this opens no keystore.
+ *
+ * @param {string} password - The password that just opened the active keystore
+ * @returns {Promise<void>}
+ */
+const loadMissingPrivateKeys = async (password: string): Promise<void> => {
+  // The session was just rebuilt or verified, so LOCKED passes the read gate
+  // the same way attributePendingAccounts does.
+  const temporaryStore = await getTemporaryStore(AUTH_STATUS.LOCKED);
+  const hashKey = await getHashKey();
+
+  if (!temporaryStore || !hashKey) {
+    return;
+  }
+
+  const missing = (await getAllAccounts()).filter(
+    ({ id }) => !temporaryStore.privateKeys?.[id],
+  );
+
+  // Sequential: each keystore open runs its own KDF.
+  await missing.reduce(async (storePromise, { id }) => {
+    const store = await storePromise;
+
+    try {
+      const { privateKey } = await keyManager.loadKey(id, password);
+      return privateKey
+        ? // Defined below; resolved at call time.
+          // eslint-disable-next-line @typescript-eslint/no-use-before-define
+          await updateTemporaryStoreWithPrivateKey(
+            store,
+            id,
+            privateKey,
+            hashKey,
+          )
+        : store;
+    } catch (error) {
+      // One unreadable keystore must not keep the others out.
+      logger.error(
+        "loadMissingPrivateKeys",
+        "Failed to load an account's private key",
+        error,
+      );
+      return store;
+    }
+  }, Promise.resolve(temporaryStore));
+};
+
+/** The phrase a keystore carries; a secret-key import's carries none. */
+const readPhrase = (key: Key): string | undefined =>
+  (key.extra as { mnemonicPhrase?: string } | undefined)?.mnemonicPhrase ||
+  undefined;
+
+/**
+ * Opens the given keystores in order and returns the first phrase one yields.
+ * A keystore that fails to open is logged and the next one is tried.
+ *
+ * @param {string[]} accountIds - The keystores to try, in order
+ * @param {string} password - The password that opens them
+ * @returns {Promise<string | undefined>} The phrase, or undefined when none yields one
+ */
+const readPhraseFromKeystores = async (
+  accountIds: string[],
+  password: string,
+): Promise<string | undefined> =>
+  // Sequential: each keystore open runs its own KDF, and the first hit ends
+  // the search.
+  accountIds.reduce(async (foundPromise: Promise<string | undefined>, id) => {
+    const found = await foundPromise;
+    if (found) {
+      return found;
+    }
+    try {
+      return readPhrase(await keyManager.loadKey(id, password));
+    } catch (error) {
+      logger.error(
+        "signIn",
+        "Failed to open a derived keystore for the wallet phrase",
+        error,
+      );
+      return undefined;
+    }
+  }, Promise.resolve(undefined));
+
+/**
+ * Reads every phrase source the wallet's derived accounts are rooted in, other
+ * than the one sign-in already holds, so a full unlock holds all of them.
+ *
+ * Each source's keystores are tried in list order until one yields its
+ * phrase. The phrase is derived to confirm it is the recorded source and is
+ * held under the id it derives; a mismatch is logged. A source none of whose
+ * keystores opens is logged and left out: its accounts can still sign once
+ * their keys load, but adding an account to it fails until the next unlock.
+ *
+ * Accounts with no `sourceId` are not grouped. They predate per-source
+ * attribution, when a wallet had one phrase, so the held phrase covers them.
+ *
+ * @param {Object} input - The input parameters
+ * @param {Account[]} input.accountList - The wallet's accounts
+ * @param {string} input.password - The password that opens their keystores
+ * @param {string} [input.heldSourceId] - The source sign-in already holds (optional)
+ * @returns {Promise<{ mnemonics: MnemonicMap; signers: Map<string, Keypair> }>} The phrases and their keypairs, by source id
+ */
+const loadOtherPhraseSources = async ({
+  accountList,
+  password,
+  heldSourceId,
+}: {
+  accountList: Account[];
+  password: string;
+  heldSourceId?: string;
+}): Promise<{ mnemonics: MnemonicMap; signers: Map<string, Keypair> }> => {
+  const accountIdsBySource = new Map<string, string[]>();
+  accountList.forEach(({ id, sourceId, importedFromSecretKey }) => {
+    if (importedFromSecretKey || !sourceId || sourceId === heldSourceId) {
+      return;
+    }
+    accountIdsBySource.set(sourceId, [
+      ...(accountIdsBySource.get(sourceId) ?? []),
+      id,
+    ]);
+  });
+
+  const mnemonics: MnemonicMap = {};
+  const signers = new Map<string, Keypair>();
+
+  // Sequential, like the keystore opens inside each source.
+  await [...accountIdsBySource].reduce(
+    async (previous, [sourceId, accountIds]) => {
+      await previous;
+
+      const phrase = await readPhraseFromKeystores(accountIds, password);
+      if (!phrase) {
+        logger.error(
+          "signIn",
+          "No keystore of a phrase source yields its phrase",
+          new Error("Phrase source unreadable"),
+        );
+        return;
+      }
+
+      try {
+        const { userId, keypair } = await deriveAuthKeypair(phrase);
+        if (userId !== sourceId) {
+          logger.error(
+            "signIn",
+            "A keystore's phrase does not derive its account's recorded source",
+            new Error("Phrase source id mismatch"),
+          );
+        }
+        mnemonics[userId] = phrase;
+        signers.set(userId, keypair);
+      } catch (error) {
+        logger.error(
+          "signIn",
+          "Failed to derive a phrase source on unlock",
+          error,
+        );
+      }
+    },
+    Promise.resolve(),
+  );
+
+  return { mnemonics, signers };
+};
+
+/**
  * Logs in the user with the provided password
  *
  * Validates the password against the stored key, loads the account data,
  * and creates a new temporary store with the sensitive information.
  *
  * @param {SignInParams} params - The signin parameters
- * @returns {Promise<void>}
+ * @returns {Promise<{ phraseSigners: Map<string, Keypair> }>} The phrase keypairs it derived, by source id
  */
 const signIn = async ({
   password,
   shouldCreateTempStore = true,
-}: SignInParams & { shouldCreateTempStore?: boolean }): Promise<void> => {
+}: SignInParams & { shouldCreateTempStore?: boolean }): Promise<{
+  phraseSigners: Map<string, Keypair>;
+}> => {
   const activeAccountId = await dataStorage.getItem(
     STORAGE_KEYS.ACTIVE_ACCOUNT_ID,
   );
 
   const loadedKey = await getKeyFromKeyManager(password, activeAccountId);
 
-  const keyExtraData = loadedKey.extra as
-    | {
-        mnemonicPhrase: string | null;
-      }
-    | undefined;
-
-  if (!keyExtraData || !keyExtraData?.mnemonicPhrase) {
-    // Clear the all the data and throw an error
-    await clearAllData();
-    throw new Error(t("authStore.error.noKeyPairFound"));
-  }
-
   const accountListRaw = await dataStorage.getItem(STORAGE_KEYS.ACCOUNT_LIST);
   const accountList = JSON.parse(accountListRaw ?? "[]") as Account[];
+
+  /*
+    The wallet phrase. A derived keystore carries it; a secret-key import
+    carries none, so when an import is active the phrase is read from the
+    wallet's derived keystores instead, in list order, until one yields it: a
+    keystore that fails to open is logged and the next one is tried. A wallet
+    with no readable derived keystore holds no phrase at all: it can still
+    sign, and adding an account or showing the phrase reports that there is
+    none.
+  */
+  let mnemonicPhrase = readPhrase(loadedKey);
+  if (!mnemonicPhrase) {
+    mnemonicPhrase = await readPhraseFromKeystores(
+      accountList
+        .filter(
+          ({ id, importedFromSecretKey }) =>
+            id !== loadedKey.id && !importedFromSecretKey,
+        )
+        .map(({ id }) => id),
+      password,
+    );
+  }
+
+  // The held phrase's source id, derived at most once per sign-in and only
+  // when a caller needs it, so the soft-unlock fast path pays no PBKDF2 here.
+  // A phrase whose id cannot be derived resolves to undefined: the active
+  // private key is already in hand, so the account can still sign. The
+  // keypair comes along so the wallet sources warm-up does not derive the
+  // phrase a second time.
+  const phraseSigners = new Map<string, Keypair>();
+  let phraseSourceIdPromise: Promise<string | undefined> | null = null;
+  const resolvePhraseSourceId = (): Promise<string | undefined> => {
+    if (!phraseSourceIdPromise) {
+      phraseSourceIdPromise = mnemonicPhrase
+        ? deriveAuthKeypair(mnemonicPhrase).then(
+            ({ userId, keypair }) => {
+              phraseSigners.set(userId, keypair);
+              return userId;
+            },
+            (error: unknown) => {
+              logger.error(
+                "signIn",
+                "Failed to derive the phrase source id on unlock",
+                error,
+              );
+              return undefined;
+            },
+          )
+        : Promise.resolve(undefined);
+    }
+    return phraseSourceIdPromise;
+  };
+
   let account = accountList.find((a) => a.id === activeAccountId);
 
   if (!account) {
@@ -1487,20 +2323,63 @@ const signIn = async ({
       "Active account ID missing from account list, recreating from keychain key",
     );
 
+    // A secret-key import is its own source. Earlier builds stamped the
+    // wallet phrase into imports too, so a key its keystore's phrase does not
+    // derive is an import as well. A derived key past the search reads as an
+    // import, which never claims the phrase restores a key it does not.
+    const keystorePhrase = readPhrase(loadedKey);
+    const importedFromSecretKey =
+      !keystorePhrase ||
+      !findDerivationIndices(
+        keystorePhrase,
+        [loadedKey.publicKey],
+        indexSearchLimit(accountList.length + 1),
+      ).has(loadedKey.publicKey);
+    const sourceId = importedFromSecretKey
+      ? await getSecretKeySourceId(loadedKey.privateKey).catch(
+          (error: unknown) => {
+            logger.error(
+              "signIn",
+              "Failed to derive the imported key's source id",
+              error,
+            );
+            return undefined;
+          },
+        )
+      : await resolvePhraseSourceId();
+
     account = {
       id: loadedKey.id,
+      sourceId,
       name: t("authStore.account", { number: accountList.length + 1 }),
       publicKey: loadedKey.publicKey,
+      importedFromSecretKey,
     };
 
     await appendAccount(account);
   }
 
-  // Handle temporary store based on whether it's a fresh login or unlock
-  if (shouldCreateTempStore) {
+  // Rebuilds the session from the keystore just opened, holding the wallet
+  // phrase (if any) under its source id, and every other phrase source the
+  // derived accounts are rooted in. The rebuild starts from an empty phrase
+  // map, so a source not read here would drop out of the session. The LOCKED
+  // fast path keeps the existing session and opens none of these keystores.
+  const rebuildSession = async () => {
+    const phraseSourceId = await resolvePhraseSourceId();
+    const otherSources = await loadOtherPhraseSources({
+      accountList,
+      password,
+      heldSourceId: phraseSourceId,
+    });
+    otherSources.signers.forEach((keypair, sourceId) =>
+      phraseSigners.set(sourceId, keypair),
+    );
+
     await createTemporaryStore({
       password,
-      mnemonicPhrase: keyExtraData.mnemonicPhrase,
+      mnemonicPhrase,
+      phraseSourceId,
+      otherMnemonics: otherSources.mnemonics,
       activeKeyPair: {
         publicKey: loadedKey.publicKey,
         privateKey: loadedKey.privateKey,
@@ -1509,6 +2388,11 @@ const signIn = async ({
       },
       shouldRefreshHashKey: true,
     });
+  };
+
+  // Handle temporary store based on whether it's a fresh login or unlock
+  if (shouldCreateTempStore) {
+    await rebuildSession();
   } else {
     // LOCKED path only: session data is intact on disk. Only refresh the hash
     // key TTL so the existing temp store (and derived key cache) remain valid.
@@ -1539,18 +2423,37 @@ const signIn = async ({
       );
     } else {
       // Hash key or temp store missing — rebuild session.
-      await createTemporaryStore({
-        password,
-        mnemonicPhrase: keyExtraData.mnemonicPhrase,
-        activeKeyPair: {
-          publicKey: loadedKey.publicKey,
-          privateKey: loadedKey.privateKey,
-          accountName: account.name,
-          id: loadedKey.id,
-        },
-        shouldRefreshHashKey: true,
-      });
+      await rebuildSession();
     }
+  }
+
+  // Before attribution, so it finds every import's key already held instead
+  // of opening the keystore itself.
+  try {
+    await loadMissingPrivateKeys(password);
+  } catch (error) {
+    // Only the wallet sources miss these keys; the active one is held.
+    logger.error("signIn", "Failed to load missing private keys", error);
+  }
+
+  try {
+    await attributePendingAccounts(
+      password,
+      mnemonicPhrase,
+      resolvePhraseSourceId,
+    );
+  } catch (error) {
+    // Attribution must never lock the user out; the next unlock retries.
+    logger.error("signIn", "Failed to attribute pre-V2 accounts", error);
+  }
+
+  // Repairs a pin write that failed after its source record landed. The
+  // request path (getSigningIdentity) never writes the pin, so this and
+  // registration (addSecretSource) are the only repairs.
+  try {
+    await pinFirstSource();
+  } catch (error) {
+    logger.error("signIn", "Failed to repair the pinned source", error);
   }
 
   const existingBiometricPassword = await biometricDataStorage.checkIfExists(
@@ -1563,6 +2466,24 @@ const signIn = async ({
       password,
     );
   }
+
+  return { phraseSigners };
+};
+
+/**
+ * Undoes a wallet setup (sign up, phrase import or key import) that failed
+ * after its wipe: the partial wallet, and the biometric password storeAccount
+ * saved. clearAllData leaves biometric storage alone, so without this the
+ * user's new password would outlive the wallet. storeAccount settles all its
+ * writes before it throws, so none of them lands after this.
+ *
+ * Only BIOMETRIC_PASSWORD goes: a failed setup never turned biometrics on,
+ * and the biometrics step saves the password again before a retry.
+ */
+const rollBackWalletSetup = async (): Promise<void> => {
+  clearAccountData();
+  await clearAllData();
+  await biometricDataStorage.remove(BIOMETRIC_STORAGE_KEYS.BIOMETRIC_PASSWORD);
 };
 
 /**
@@ -1580,20 +2501,32 @@ const signUp = async ({
 }: SignUpParams): Promise<void> => {
   try {
     const keyPair = deriveKeyPair({ mnemonicPhrase });
+    const phraseSourceId = await getPhraseSourceId(mnemonicPhrase);
 
+    // A new wallet: reset auto-lock to the default before storeAccount
+    // generates the hash key, so it doesn't inherit the previous timer.
+    // Only once the input is known good, so an invalid one changes nothing.
+    await resetAutoLockForNewWallet();
     clearAccountData();
     await clearAllData();
 
-    // Store the account in the key manager and create the temporary store
+    // Store the account in the key manager and create the temporary store.
+    // A new phrase's first account is its index 0.
     await storeAccount({
       mnemonicPhrase,
+      phraseSourceId,
+      sourceId: phraseSourceId,
+      derivationIndex: 0,
       password,
       keyPair,
     });
+    await addSecretSource({
+      id: phraseSourceId,
+      type: SecretSourceType.PHRASE,
+    });
   } catch (error) {
     // Clean up any partial data on error
-    clearAccountData();
-    await clearAllData();
+    await rollBackWalletSetup();
 
     throw error;
   }
@@ -1614,19 +2547,35 @@ const importWallet = async ({
 }: ImportWalletParams): Promise<void> => {
   try {
     const keyPair = deriveKeyPair({ mnemonicPhrase });
+    const phraseSourceId = await getPhraseSourceId(mnemonicPhrase);
 
+    // A new wallet: reset auto-lock to the default before storeAccount
+    // generates the hash key, so it doesn't inherit the previous timer.
+    // Only once the input is known good, so an invalid one changes nothing.
+    await resetAutoLockForNewWallet();
     clearAccountData();
     await clearAllData();
 
-    // Store the account in the key manager and create the temporary store
+    // Store the account in the key manager and create the temporary store.
+    // A recovery starts the wallet afresh (clearAllData dropped every index
+    // set); the recovered phrase rebuilds its own from index 0, and the
+    // network discovery below records every funded index it finds.
     await storeAccount({
       mnemonicPhrase,
+      phraseSourceId,
+      sourceId: phraseSourceId,
+      derivationIndex: 0,
       password,
       keyPair,
+    });
+    await addSecretSource({
+      id: phraseSourceId,
+      type: SecretSourceType.PHRASE,
     });
 
     await verifyAndCreateExistingAccountsOnNetwork(
       mnemonicPhrase,
+      phraseSourceId,
       password,
       AUTH_STATUS.AUTHENTICATED,
     );
@@ -1647,10 +2596,76 @@ const importWallet = async ({
       reason_code: scrubStrKeys(importFailureMessage) ?? importFailureMessage,
     });
     // Clean up any partial data on error
+    await rollBackWalletSetup();
+
+    throw error;
+  }
+};
+
+/**
+ * Onboards a wallet from a single secret key: one imported account rooted in
+ * its own SECRET_KEY source, with no phrase. The key is checked before
+ * anything is wiped, so an invalid one leaves the device as it was. A failure
+ * after the wipe wipes again, leaving a fresh install the user can retry from.
+ *
+ * @param {ImportWalletFromSecretKeyParams} params - The secret key and password
+ * @returns {Promise<void>}
+ */
+const importWalletFromSecretKey = async ({
+  secretKey,
+  password,
+}: ImportWalletFromSecretKeyParams): Promise<void> => {
+  let keyPair: KeyPair;
+  let sourceId: string;
+
+  // Nothing about the error is logged or tracked: it could carry the key.
+  try {
+    keyPair = {
+      publicKey: Keypair.fromSecret(secretKey).publicKey(),
+      privateKey: secretKey,
+    };
+    sourceId = await getSecretKeySourceId(secretKey);
+  } catch {
+    analytics.track(AnalyticsEvent.RECOVER_ACCOUNT_FAIL, {
+      recovery_method: "secret_key",
+      reason_code: "invalid_secret_key",
+    });
+    throw new Error(t("authStore.error.invalidSecretKey"));
+  }
+
+  try {
+    // A new wallet: reset auto-lock to the default before storeAccount
+    // generates the hash key, so it doesn't inherit the previous timer.
+    // Only once the input is known good, so an invalid one changes nothing.
+    await resetAutoLockForNewWallet();
     clearAccountData();
     await clearAllData();
 
-    throw error;
+    await storeAccount({
+      sourceId,
+      password,
+      keyPair,
+      importedFromSecretKey: true,
+    });
+    await addSecretSource({
+      id: sourceId,
+      type: SecretSourceType.SECRET_KEY,
+    });
+
+    analytics.track(AnalyticsEvent.RECOVER_ACCOUNT_SUCCESS, {
+      recovery_method: "secret_key",
+    });
+  } catch {
+    // A fixed code, never the error text: native keychain or encrypter text
+    // could carry the key in a form scrubStrKeys misses (e.g. `key_S…`).
+    analytics.track(AnalyticsEvent.RECOVER_ACCOUNT_FAIL, {
+      recovery_method: "secret_key",
+      reason_code: "store_failed",
+    });
+    // The previous wallet is already gone, so drop the partial writes too.
+    await rollBackWalletSetup();
+
+    throw new Error(t("authStore.error.failedToImportWallet"));
   }
 };
 
@@ -1705,24 +2720,29 @@ const updateTemporaryStoreWithPrivateKey = async (
 };
 
 /**
- * Attempts to derive a private key from a mnemonic phrase for a given account
+ * Attempts to derive a private key for a given account from any held phrase,
+ * trying the first 50 indices of each phrase in turn
  *
- * @param {string} mnemonicPhrase - The mnemonic phrase
+ * @param {MnemonicMap} mnemonics - Every held phrase keyed by source id
  * @param {string} publicKey - The public key to match
  * @returns {string | null} The derived private key or null if not found
  */
-const derivePrivateKeyFromMnemonic = (
-  mnemonicPhrase: string,
+const derivePrivateKeyFromMnemonics = (
+  mnemonics: MnemonicMap,
   publicKey: string,
 ): string | null => {
-  const wallet = StellarHDWallet.fromMnemonic(mnemonicPhrase);
   const indicesToTry = Array.from({ length: 50 }, (_, i) => i);
-  const matchingIndex = indicesToTry.find(
-    (index) => wallet.getPublicKey(index) === publicKey,
-  );
+  const phrases = Object.values(mnemonics);
 
-  if (matchingIndex !== undefined) {
-    return wallet.getSecret(matchingIndex);
+  for (let i = 0; i < phrases.length; i += 1) {
+    const wallet = StellarHDWallet.fromMnemonic(phrases[i]);
+    const matchingIndex = indicesToTry.find(
+      (index) => wallet.getPublicKey(index) === publicKey,
+    );
+
+    if (matchingIndex !== undefined) {
+      return wallet.getSecret(matchingIndex);
+    }
   }
 
   return null;
@@ -1761,6 +2781,42 @@ const loadPrivateKeyFromKeyManager = async (
 };
 
 /**
+ * Writes a lazily loaded private key into the temporary store, under the
+ * account-mutation lock and onto a fresh read of the store. The copy
+ * getActiveAccount read can predate an add or import that finished since,
+ * and writing it back would drop that account's key or phrase.
+ *
+ * Takes the lock, so it must not run inside a holder: getActiveAccount runs
+ * only from store actions, after their locked part.
+ *
+ * @param {AuthStatus} authStatus - Current auth status, gating the session read
+ * @param {string} accountId - The account the key belongs to
+ * @param {string} privateKey - The key to cache
+ * @returns {Promise<void>}
+ */
+const cachePrivateKey = (
+  authStatus: AuthStatus,
+  accountId: string,
+  privateKey: string,
+): Promise<void> =>
+  withAccountMutationLock(async () => {
+    const [temporaryStore, hashKey] = await Promise.all([
+      getTemporaryStore(authStatus),
+      getHashKey(),
+    ]);
+    // Gone since the read: a wipe got there first.
+    if (!temporaryStore || !hashKey) {
+      return;
+    }
+    await updateTemporaryStoreWithPrivateKey(
+      temporaryStore,
+      accountId,
+      privateKey,
+      hashKey,
+    );
+  });
+
+/**
  * Gets the active account data by combining temporary store sensitive data with account list information
  *
  * Retrieves the active account ID, loads account information from storage,
@@ -1787,12 +2843,10 @@ const getActiveAccount = async (
     throw new Error(t("authStore.error.accountListNotFound"));
   }
 
-  const accountList = JSON.parse(accountListRaw) as Account[];
-  const account = accountList.find((a) => a.id === activeAccountId);
-
-  if (!account) {
-    throw new Error(t("authStore.error.accountNotFound"));
-  }
+  const account = findAccountById(
+    JSON.parse(accountListRaw) as Account[],
+    activeAccountId,
+  );
 
   const hashKey = await getHashKey();
 
@@ -1828,22 +2882,15 @@ const getActiveAccount = async (
     // Load private key on-demand if it's not already in the temp store
     if (!privateKey) {
       try {
-        // Try to derive from mnemonic phrase (which is in temp store)
-        if (temporaryStore.mnemonicPhrase) {
-          const derivedKey = derivePrivateKeyFromMnemonic(
-            temporaryStore.mnemonicPhrase,
-            account.publicKey,
-          );
+        // Try to derive from a held phrase (which is in the temp store)
+        const derivedKey = derivePrivateKeyFromMnemonics(
+          temporaryStore.mnemonics,
+          account.publicKey,
+        );
 
-          if (derivedKey) {
-            privateKey = derivedKey;
-            await updateTemporaryStoreWithPrivateKey(
-              temporaryStore,
-              activeAccountId,
-              privateKey,
-              hashKey,
-            );
-          }
+        if (derivedKey) {
+          privateKey = derivedKey;
+          await cachePrivateKey(authStatus, activeAccountId, privateKey);
         }
 
         // If still not found and account was imported from secret key, try loading from key manager
@@ -1853,12 +2900,7 @@ const getActiveAccount = async (
 
           if (loadedKey) {
             privateKey = loadedKey;
-            await updateTemporaryStoreWithPrivateKey(
-              temporaryStore,
-              activeAccountId,
-              privateKey,
-              hashKey,
-            );
+            await cachePrivateKey(authStatus, activeAccountId, privateKey);
           }
         }
       } catch (e) {
@@ -1900,11 +2942,9 @@ const renameAccount = async (params: RenameAccountParams): Promise<void> => {
   const { accountName, publicKey } = params;
 
   const accountList = await getAllAccounts();
-  const account = accountList.find((a) => a.publicKey === publicKey);
-
-  if (!account) {
-    return;
-  }
+  // Resolve before touching anything: an unknown key throws and leaves the
+  // stored names as they were.
+  const account = findAccountByPublicKey(accountList, publicKey);
 
   account.name = accountName;
 
@@ -1928,49 +2968,435 @@ const hasAccountInAccountList = (
   accountList.some((account) => account.publicKey === keyPairValue.publicKey);
 
 /**
- * Creates a new account by deriving a key pair from the mnemonic phrase,
- * storing the account in the key manager, and creating the temporary store.
+ * Creates a new account at its phrase's lowest unused derivation index,
+ * storing the account in the key manager and merging it into the session.
  *
- * @param {CreateAccountParams} params - The create account parameters
+ * The phrase to derive from: the one `requestedSourceId` names, else the
+ * active account's phrase, else the pinned source or the first held phrase.
+ * A chooser that always names one is still to come; the implicit cases cover
+ * a one-phrase wallet until then. A derived account joins its phrase; it is
+ * not a new source.
+ *
+ * @param {string} password - The user's password, verified against the active keystore first
+ * @param {AuthStatus} authStatus - Current auth status, gating the session read
+ * @param {string} [requestedSourceId] - The phrase source to derive from (optional)
+ * @param {string} [accountName] - The new account's name; absent or blank, the next default name (optional)
  * @returns {Promise<void>}
  */
-const createAccount = async (password: string): Promise<void> => {
-  const loadedKey = await getKeyFromKeyManager(password);
-  const { mnemonicPhrase } = loadedKey.extra as { mnemonicPhrase: string };
+const createAccount = async (
+  password: string,
+  authStatus: AuthStatus,
+  requestedSourceId?: string,
+  accountName?: string,
+): Promise<void> => {
+  // Verifies the password before anything is derived: the new keystore is
+  // encrypted with it, so a wrong one must fail here, not produce a keystore
+  // the wallet can never open.
+  await getKeyFromKeyManager(password);
 
+  const temporaryStore = await getTemporaryStore(authStatus);
+  if (!temporaryStore) {
+    throw new Error(t("authStore.error.temporaryStoreNotFound"));
+  }
+  const { mnemonics } = temporaryStore;
   const allAccounts = await getAllAccounts();
 
-  const derivedAccountsOnly = allAccounts.filter(
-    (account) => !account.importedFromSecretKey,
-  );
+  const resolveSource = async () => {
+    if (requestedSourceId) {
+      return getHeldMnemonic({ mnemonics, sourceId: requestedSourceId });
+    }
 
-  // To calculate the index of the next account to derive, we need to look at
-  // length considering ONLY the DERIVED accounts otherwise it could skip an
-  // index by mistake if there are accounts imported from secret key in the way
-  let index = derivedAccountsOnly.length;
-  let round: number = 0;
-  let keyPair: KeyPair;
-  let hasAccount: boolean;
+    const activeAccountId = await dataStorage.getItem(
+      STORAGE_KEYS.ACTIVE_ACCOUNT_ID,
+    );
+    const active = allAccounts.find(({ id }) => id === activeAccountId);
+    const fromActive = active?.sourceId
+      ? getHeldMnemonic({ mnemonics, sourceId: active.sourceId })
+      : null;
 
-  // The do {} block always executes at least once
-  do {
-    keyPair = deriveKeyPair({
-      mnemonicPhrase,
-      index,
-    });
+    return fromActive || getDefaultMnemonic({ mnemonics });
+  };
 
-    hasAccount = hasAccountInAccountList(allAccounts, keyPair);
+  const source = await resolveSource();
 
-    index++;
-    round++;
-  } while (hasAccount && round < 50);
+  if (!source) {
+    throw new Error(
+      t(
+        requestedSourceId
+          ? "authStore.error.unknownRecoveryPhrase"
+          : "authStore.error.noRecoveryPhrase",
+      ),
+    );
+  }
+
+  const { mnemonic: mnemonicPhrase, sourceId } = source;
+
+  /*
+    Derive at the phrase's lowest unused index. If that key is already an
+    account, the index set has fallen behind the accounts (a wallet from
+    before the sets existed): mark the index used and move on to the next. At
+    most every held account can collide, so the loop is bounded by the account
+    count plus one. The set is read once; the skipped indices stand in for the
+    marks until the loop ends.
+  */
+  const heldPublicKeys = new Set(allAccounts.map(({ publicKey }) => publicKey));
+  const wallet = StellarHDWallet.fromMnemonic(mnemonicPhrase);
+  const usedIndices = await getDerivationIndices(sourceId);
+  const skipped: number[] = [];
+  let derivationIndex = lowestUnusedIndex(usedIndices);
+  let keyPair: KeyPair | null = null;
+
+  while (!keyPair && skipped.length <= heldPublicKeys.size) {
+    const publicKey = wallet.getPublicKey(derivationIndex);
+
+    if (heldPublicKeys.has(publicKey)) {
+      skipped.push(derivationIndex);
+      derivationIndex = lowestUnusedIndex([...usedIndices, ...skipped]);
+    } else {
+      keyPair = { publicKey, privateKey: wallet.getSecret(derivationIndex) };
+    }
+  }
+
+  if (skipped.length) {
+    await skipped.reduce(async (previous, index) => {
+      await previous;
+      await markDerivationIndexUsed({ sourceId, index });
+    }, Promise.resolve());
+    logger.error(
+      "createAccount",
+      "Derivation index set was missing indices the wallet already holds",
+      new Error("Derivation index set was missing indices"),
+      { sourceId, skipped },
+    );
+  }
+
+  if (!keyPair) {
+    throw new Error(`No free derivation index found for source ${sourceId}`);
+  }
 
   await storeAccount({
     mnemonicPhrase,
+    phraseSourceId: sourceId,
+    sourceId,
+    derivationIndex,
     password,
     keyPair,
+    accountName,
     shouldRefreshHashKey: false,
   });
+};
+
+/**
+ * Stores the held phrase as a new phrase source and derives its first
+ * account, at index 0, which becomes active. The wallet it joins may hold any
+ * mix of sources, or no phrase at all (a secret-key wallet), so the password
+ * is checked against the active keystore, as an import checks it.
+ *
+ * Unlike sign-up, this adds to a live wallet: it never clears data, and the
+ * new phrase joins the phrases the session already holds.
+ *
+ * @param {string} password - The user's password, verified against the active keystore first
+ * @param {AuthStatus} authStatus - Current auth status, gating the session read
+ * @param {string} pendingPhraseId - The generation the user backed up; refused if another replaced it
+ * @param {string} [accountName] - The new account's name; absent or blank, the next default name (optional)
+ * @returns {Promise<void>}
+ */
+const addRecoveryPhraseSource = async (
+  password: string,
+  authStatus: AuthStatus,
+  pendingPhraseId: string,
+  accountName?: string,
+): Promise<void> => {
+  // A replaced generation reads as missing: the held phrase isn't the one
+  // the user saw.
+  const mnemonicPhrase = getPendingRecoveryPhrase(pendingPhraseId);
+  if (!mnemonicPhrase) {
+    throw new Error(t("authStore.error.pendingRecoveryPhraseMissing"));
+  }
+
+  // The new keystore is encrypted with the password, so a wrong one must
+  // fail here, not produce a keystore the wallet can never open.
+  await getKeyFromKeyManager(password);
+
+  const temporaryStore = await getTemporaryStore(authStatus);
+  if (!temporaryStore) {
+    throw new Error(t("authStore.error.temporaryStoreNotFound"));
+  }
+
+  const sourceId = await getPhraseSourceId(mnemonicPhrase);
+  const keyPair = deriveKeyPair({ mnemonicPhrase });
+
+  // A generated phrase colliding is not a real case, but these checks are
+  // what keep two sources or two accounts from sharing an id or an address.
+  // A registered source no account lists is what an earlier attempt leaves
+  // when its account write failed, so the add carries on and completes it.
+  const [sources, accounts] = await Promise.all([
+    getSecretSources(),
+    getAllAccounts(),
+  ]);
+  if (
+    sources[sourceId] &&
+    accounts.some((account) => account.sourceId === sourceId)
+  ) {
+    throw new Error(t("authStore.error.recoveryPhraseAlreadyHeld"));
+  }
+  if (hasAccountInAccountList(accounts, keyPair)) {
+    throw new Error(t("authStore.error.accountAlreadyExists"));
+  }
+
+  // The source goes first, so a failed account write can be retried rather
+  // than leaving an account under a source nothing knows about.
+  await addSecretSource({
+    id: sourceId,
+    type: SecretSourceType.PHRASE,
+  });
+  await storeAccount({
+    mnemonicPhrase,
+    phraseSourceId: sourceId,
+    sourceId,
+    derivationIndex: 0,
+    password,
+    keyPair,
+    accountName,
+    shouldRefreshHashKey: false,
+  });
+
+  clearPendingRecoveryPhrase();
+};
+
+/** What `prepareRecoveryPhraseImport` found, for `storeImportedRecoveryPhrase`. */
+interface RecoveryPhraseImportPlan {
+  mnemonicPhrase: string;
+  sourceId: string;
+  wallet: StellarHDWallet;
+  /** 0, then every funded index, ascending. */
+  indices: number[];
+}
+
+/**
+ * What a phrase import still has to store: whether the phrase's source is
+ * registered, and which planned indices have no account under it yet. An
+ * import that stopped part-way leaves some of them missing, and so does an
+ * account funded since the phrase was imported.
+ *
+ * @param {RecoveryPhraseImportPlan} plan - The phrase's source, wallet and planned indices
+ * @returns {Promise<{ isSourceHeld: boolean; missing: number[]; allAccounts: Account[] }>} The source's state, the indices to store and the account list they were checked against
+ */
+const getMissingImportIndices = async ({
+  sourceId,
+  wallet,
+  indices,
+}: Pick<RecoveryPhraseImportPlan, "sourceId" | "wallet" | "indices">): Promise<{
+  isSourceHeld: boolean;
+  missing: number[];
+  allAccounts: Account[];
+}> => {
+  const [sources, allAccounts] = await Promise.all([
+    getSecretSources(),
+    getAllAccounts(),
+  ]);
+  const listed = new Set(
+    allAccounts
+      .filter((account) => account.sourceId === sourceId)
+      .map(({ publicKey }) => publicKey),
+  );
+
+  return {
+    isSourceHeld: Boolean(sources[sourceId]),
+    missing: indices.filter((index) => !listed.has(wallet.getPublicKey(index))),
+    allAccounts,
+  };
+};
+
+/**
+ * The read-only half of a phrase import, run before the account-mutation
+ * lock: checks the held phrase and the password, looks up which of the
+ * phrase's first 50 indices are funded, failing if any lookup does, and
+ * refuses a phrase the wallet already holds with all of those accounts. Up
+ * to 50 mainnet lookups at 5s each would hold the lock for as long as they
+ * take, so they run outside it, and `storeImportedRecoveryPhrase` checks
+ * again under it.
+ *
+ * @param {string} password - The user's password, verified against the active keystore
+ * @param {AuthStatus} authStatus - Current auth status, gating the session read
+ * @param {string} pendingPhraseId - The hold the import screen made
+ * @returns {Promise<RecoveryPhraseImportPlan>} The phrase, its source id and the indices to store
+ */
+const prepareRecoveryPhraseImport = async (
+  password: string,
+  authStatus: AuthStatus,
+  pendingPhraseId: string,
+): Promise<RecoveryPhraseImportPlan> => {
+  const heldPhrase = getPendingRecoveryPhrase(pendingPhraseId);
+  if (!heldPhrase) {
+    throw new Error(t("authStore.error.pendingRecoveryPhraseMissing"));
+  }
+  const mnemonicPhrase = normalizeAndTrimRecoveryPhrase(heldPhrase);
+  if (!isValidImportMnemonic(mnemonicPhrase)) {
+    throw new Error(t("authStore.error.invalidMnemonicPhrase"));
+  }
+
+  // The new keystores are encrypted with the password, so a wrong one must
+  // fail here, not produce keystores the wallet can never open.
+  await getKeyFromKeyManager(password);
+
+  const temporaryStore = await getTemporaryStore(authStatus);
+  if (!temporaryStore) {
+    throw new Error(t("authStore.error.temporaryStoreNotFound"));
+  }
+
+  const sourceId = await getPhraseSourceId(mnemonicPhrase);
+
+  const wallet = StellarHDWallet.fromMnemonic(mnemonicPhrase);
+  const { funded: fundedIndices, failedCount } = await discoverFundedIndices(
+    wallet,
+    1,
+    PHRASE_IMPORT_DISCOVERY_DEPTH - 1,
+  );
+  // Importing with gaps would look complete while accounts are missing.
+  // Fail before anything is written: unlike onboarding recovery, which
+  // reads a failed lookup as unfunded, failing here only costs a retry.
+  if (failedCount > 0) {
+    throw new Error(t("authStore.error.accountDiscoveryFailed"));
+  }
+
+  const plan = {
+    mnemonicPhrase,
+    sourceId,
+    wallet,
+    indices: [0, ...fundedIndices],
+  };
+
+  // A held phrase is only refused once the lookups show nothing is missing:
+  // an import that stopped part-way has to be able to finish on a retry.
+  const { isSourceHeld, missing } = await getMissingImportIndices(plan);
+  if (isSourceHeld && missing.length === 0) {
+    throw new Error(t("authStore.error.recoveryPhraseAlreadyHeld"));
+  }
+
+  return plan;
+};
+
+/**
+ * The write half of a phrase import, run under the account-mutation lock:
+ * registers the phrase as a source and stores an account at each planned
+ * index the wallet doesn't list under it yet, the first of which becomes
+ * active. Nothing already in the wallet changes. Every refusal comes before
+ * the first write.
+ *
+ * The source is registered first, so a failure after some accounts are
+ * stored leaves them under a labeled group, and a retry stores the rest. If
+ * no account was listed, the source and its indices are removed again. On
+ * any failure the keystores this run wrote for accounts that were never
+ * listed are removed, and the previous account is made active again. None
+ * of that runs if the app is killed mid-import; a retry still finishes it.
+ *
+ * @param {RecoveryPhraseImportPlan} plan - What `prepareRecoveryPhraseImport` found
+ * @param {string} password - The user's password, already verified
+ * @param {string} pendingPhraseId - The hold the import screen made
+ * @returns {Promise<void>}
+ */
+const storeImportedRecoveryPhrase = async (
+  { mnemonicPhrase, sourceId, wallet, indices }: RecoveryPhraseImportPlan,
+  password: string,
+  pendingPhraseId: string,
+): Promise<void> => {
+  // A lock or log out while the lookups ran drops the held phrase; so does
+  // starting over with another one.
+  if (getPendingRecoveryPhrase(pendingPhraseId) === null) {
+    throw new Error(t("authStore.error.pendingRecoveryPhraseMissing"));
+  }
+
+  // Checked again: an import or add that finished while the lookups ran may
+  // have stored this phrase or some of its accounts since.
+  const { isSourceHeld, missing, allAccounts } = await getMissingImportIndices({
+    sourceId,
+    wallet,
+    indices,
+  });
+  if (isSourceHeld && missing.length === 0) {
+    throw new Error(t("authStore.error.recoveryPhraseAlreadyHeld"));
+  }
+
+  // Collisions are refused, never merged: if any address this import would
+  // add is already in the wallet under another source (say, imported earlier
+  // as a secret key), nothing is added.
+  const held = new Set(allAccounts.map(({ publicKey }) => publicKey));
+  if (missing.some((index) => held.has(wallet.getPublicKey(index)))) {
+    throw new Error(t("authStore.error.accountAlreadyExists"));
+  }
+
+  const [previousActiveId, previousKeyIds] = await Promise.all([
+    dataStorage.getItem(STORAGE_KEYS.ACTIVE_ACCOUNT_ID),
+    keyManager.loadAllKeyIds(),
+  ]);
+
+  try {
+    // Idempotent: a source an earlier import registered keeps its label.
+    await addSecretSource({ id: sourceId, type: SecretSourceType.PHRASE });
+
+    // Sequential: each one reads and appends the account list, and the key
+    // manager's id index is a read-modify-write too.
+    await missing.reduce(async (previous, index) => {
+      await previous;
+      await storeAccount({
+        mnemonicPhrase,
+        phraseSourceId: sourceId,
+        sourceId,
+        derivationIndex: index,
+        password,
+        keyPair: {
+          publicKey: wallet.getPublicKey(index),
+          privateKey: wallet.getSecret(index),
+        },
+        shouldRefreshHashKey: false,
+        // The first account added is the one to land on: the phrase's first
+        // account, or on a retry the first one that was missing.
+        shouldSetActiveAccount: index === missing[0],
+      });
+    }, Promise.resolve());
+  } catch (error) {
+    try {
+      const accountsNow = await getAllAccounts();
+      const listedAny = accountsNow.some(
+        (account) => account.sourceId === sourceId,
+      );
+      if (!listedAny) {
+        await removeSecretSource(sourceId);
+        await missing.reduce(async (previous, index) => {
+          await previous;
+          await releaseDerivationIndex({ sourceId, index });
+        }, Promise.resolve());
+      }
+
+      // A keystore is written before its account is listed, so the account
+      // that failed may have left one nothing points to.
+      const keptKeyIds = new Set([
+        ...previousKeyIds,
+        ...accountsNow.map(({ id }) => id),
+      ]);
+      const unlistedKeyIds = (await keyManager.loadAllKeyIds()).filter(
+        (id) => !keptKeyIds.has(id),
+      );
+      await Promise.all(unlistedKeyIds.map((id) => keyManager.removeKey(id)));
+
+      if (previousActiveId) {
+        await dataStorage.setItem(
+          STORAGE_KEYS.ACTIVE_ACCOUNT_ID,
+          previousActiveId,
+        );
+      }
+    } catch (rollbackError) {
+      logger.error(
+        "importRecoveryPhrase",
+        "Failed to roll back a failed phrase import",
+        rollbackError,
+      );
+    }
+    throw error;
+  }
+
+  clearPendingRecoveryPhrase(pendingPhraseId);
 };
 
 /**
@@ -1984,11 +3410,15 @@ const importSecretKeyLocal = async (
   authStatus: AuthStatus,
 ): Promise<void> => {
   const { secretKey, password } = params;
+  // What failure analytics gets: a fixed code set as the import goes, never
+  // the error text, which could carry the key in a form scrubStrKeys misses.
+  let reasonCode = "invalid_secret_key";
 
   try {
     const keypair = Keypair.fromSecret(secretKey);
     const publicKey = keypair.publicKey();
     const privateKey = keypair.secret();
+    reasonCode = "store_failed";
 
     const existingAccounts = await getAllAccounts();
     const accountExists = hasAccountInAccountList(existingAccounts, {
@@ -1997,25 +3427,35 @@ const importSecretKeyLocal = async (
     });
 
     if (accountExists) {
+      reasonCode = "account_already_exists";
       throw new Error(t("authStore.error.accountAlreadyExists"));
     }
 
+    // An import needs the unlocked session to merge its private key into.
+    // No phrase is involved: the import is its own source, registered below
+    // from its own key, and nothing of any phrase is written into it.
     const temporaryStore = await getTemporaryStore(authStatus);
     if (!temporaryStore) {
+      reasonCode = "temporary_store_not_found";
       throw new Error(t("authStore.error.temporaryStoreNotFound"));
     }
 
+    const sourceId = await getSecretKeySourceId(secretKey);
+
     await storeAccount({
-      mnemonicPhrase: temporaryStore.mnemonicPhrase,
+      sourceId,
       password,
       keyPair: {
         publicKey,
         privateKey,
       },
-      accountNumber: existingAccounts.length + 1,
       shouldRefreshHashKey: false,
       shouldSetActiveAccount: true,
       importedFromSecretKey: true,
+    });
+    await addSecretSource({
+      id: sourceId,
+      type: SecretSourceType.SECRET_KEY,
     });
 
     // account.imported carries import_method (secret-key path).
@@ -2023,13 +3463,7 @@ const importSecretKeyLocal = async (
       import_method: "secret_key",
     });
   } catch (error) {
-    // Scrub Stellar StrKeys before sending to analytics — third-party sink
-    // (Amplitude) not covered by Sentry's beforeSend.
-    const importFailureMessage =
-      error instanceof Error ? error.message : String(error);
-    analytics.trackAccountScreenImportAccountFail(
-      scrubStrKeys(importFailureMessage) ?? importFailureMessage,
-    );
+    analytics.trackAccountScreenImportAccountFail(reasonCode);
     throw error;
   }
 };
@@ -2041,15 +3475,11 @@ const importSecretKeyLocal = async (
  * @returns {Promise<void>}
  */
 const selectAccount = async (publicKey: string): Promise<void> => {
-  const accountList = await getAllAccounts();
+  // Resolve before touching anything: an unknown key throws and leaves the
+  // active account as it was.
+  const { id } = findAccountByPublicKey(await getAllAccounts(), publicKey);
 
-  const account = accountList.find((a) => a.publicKey === publicKey);
-
-  if (!account) {
-    throw new Error(t("authStore.error.accountNotFound"));
-  }
-
-  await dataStorage.setItem(STORAGE_KEYS.ACTIVE_ACCOUNT_ID, account.id);
+  await dataStorage.setItem(STORAGE_KEYS.ACTIVE_ACCOUNT_ID, id);
 };
 
 const clearBiometricsData = async (): Promise<void> => {
@@ -2077,10 +3507,16 @@ export const getUserFacingError = (
   const safeMessages = new Set<string>([
     t("authStore.error.invalidPassword"),
     t("authStore.error.invalidMnemonicPhrase"),
+    t("authStore.error.invalidSecretKey"),
     t("authStore.error.accountAlreadyExists"),
     t("authStore.error.accountNotFound"),
     t("authStore.error.accountListNotFound"),
     t("authStore.error.noActiveAccount"),
+    t("authStore.error.noRecoveryPhrase"),
+    t("authStore.error.unknownRecoveryPhrase"),
+    t("authStore.error.pendingRecoveryPhraseMissing"),
+    t("authStore.error.recoveryPhraseAlreadyHeld"),
+    t("authStore.error.accountDiscoveryFailed"),
     t("authStore.error.authenticationExpired"),
     t("authStore.error.failedToReEncryptData"),
     t("authStore.error.failedToDecryptData"),
@@ -2173,13 +3609,15 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
    * account data and relevant sensitive info, sets the auth status to
    * `AUTH_STATUS.LOCKED`, and navigates to the lock screen.
    * When `shouldWipeAllData` is true or there are no existing accounts, it performs
-   * a full logout and clears all user data.
+   * a full logout and clears all user data, including every keystore entry in
+   * the keychain.
    *
    * @param {boolean} [shouldWipeAllData=false] - If true, performs a full logout and
    * clears all user data; if false, keeps existing account data and locks the app.
    */
   logout: (shouldWipeAllData = false) => {
     set((state) => ({ ...state, isLoading: true, error: null }));
+    clearPendingRecoveryPhrase();
 
     // We'll use setTimeout to handle the async operations
     // This avoids the issue with void return expectations from zustand
@@ -2193,7 +3631,7 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
           if (hasAccountList && !shouldWipeAllData) {
             // Don't expire hash key - preserve temporary store accessibility
             // Security comes from app being locked, not key expiration
-            clearAuthKeypairCache();
+            clearCachedWalletSources();
 
             set({
               account: null,
@@ -2230,7 +3668,7 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
             // Wipe path: clear derived key cache and use resetRoot so the auth screen is
             // visible before the long async cleanup begins.
             clearDerivedKeyCache();
-            clearAuthKeypairCache();
+            clearCachedWalletSources();
 
             // A reset leads into onboarding, which must not show the rebrand
             // announcement or the Ethena launch promo. Written first so a
@@ -2275,18 +3713,38 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
             // in the extension, where resetting the wallet erases it.
             usePreferencesStore.setState({ hasSeenEarnIntro: false });
 
-            await clearTemporaryData();
-            await clearNonSensitiveData();
-            await dataStorage.remove(STORAGE_KEYS.COLLECTIBLES_LIST);
+            // Under the lock, so an add, import or switch in flight finishes
+            // first and none of them writes its account back into the wiped
+            // wallet's storage. The lock covers storage only: a holder's
+            // store updates run after it releases, so each one checks the
+            // auth status before writing (see signIn and selectAccount). The
+            // WalletConnect and WebView cleanup above stays outside: it waits
+            // on the network and holds no account state.
+            await withAccountMutationLock(async () => {
+              // A holder that finished since the top of the wipe may have
+              // cached its session key or sources again.
+              clearDerivedKeyCache();
+              clearCachedWalletSources();
+              await clearTemporaryData();
+              await clearNonSensitiveData();
+              await clearLinkStatus();
+              await dataStorage.remove(STORAGE_KEYS.COLLECTIBLES_LIST);
 
-            // Reset auto-lock so the next wallet on this device doesn't
-            // inherit the previous user's timer. The awaited secure-mirror
-            // write (source of truth for getAuthStatus / generateHashKey)
-            // means an interrupted wipe can't leave a weaker policy — e.g.
-            // NONE's never-expire — behind for the next wallet.
-            await resetAutoLockForNewWallet();
+              // The keystores go too, indexed or not: iOS keeps keychain
+              // items across reinstalls. After the account list is gone, so
+              // an interrupted wipe never leaves accounts without keystores,
+              // and before the resets below, so a failure there can't skip it.
+              await removeAllKeystoreEntries();
 
-            await clearBiometricsData();
+              // Reset auto-lock so the next wallet on this device doesn't
+              // inherit the previous user's timer. The awaited secure-mirror
+              // write (source of truth for getAuthStatus / generateHashKey)
+              // means an interrupted wipe can't leave a weaker policy — e.g.
+              // NONE's never-expire — behind for the next wallet.
+              await resetAutoLockForNewWallet();
+
+              await clearBiometricsData();
+            });
 
             set({ isLoading: false });
           }
@@ -2314,6 +3772,8 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
    */
   softLock: async (options?: { suppressBiometricPrompt?: boolean }) => {
     Keyboard.dismiss();
+    // A phrase not yet confirmed doesn't outlive the session that made it.
+    clearPendingRecoveryPhrase();
 
     // Atomic update: RootNavigator must never see LOCKED && !isSoftLocked
     // (it would unmount the preserved tree). Clear account so the decrypted
@@ -2327,7 +3787,7 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
       suppressBiometricAutoPrompt: options?.suppressBiometricPrompt ?? false,
       isLoading: false,
     });
-    clearAuthKeypairCache();
+    clearCachedWalletSources();
 
     // Persist LOCKED (covers tampering + cold starts). Retry once and rethrow
     // on failure: a swallowed write would leave the wallet auto-unlockable on
@@ -2359,10 +3819,8 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
   signUp: async (params): Promise<boolean> => {
     set((state) => ({ ...state, isLoading: true, error: null }));
     try {
-      // Fresh wallet: reset auto-lock to the default before the hash key is
-      // generated so it doesn't inherit a previous wallet's timer.
-      await resetAutoLockForNewWallet();
-      await signUp(params);
+      // signUp resets auto-lock itself, once the phrase is known good.
+      await withAccountMutationLock(() => signUp(params));
       // Mirror the extension's onboarding.password_created (createAccount.fulfilled)
       // so the create-password funnel has a success side on mobile (was fail-only).
       analytics.track(AnalyticsEvent.CREATE_PASSWORD_SUCCESS);
@@ -2380,6 +3838,8 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
       });
       // Fetch active account after successful signup
       await get().fetchActiveAccount();
+      // Onboarding ends here: link the phrase and its account.
+      get().linkSources();
       return true;
     } catch (error) {
       logger.error("useAuthenticationStore.signUp", "Sign up failed", error);
@@ -2413,15 +3873,37 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
       const currentAuthStatus = get().authStatus;
       const shouldCreateTempStore = currentAuthStatus !== AUTH_STATUS.LOCKED;
 
-      await signIn({ ...params, shouldCreateTempStore });
+      // Sign-in rebuilds or merges into the temporary store and can append
+      // and attribute accounts, so it holds the lock. The account load below
+      // runs after it, outside.
+      const { phraseSigners } = await withAccountMutationLock(async () => {
+        const signedIn = await signIn({
+          ...params,
+          shouldCreateTempStore,
+        });
 
-      // Clear the persisted LOCKED marker and stale backgrounded-at timestamp
-      // before flipping to AUTHENTICATED — awaited so the auto-lock funnel
-      // can't observe the old values and re-lock the fresh session.
-      await Promise.all([
-        secureDataStorage.remove(SENSITIVE_STORAGE_KEYS.AUTH_STATUS),
-        clearBackgroundedAt(),
-      ]);
+        // Clear the persisted LOCKED marker and stale backgrounded-at
+        // timestamp before flipping to AUTHENTICATED — awaited so the
+        // auto-lock funnel can't observe the old values and re-lock the
+        // fresh session.
+        await Promise.all([
+          secureDataStorage.remove(SENSITIVE_STORAGE_KEYS.AUTH_STATUS),
+          clearBackgroundedAt(),
+        ]);
+
+        return signedIn;
+      });
+
+      // A wipe that started while this waited has reset the store and owns
+      // it from here: it is queued on the lock behind this sign-in and clears
+      // storage next. Don't authenticate over the wallet it is removing, or
+      // load its key and sources back into memory.
+      if (
+        currentAuthStatus !== AUTH_STATUS.NOT_AUTHENTICATED &&
+        get().authStatus === AUTH_STATUS.NOT_AUTHENTICATED
+      ) {
+        return;
+      }
 
       // Password verified — unblock navigation immediately.
       // getActiveAccount is slow (derivePrivateKeyFromMnemonic) so we run it
@@ -2448,8 +3930,37 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
       // eslint-disable-next-line @typescript-eslint/no-use-before-define
       clearSessionAuthValidMemo();
 
+      // Derive every source identity now, so the first signed backend request
+      // finds them cached. In the background, like the account load below: it
+      // needs AUTHENTICATED, which is only set above. A failure only skips the
+      // warm-up; getWalletSources derives again on demand.
+      //
+      // Then send any source the server has not confirmed yet: the retry for
+      // an install that was offline when the source was added, and the link
+      // for accounts the pre-V2 attribution just registered. A no-op once
+      // every source is settled. After the warm-up, so it reuses the cached
+      // sources instead of deriving them a second time.
+      getWalletSources({ phraseSigners })
+        .catch((error: unknown) => {
+          logger.error(
+            "useAuthenticationStore.signIn",
+            "Failed to derive wallet sources",
+            error,
+          );
+        })
+        .finally(() => get().linkSources());
+
       getActiveAccount(AUTH_STATUS.AUTHENTICATED)
         .then((activeAccount) => {
+          // The session ended during the slow key derivation above: a
+          // soft-lock, a manual lock or a wipe (each clears account to null).
+          // Drop this stale load rather than putting the private key into a
+          // store that is no longer authenticated, or locking over a wipe —
+          // the next unlock reloads it.
+          if (get().authStatus !== AUTH_STATUS.AUTHENTICATED) {
+            set({ isLoadingAccount: false });
+            return;
+          }
           if (!activeAccount) {
             // No active account after sign-in: lock and surface an error.
             // isSoftLocked must accompany LOCKED (RootNavigator unmounts the
@@ -2464,17 +3975,15 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
             get().navigateToLockScreen();
             return;
           }
-          // A soft-lock may have engaged during the slow key derivation above
-          // (softLock clears account to null). Drop this stale load rather than
-          // repopulating the private key into a locked store — the next unlock
-          // reloads it.
-          if (get().isSoftLocked) {
-            set({ isLoadingAccount: false });
-            return;
-          }
           set({ account: activeAccount, isLoadingAccount: false });
         })
         .catch((accountError) => {
+          // A lock or wipe during the load fails it (the session it was
+          // reading is gone). That state stands: don't soft-lock over it.
+          if (get().authStatus !== AUTH_STATUS.AUTHENTICATED) {
+            set({ isLoadingAccount: false });
+            return;
+          }
           logger.error(
             "useAuthenticationStore.signIn",
             "Failed to load account in background",
@@ -2833,10 +4342,8 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
     set({ isLoading: true, error: null });
 
     try {
-      // Re-import replaces the wallet: reset auto-lock to the default before
-      // the hash key is generated so it doesn't inherit the previous timer.
-      await resetAutoLockForNewWallet();
-      await importWallet(params);
+      // importWallet resets auto-lock itself, once the phrase is known good.
+      await withAccountMutationLock(() => importWallet(params));
       set({
         ...initialState,
         navigationRef: get().navigationRef,
@@ -2846,11 +4353,55 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
 
       // Fetch active account after successful wallet import
       get().fetchActiveAccount();
+      // Link the recovered phrase and the accounts found on the network.
+      get().linkSources();
       return true;
     } catch (error) {
       logger.error(
         "useAuthenticationStore.importWallet",
         "Import wallet failed",
+        error,
+      );
+      set({
+        error: getUserFacingError(
+          error,
+          "authStore.error.failedToImportWallet",
+        ),
+        isLoading: false,
+      });
+      return false;
+    }
+  },
+
+  /**
+   * Onboards a wallet from a secret key
+   *
+   * @param {ImportWalletFromSecretKeyParams} params - The secret key and password
+   * @returns {Promise<boolean>} `true` on success, `false` on failure
+   */
+  importWalletFromSecretKey: async (params): Promise<boolean> => {
+    set({ isLoading: true, error: null });
+
+    try {
+      // importWalletFromSecretKey resets auto-lock itself, once the key is
+      // known good.
+      await withAccountMutationLock(() => importWalletFromSecretKey(params));
+      set({
+        ...initialState,
+        navigationRef: get().navigationRef,
+        authStatus: AUTH_STATUS.AUTHENTICATED,
+        isLoading: false,
+      });
+
+      get().fetchActiveAccount();
+      // Link the imported key's source.
+      get().linkSources();
+      return true;
+    } catch (error) {
+      // The module function throws only its own messages, never the key's.
+      logger.error(
+        "useAuthenticationStore.importWalletFromSecretKey",
+        "Import wallet from secret key failed",
         error,
       );
       set({
@@ -2902,9 +4453,9 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
         authStatus === AUTH_STATUS.HASH_KEY_EXPIRED)
     ) {
       set({ authStatus, isSoftLocked: false });
-      // Session is no longer authenticated — evict the derived auth keypair so
+      // Session is no longer authenticated — evict the cached source signers so
       // private-key material never outlives the session (as softLock does).
-      clearAuthKeypairCache();
+      clearCachedWalletSources();
       if (authStatus === AUTH_STATUS.HASH_KEY_EXPIRED) {
         get().navigateToLockScreen();
       }
@@ -2913,10 +4464,10 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
 
     set({ authStatus });
 
-    // If the hash key is expired, evict the cached auth keypair (retention, not
+    // If the hash key is expired, evict the cached source signers (retention, not
     // just use, must end at hard-expiry) and navigate to lock screen.
     if (authStatus === AUTH_STATUS.HASH_KEY_EXPIRED) {
-      clearAuthKeypairCache();
+      clearCachedWalletSources();
       get().navigateToLockScreen();
     }
 
@@ -3036,7 +4587,7 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
     set({ isRenamingAccount: true });
 
     try {
-      await renameAccount(params);
+      await withAccountMutationLock(() => renameAccount(params));
       await Promise.all([get().fetchActiveAccount(), get().getAllAccounts()]);
       set({ isRenamingAccount: false });
     } catch (error) {
@@ -3081,11 +4632,17 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
     }
   },
 
-  createAccount: async (password: string) => {
+  createAccount: async (
+    password: string,
+    sourceId?: string,
+    accountName?: string,
+  ) => {
     set({ isCreatingAccount: true, error: null });
 
     try {
-      await createAccount(password);
+      await withAccountMutationLock(() =>
+        createAccount(password, get().authStatus, sourceId, accountName),
+      );
 
       // The new account becomes active: drop the previous account's data so
       // nothing (e.g. priced balances) carries over into its first render.
@@ -3100,7 +4657,11 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
       // abandoned add flows.
       analytics.track(AnalyticsEvent.ACCOUNT_SCREEN_ADD_ACCOUNT, {
         number_of_accounts: get().allAccounts.length,
+        source: "existing_phrase",
       });
+
+      // The new account is a source of its own.
+      get().linkSources();
 
       set({ isCreatingAccount: false, error: null });
     } catch (error) {
@@ -3113,6 +4674,107 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
         error: getUserFacingError(
           error,
           "authStore.error.failedToCreateAccount",
+        ),
+        isCreatingAccount: false,
+      });
+      throw error;
+    }
+  },
+
+  addRecoveryPhraseSource: async (
+    password: string,
+    pendingPhraseId: string,
+    accountName?: string,
+  ) => {
+    set({ isCreatingAccount: true, error: null });
+
+    try {
+      await withAccountMutationLock(() =>
+        addRecoveryPhraseSource(
+          password,
+          get().authStatus,
+          pendingPhraseId,
+          accountName,
+        ),
+      );
+
+      // The new account becomes active, as on createAccount.
+      clearAccountData({ keepAccountsFiatTotals: true });
+
+      await Promise.all([get().getAllAccounts(), get().fetchActiveAccount()]);
+
+      analytics.track(AnalyticsEvent.ACCOUNT_SCREEN_ADD_ACCOUNT, {
+        number_of_accounts: get().allAccounts.length,
+        source: "new_phrase",
+      });
+
+      // The new phrase is a source of its own.
+      get().linkSources();
+
+      set({ isCreatingAccount: false, error: null });
+    } catch (error) {
+      logger.error(
+        "useAuthenticationStore.addRecoveryPhraseSource",
+        "Failed to add recovery phrase",
+        error,
+      );
+      set({
+        error: getUserFacingError(
+          error,
+          "authStore.error.failedToAddRecoveryPhrase",
+        ),
+        isCreatingAccount: false,
+      });
+      throw error;
+    }
+  },
+
+  importRecoveryPhrase: async (password: string, pendingPhraseId: string) => {
+    set({ isCreatingAccount: true, error: null });
+
+    try {
+      // The lookups run first, outside the lock; the checks that matter
+      // run again inside it, before anything is written.
+      const plan = await prepareRecoveryPhraseImport(
+        password,
+        get().authStatus,
+        pendingPhraseId,
+      );
+      await withAccountMutationLock(() =>
+        storeImportedRecoveryPhrase(plan, password, pendingPhraseId),
+      );
+
+      // The phrase's first account becomes active, as on createAccount.
+      clearAccountData({ keepAccountsFiatTotals: true });
+
+      await Promise.all([get().getAllAccounts(), get().fetchActiveAccount()]);
+
+      analytics.track(AnalyticsEvent.ACCOUNT_SCREEN_ADD_ACCOUNT, {
+        number_of_accounts: get().allAccounts.length,
+        source: "imported_phrase",
+      });
+
+      // The imported phrase is a source of its own.
+      get().linkSources();
+
+      set({ isCreatingAccount: false, error: null });
+    } catch (error) {
+      logger.error(
+        "useAuthenticationStore.importRecoveryPhrase",
+        "Failed to import recovery phrase",
+        error,
+      );
+      // Accounts stored before the failure are in the wallet; show them.
+      // A failed refresh must not replace the import's own error.
+      try {
+        await get().getAllAccounts();
+      } catch {
+        // The list is read again on the next load.
+      }
+      set({
+        error: getUserFacingError(
+          error,
+          "authStore.error.failedToImportRecoveryPhrase",
         ),
         isCreatingAccount: false,
       });
@@ -3139,8 +4801,16 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
       // dropping them would flash $0.00 rows in the sheet mid-switch (the
       // switch itself force-refreshes them in the background).
       clearAccountData({ keepAccountsFiatTotals: true });
-      await selectAccount(publicKey);
+      await withAccountMutationLock(() => selectAccount(publicKey));
       const activeAccount = await getActiveAccount(authStatus);
+      // A soft-lock, a manual lock or a wipe may have landed while the switch
+      // waited on the lock or loaded the key (each clears account to null).
+      // Don't put the private key back into a store that is no longer
+      // authenticated; the next unlock reloads it.
+      if (get().authStatus !== AUTH_STATUS.AUTHENTICATED) {
+        set({ isSwitchingAccount: false });
+        return;
+      }
       set({ account: activeAccount, isSwitchingAccount: false });
     } catch (error) {
       logger.error(
@@ -3184,7 +4854,9 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
     set({ isLoading: true, error: null });
 
     try {
-      await importSecretKeyLocal(params, get().authStatus);
+      await withAccountMutationLock(() =>
+        importSecretKeyLocal(params, get().authStatus),
+      );
 
       // The imported account becomes active: drop the previous account's
       // data so nothing (e.g. priced balances) carries over into its first
@@ -3192,6 +4864,9 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
       clearAccountData({ keepAccountsFiatTotals: true });
 
       await Promise.all([get().getAllAccounts(), get().fetchActiveAccount()]);
+
+      // A key another user owns comes back as a conflict.
+      get().linkSources();
 
       set({ isLoading: false, error: null });
     } catch (error) {
@@ -3212,6 +4887,31 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
     }
   },
 
+  /**
+   * Links every unsettled source (see linkWalletSources), then reads the
+   * stored conflicts into `linkConflicts`. Not awaited by any caller, so a
+   * slow or offline backend never holds up the flow that triggered it.
+   * Never rejects.
+   */
+  linkSources: () => {
+    linkWalletSources()
+      .then(() => getLinkConflicts())
+      .then((linkConflicts) => {
+        // A lock or wipe that landed during the pass resets the store; don't
+        // write the old session's answer back into it.
+        if (get().authStatus === AUTH_STATUS.AUTHENTICATED) {
+          set({ linkConflicts });
+        }
+      })
+      .catch((error: unknown) => {
+        logger.error(
+          "useAuthenticationStore.linkSources",
+          "Failed to read link conflicts",
+          error,
+        );
+      });
+  },
+
   devResetAppAuth: () => {
     if (!__DEV__) {
       return;
@@ -3228,9 +4928,13 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
 }));
 
 /**
- * Returns the mnemonic phrase from the unlocked temporary store,
- * or null when the wallet is not fully authenticated (AUTHENTICATED),
- * locked, or the store is unavailable.
+ * Returns the session's default phrase from the unlocked temporary store (the
+ * pinned source's, else the first held; see getDefaultMnemonic), or null when
+ * the wallet is not fully authenticated (AUTHENTICATED), locked, holds no
+ * phrase, or the store is unavailable.
+ *
+ * Not an identity: backend auth and the analytics id resolve through
+ * getSigningIdentity.
  */
 export const getActiveMnemonicPhrase = async (): Promise<string | null> => {
   if (
@@ -3242,16 +4946,20 @@ export const getActiveMnemonicPhrase = async (): Promise<string | null> => {
     const store = await getTemporaryStore(
       useAuthenticationStore.getState().authStatus,
     );
-    // Re-check after the async decrypt: a lock (soft-lock / auto-lock) may have
-    // landed while awaiting SecureStorage. If so, do NOT return the pre-lock
-    // mnemonic — otherwise getAuthKeypair could derive and re-cache a signing
-    // key after softLock() already cleared the cache (TOCTOU race).
+    const held = await getDefaultMnemonic({
+      mnemonics: store?.mnemonics ?? {},
+    });
+    // Re-check after the async decrypt and pinned-source read: a lock
+    // (soft-lock / auto-lock) may have landed while awaiting storage. If so, do
+    // NOT return the pre-lock mnemonic to a caller that would act on it after
+    // softLock() (TOCTOU race). Nothing may await between this check and the
+    // return.
     if (
       useAuthenticationStore.getState().authStatus !== AUTH_STATUS.AUTHENTICATED
     ) {
       return null;
     }
-    return store?.mnemonicPhrase ?? null;
+    return held?.mnemonic ?? null;
   } catch (error) {
     // Unreachable today (getTemporaryStore is itself total), but keep the guard
     // so a future throwing edit surfaces in Sentry instead of masquerading as a
@@ -3265,8 +4973,162 @@ export const getActiveMnemonicPhrase = async (): Promise<string | null> => {
   }
 };
 
+const assertAuthenticated = (): void => {
+  if (
+    useAuthenticationStore.getState().authStatus !== AUTH_STATUS.AUTHENTICATED
+  ) {
+    throw new Error(t("authStore.error.authenticationExpired"));
+  }
+};
+
+/**
+ * Returns one account's secret key for Edit account's reveal. `accountId` is
+ * the account's keystore id, so the password is checked against that
+ * account's own keystore, even though the session is unlocked, and the key
+ * comes from the same decrypt. Only a keystore the key manager lists is ever
+ * opened.
+ *
+ * @param {Object} input - The input parameters
+ * @param {string} input.accountId - The account's keystore id (`Account.id`)
+ * @param {string} input.password - The wallet password
+ * @returns {Promise<string>} The account's secret key
+ * @throws {Error} When the wallet is locked, the account isn't held, or the password is wrong
+ */
+export const revealAccountSecretKey = async ({
+  accountId,
+  password,
+}: {
+  accountId: string;
+  password: string;
+}): Promise<string> => {
+  assertAuthenticated();
+
+  const key = await getKeyFromKeyManager(password, accountId);
+
+  // A lock that landed during the decrypt keeps the key from leaving.
+  assertAuthenticated();
+
+  if (!key.privateKey) {
+    throw new Error(t("authStore.error.noKeyPairFound"));
+  }
+
+  return key.privateKey;
+};
+
+/**
+ * Returns a recovery phrase for Edit account's reveal, after checking the
+ * password against a keystore. Every keystore shares the wallet password.
+ *
+ * With a `sourceId`, the phrase that roots that account: it must be a phrase
+ * source the wallet records. The session's held copy is used when there is
+ * one; otherwise the phrase is read from one of the source's own keystores
+ * and kept only if it derives to `sourceId`. Without one, the wallet's
+ * default phrase, as Settings → Security shows it.
+ *
+ * @param {Object} input - The input parameters
+ * @param {string} input.password - The wallet password
+ * @param {string} [input.sourceId] - The phrase source to reveal (optional)
+ * @returns {Promise<string>} The recovery phrase
+ * @throws {Error} When the wallet is locked, the password is wrong, or the phrase isn't found
+ */
+export const revealRecoveryPhrase = async ({
+  password,
+  sourceId,
+}: {
+  password: string;
+  sourceId?: string;
+}): Promise<string> => {
+  assertAuthenticated();
+
+  const notFound = () => new Error(t("authStore.error.recoveryPhraseNotFound"));
+
+  if (!sourceId) {
+    await getKeyFromKeyManager(password);
+    const mnemonic = await getActiveMnemonicPhrase();
+    if (!mnemonic) {
+      throw notFound();
+    }
+    return mnemonic;
+  }
+
+  const source = (await getSecretSources())[sourceId];
+  if (source?.type !== SecretSourceType.PHRASE) {
+    throw notFound();
+  }
+
+  const sourceAccountIds = (await getAllAccounts())
+    .filter((account) => account.sourceId === sourceId)
+    .map(({ id }) => id);
+
+  // Checks the password first, so a wrong one reads as a wrong password
+  // rather than as a missing phrase.
+  await getKeyFromKeyManager(password, sourceAccountIds[0]);
+
+  const store = await getTemporaryStore(
+    useAuthenticationStore.getState().authStatus,
+  );
+  let mnemonic = getHeldMnemonic({
+    mnemonics: store?.mnemonics ?? {},
+    sourceId,
+  })?.mnemonic;
+
+  if (!mnemonic) {
+    const read = await readPhraseFromKeystores(sourceAccountIds, password);
+    if (read && (await getPhraseSourceId(read)) === sourceId) {
+      mnemonic = read;
+    }
+  }
+
+  // Nothing may await between this check and the return (see
+  // getActiveMnemonicPhrase).
+  assertAuthenticated();
+
+  if (!mnemonic) {
+    throw notFound();
+  }
+
+  return mnemonic;
+};
+
+/**
+ * The secrets the unlocked session holds, for getWalletSources: every account
+ * id in list order, the private keys held for them by account id, and the
+ * held phrases by source id. Null when the wallet is not AUTHENTICATED or the
+ * store is unavailable; re-checked after the decrypt, as in
+ * getActiveMnemonicPhrase, so a lock that lands mid-read returns nothing.
+ */
+export const getHeldSecrets = async (): Promise<{
+  accountIds: string[];
+  privateKeys: Record<string, string>;
+  mnemonics: MnemonicMap;
+} | null> => {
+  if (
+    useAuthenticationStore.getState().authStatus !== AUTH_STATUS.AUTHENTICATED
+  ) {
+    return null;
+  }
+
+  const [store, accountList] = await Promise.all([
+    getTemporaryStore(useAuthenticationStore.getState().authStatus),
+    getAllAccounts(),
+  ]);
+
+  if (
+    !store ||
+    useAuthenticationStore.getState().authStatus !== AUTH_STATUS.AUTHENTICATED
+  ) {
+    return null;
+  }
+
+  return {
+    accountIds: accountList.map(({ id }) => id),
+    privateKeys: store.privateKeys ?? {},
+    mnemonics: store.mnemonics ?? {},
+  };
+};
+
 // Short-TTL memo + in-flight dedup for the session-validity funnel result.
-// getAuthKeypair runs isSessionAuthValid on every call — per backend request
+// getWalletSources runs isSessionAuthValid on every call — per backend request
 // once the JWT interceptor is wired — and each funnel run is ~5 keychain reads.
 // The in-flight promise collapses a near-simultaneous burst (balances + prices
 // + history on unlock) to one run; the value memo collapses sequential calls
@@ -3276,9 +5138,9 @@ export const getActiveMnemonicPhrase = async (): Promise<string | null> => {
 // hash hard-expiry) is reflected at this gate up to SESSION_AUTH_VALID_TTL_MS
 // late. That is bounded and immaterial in practice (auto-lock windows are
 // minutes to hours) and does not leak key material: explicit lock/logout/wipe
-// paths clear the keypair cache AND flip in-memory authStatus, so during a
-// stale-true memo getAuthKeypair's warm-cache path finds an empty cache and its
-// derive path is blocked by getActiveMnemonicPhrase's AUTHENTICATED gate.
+// paths clear the wallet sources cache AND flip in-memory authStatus, so during
+// a stale-true memo getWalletSources finds an empty cache and is blocked by
+// getHeldSecrets's AUTHENTICATED gate before it can derive.
 export const SESSION_AUTH_VALID_TTL_MS = 1000;
 let sessionAuthValidMemo: { value: boolean; expiresAt: number } | null = null;
 let sessionAuthValidInFlight: Promise<boolean> | null = null;

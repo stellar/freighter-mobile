@@ -53,6 +53,15 @@ describe("Analytics Configuration", () => {
       );
     });
 
+    it("splits the legacy recovery phrase reveal into unlock and show", () => {
+      expect(processRouteForAnalytics("ShowRecoveryPhraseScreen")).toBe(
+        AnalyticsEvent.VIEW_UNLOCK_RECOVERY_PHRASE,
+      );
+      expect(processRouteForAnalytics("YourRecoveryPhraseScreen")).toBe(
+        AnalyticsEvent.VIEW_SHOW_RECOVERY_PHRASE,
+      );
+    });
+
     it("should use automatic transformation for other routes", () => {
       expect(processRouteForAnalytics("WelcomeScreen")).toBe(
         AnalyticsEvent.VIEW_WELCOME,
@@ -211,6 +220,34 @@ describe("Analytics Configuration", () => {
           screen_name: "settings",
           flow: AnalyticsFlow.SETTINGS,
         });
+      });
+
+      it("names the add-wallet screens as the extension does", () => {
+        const addWallet = processRouteForAnalytics("AddAnotherWalletScreen");
+        expect(addWallet).toBe(AnalyticsEvent.VIEW_ADD_WALLET);
+        expect(buildScreenViewedProps(addWallet!)).toEqual({
+          screen_name: "add_wallet",
+          flow: AnalyticsFlow.ONBOARDING,
+        });
+
+        const createWallet = processRouteForAnalytics("CreateWalletScreen");
+        expect(createWallet).toBe(AnalyticsEvent.VIEW_CREATE_WALLET);
+        expect(buildScreenViewedProps(createWallet!)).toEqual({
+          screen_name: "create_wallet",
+          flow: AnalyticsFlow.ONBOARDING,
+        });
+
+        // Steps inside create in the extension; their own screens here.
+        expect(
+          buildScreenViewedProps(
+            processRouteForAnalytics("BackupRecoveryPhraseScreen")!,
+          ),
+        ).toEqual({ screen_name: "backup_recovery_phrase" });
+        expect(
+          buildScreenViewedProps(
+            processRouteForAnalytics("VerifyPasswordScreen")!,
+          ),
+        ).toEqual({ screen_name: "verify_password" });
       });
     });
   });
