@@ -199,7 +199,7 @@ export interface BlendSupplyPosition {
 
 /** The account's position in one pool. */
 export interface BlendPoolPosition {
-  /** Always "blend" today. */
+  /** Always "blend": `getBlendPositions` leaves out other protocols' rows. */
   protocol: string;
   /** The pool's contract address. */
   poolId: string;

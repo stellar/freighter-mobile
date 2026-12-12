@@ -1,5 +1,6 @@
 import { fireEvent } from "@testing-library/react-native";
 import {
+  OTHER_POOL_ID,
   POOL_ID,
   catalogPool,
   earnOffer,
@@ -20,6 +21,7 @@ import { useBalancesStore } from "ducks/balances";
 import { usePositionsStore } from "ducks/positions";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
+import { StyleSheet } from "react-native";
 
 jest.mock("hooks/useGetActiveAccount", () => ({
   __esModule: true,
@@ -90,6 +92,29 @@ describe("PositionsTab", () => {
       );
     });
 
+    it("cuts a long pool name short, keeping Blend's name after it in view", () => {
+      setLoadedPositions([
+        poolPosition({ name: "A pool with a name far too long for its card" }),
+      ]);
+
+      const { getByTestId } = renderWithProviders(
+        <PositionsTab {...props()} />,
+      );
+
+      const name = getByTestId(`pool-card-name-${POOL_ID}`);
+      const provider = getByTestId(`pool-card-provider-${POOL_ID}`);
+      // Only the name is cut: Blend's name sits outside it and never shrinks.
+      expect(name.props.numberOfLines).toBe(1);
+      expect(name).toHaveTextContent(
+        "A pool with a name far too long for its card Pool",
+      );
+      expect(name).not.toHaveTextContent(/Blend/);
+      expect(provider).toHaveTextContent("· Blend");
+      expect(StyleSheet.flatten(provider.props.style)).toMatchObject({
+        flexShrink: 0,
+      });
+    });
+
     it("reads an unknown gain and rate as --, never as zero", () => {
       setLoadedPositions([
         poolPosition({
@@ -137,6 +162,52 @@ describe("PositionsTab", () => {
       setPoolsCatalog([catalogPool({ status: "ACTIVE" })]);
       rerender(<PositionsTab {...props()} />);
       expect(queryByTestId(`pool-card-frozen-${POOL_ID}`)).toBeNull();
+    });
+
+    it("lists Earn's pool first, then the others by USD value, then the unpriced ones by amount", () => {
+      const SMALL_POOL_ID = "CSMALLPOOL";
+      const UNPRICED_POOL_ID = "CUNPRICEDPOOL";
+      const BIG_UNPRICED_POOL_ID = "CBIGUNPRICEDPOOL";
+      const unpricedPool = (poolId: string, totalTokens: string) =>
+        poolPosition({
+          poolId,
+          suppliedUsd: null,
+          netUsd: null,
+          supply: [supplyRow({ totalTokens, usdValue: null })],
+        });
+      setLoadedPositions([
+        poolPosition({
+          poolId: SMALL_POOL_ID,
+          suppliedUsd: 10,
+          netUsd: 10,
+        }),
+        // 1 token, and 1,000 below: with 7 decimals.
+        unpricedPool(UNPRICED_POOL_ID, "10000000"),
+        unpricedPool(BIG_UNPRICED_POOL_ID, "10000000000"),
+        poolPosition({
+          poolId: OTHER_POOL_ID,
+          suppliedUsd: 800.12,
+          netUsd: 800.12,
+        }),
+        // Earn's pool, worth less than two of the others.
+        poolPosition({ suppliedUsd: 50, netUsd: 50 }),
+      ]);
+
+      const { getAllByTestId } = renderWithProviders(
+        <PositionsTab {...props()} />,
+      );
+
+      // Only the cards themselves: their parts' testIDs go on with "-value-"
+      // and the like, never straight into the pool's C... address.
+      expect(
+        getAllByTestId(/^pool-card-C/).map((card) => card.props.testID),
+      ).toEqual([
+        `pool-card-${POOL_ID}`,
+        `pool-card-${OTHER_POOL_ID}`,
+        `pool-card-${SMALL_POOL_ID}`,
+        `pool-card-${BIG_UNPRICED_POOL_ID}`,
+        `pool-card-${UNPRICED_POOL_ID}`,
+      ]);
     });
 
     it("opens a pool from its card", () => {

@@ -3,6 +3,7 @@ import { isPoolFrozen } from "components/screens/EarnScreen/helpers/poolStatus";
 import { PoolPositionCard } from "components/screens/PositionsScreen/components/PoolPositionCard";
 import { PositionsEmptyState } from "components/screens/PositionsScreen/components/PositionsEmptyState";
 import { projectAnnualEarnings } from "components/screens/PositionsScreen/helpers/earnProjection";
+import { sortPositionsByValue } from "components/screens/PositionsScreen/helpers/positionSummaries";
 import { useAccountPositions } from "components/screens/PositionsScreen/hooks/useAccountPositions";
 import { useCatalogPools } from "components/screens/PositionsScreen/hooks/useCatalogPool";
 import { Notification } from "components/sds/Notification";
@@ -28,9 +29,10 @@ interface PositionsTabProps {
 }
 
 /**
- * Home's Positions tab: one card per pool the account supplies to, ending
- * with a Deposit button as Tokens and Collectibles end with their Add
- * buttons.
+ * Home's Positions tab: one card per pool the account supplies to, Earn's
+ * pool first and then the highest value first, as on Tokens (see
+ * `sortPositionsByValue`), ending with a Deposit button as Tokens and
+ * Collectibles end with their Add buttons.
  *
  * Unlike those lists it has a real error state: a position is money, so "we
  * could not load this" must never read as "you have none". A failed refresh
@@ -53,6 +55,10 @@ export const PositionsTab: React.FC<PositionsTabProps> = ({
   );
   const { positions, hasLoaded, error } = useAccountPositions();
   const catalogPools = useCatalogPools();
+  const sortedPositions = useMemo(
+    () => sortPositionsByValue(positions, mapNetworkToNetworkDetails(network)),
+    [positions, network],
+  );
 
   const projection = useMemo(
     () =>
@@ -108,7 +114,7 @@ export const PositionsTab: React.FC<PositionsTabProps> = ({
   return (
     <View className="gap-[12px] pt-[8px]" style={sidePadding}>
       <View className="gap-[8px]" testID="positions-list">
-        {positions.map((position) => (
+        {sortedPositions.map((position) => (
           <PoolPositionCard
             key={position.poolId}
             position={position}
