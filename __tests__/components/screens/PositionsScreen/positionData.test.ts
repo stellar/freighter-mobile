@@ -470,6 +470,120 @@ describe("getBlendActivityFromHistory", () => {
     expect(items[1].assetId).toBe(NATIVE_SAC);
   });
 
+  describe("one call's requests for the same token and type", () => {
+    const withRequests = (
+      requests: { assetId: string; amount: string; type: BlendRequestType }[],
+      overrides: Record<string, unknown> = {},
+    ) =>
+      operation({
+        transaction_attr: { envelope_xdr: envelopeFor({ requests }) },
+        ...overrides,
+      });
+
+    it("counts a withdrawal that drains collateral and plain supply once, at what the pool paid", () => {
+      const items = activityFrom([
+        withRequests(
+          [
+            {
+              assetId: USDC_SAC,
+              amount: "3000000000",
+              type: BlendRequestType.WithdrawCollateral,
+            },
+            {
+              assetId: USDC_SAC,
+              amount: "2000000000",
+              type: BlendRequestType.Withdraw,
+            },
+          ],
+          {
+            asset_balance_changes: [
+              {
+                asset_type: "credit_alphanum4",
+                asset_code: "USDC",
+                asset_issuer: USDC_ISSUER,
+                type: "transfer",
+                from: POOL_ID,
+                to: user,
+                amount: "500.0000000",
+              },
+            ],
+          },
+        ),
+      ]);
+
+      expect(items).toHaveLength(1);
+      expect(items[0]).toEqual(
+        expect.objectContaining({
+          id: "100:0",
+          type: PositionActivityType.WITHDRAW,
+          assetId: USDC_SAC,
+          amount: "5000000000",
+        }),
+      );
+    });
+
+    it("adds up a deposit split into collateral and plain supply", () => {
+      const items = activityFrom([
+        withRequests([
+          {
+            assetId: USDC_SAC,
+            amount: "1000000000",
+            type: BlendRequestType.SupplyCollateral,
+          },
+          {
+            assetId: USDC_SAC,
+            amount: "500000000",
+            type: BlendRequestType.Supply,
+          },
+        ]),
+      ]);
+
+      expect(items).toHaveLength(1);
+      expect(items[0]).toEqual(
+        expect.objectContaining({
+          id: "100:0",
+          type: PositionActivityType.DEPOSIT,
+          amount: "1500000000",
+        }),
+      );
+    });
+
+    it("keeps a row per token", () => {
+      const items = activityFrom([
+        withRequests([
+          {
+            assetId: USDC_SAC,
+            amount: "1",
+            type: BlendRequestType.SupplyCollateral,
+          },
+          {
+            assetId: NATIVE_SAC,
+            amount: "2",
+            type: BlendRequestType.SupplyCollateral,
+          },
+        ]),
+      ]);
+
+      expect(items.map((item) => item.assetId)).toEqual([USDC_SAC, NATIVE_SAC]);
+    });
+
+    it("never merges two operations", () => {
+      const requests = [
+        {
+          assetId: USDC_SAC,
+          amount: "1000000000",
+          type: BlendRequestType.SupplyCollateral,
+        },
+      ];
+      const items = activityFrom([
+        withRequests(requests, { id: "101" }),
+        withRequests(requests, { id: "100" }),
+      ]);
+
+      expect(items.map((item) => item.id)).toEqual(["101:0", "100:0"]);
+    });
+  });
+
   it("skips failed transactions, other pools and other accounts' calls", () => {
     const other = Keypair.random().publicKey();
     expect(

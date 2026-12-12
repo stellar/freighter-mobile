@@ -164,6 +164,9 @@ const getBalanceChangeAssetId = (
  *   which "withdraw max" overstates;
  * - no USD value at the time of the event.
  *
+ * A call's requests for the same token and type are one item: a deposit's
+ * amounts add up, and a withdrawal's is what the pool paid out for the token.
+ *
  * Newest first, as History is.
  */
 export const getBlendActivityFromHistory = ({
@@ -216,6 +219,10 @@ export const getBlendActivityFromHistory = ({
       return;
     }
 
+    // One call can carry several requests for the same token and type, such
+    // as a withdrawal of a token held as both collateral and plain supply:
+    // they are one event, listed once.
+    const firstItemIndex = items.length;
     requests.forEach((request, index) => {
       const type = BLEND_REQUEST_ACTIVITY[Number(request.request_type)];
       if (!type) {
@@ -236,6 +243,20 @@ export const getBlendActivityFromHistory = ({
         amount = payout
           ? new BigNumber(payout.amount).shiftedBy(DEFAULT_DECIMALS).toFixed(0)
           : null;
+      }
+
+      const sameEvent = items
+        .slice(firstItemIndex)
+        .find((item) => item.assetId === request.address && item.type === type);
+      if (sameEvent) {
+        // A withdrawal's amount already is the token's whole payout, so the
+        // first request's item has it; a deposit's requests add up.
+        if (type === PositionActivityType.DEPOSIT) {
+          sameEvent.amount = new BigNumber(sameEvent.amount || 0)
+            .plus(amount || 0)
+            .toFixed(0);
+        }
+        return;
       }
 
       items.push({

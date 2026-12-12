@@ -2,6 +2,7 @@ import Blockaid from "@blockaid/client";
 import { NETWORKS } from "config/constants";
 import { logger } from "config/logger";
 import { useTransactionBuilderStore } from "ducks/transactionBuilder";
+import { isMainnet } from "helpers/networks";
 import { useBlockaidTransaction } from "hooks/blockaid/useBlockaidTransaction";
 import useAppTranslation from "hooks/useAppTranslation";
 import { useCallback, useState } from "react";
@@ -20,9 +21,9 @@ export interface SimulateEarnDepositParams {
 
 export interface SimulateEarnDepositSuccess {
   preparedXdr: string;
-  /** `undefined` when the scan failed or was unavailable (e.g. testnet) —
-   *  callers should treat that the same as "unable to scan", never as a
-   *  reason to fail the deposit. */
+  /** `undefined` when the scan failed, or off mainnet, where there is no
+   *  scan — callers should treat that the same as "unable to scan", never
+   *  as a reason to fail the deposit. */
   scanResult: Blockaid.StellarTransactionScanResponse | undefined;
 }
 
@@ -34,14 +35,14 @@ export interface SimulateEarnDepositSuccess {
  * needs to decide whether to open Review.
  *
  * IMPORTANT — the Blockaid scan is isolated in its own try/catch, separate
- * from the simulation above it. `scanTransaction` (services/blockaid/api)
- * THROWS `NETWORK_NOT_SUPPORTED` whenever the active network isn't mainnet,
- * which is the common case on TESTNET. If the scan shared the simulation's
- * try/catch, every testnet deposit would report "simulation failed" even
- * though the deposit itself simulated fine and only the security scan was
- * unavailable. A scan failure therefore never fails `simulate` — it resolves
- * with `scanResult: undefined`, which downstream security-assessment helpers
- * (e.g. `assessTransactionSecurity`) already treat as "unable to scan".
+ * from the simulation above it: a failed scan means only the security scan
+ * was unavailable, not the deposit. A scan failure therefore never fails
+ * `simulate` — it resolves with `scanResult: undefined`, which downstream
+ * security-assessment helpers (e.g. `assessTransactionSecurity`) already
+ * treat as "unable to scan".
+ *
+ * Blockaid scans mainnet only, so elsewhere the scan isn't asked for and
+ * nothing is reported: `scanResult` is `undefined`, as for a failed scan.
  */
 export const useSimulateEarnDeposit = () => {
   const buildBlendDepositTransaction = useTransactionBuilderStore(
@@ -89,15 +90,17 @@ export const useSimulateEarnDeposit = () => {
         let freshScanResult:
           | Blockaid.StellarTransactionScanResponse
           | undefined;
-        try {
-          freshScanResult = await scanTransaction(preparedXdr, "internal");
-        } catch (scanError) {
-          logger.error(
-            "useSimulateEarnDeposit",
-            "Transaction scan failed",
-            scanError,
-          );
-          freshScanResult = undefined;
+        if (isMainnet(params.network)) {
+          try {
+            freshScanResult = await scanTransaction(preparedXdr, "internal");
+          } catch (scanError) {
+            logger.error(
+              "useSimulateEarnDeposit",
+              "Transaction scan failed",
+              scanError,
+            );
+            freshScanResult = undefined;
+          }
         }
 
         setScanResult(freshScanResult);

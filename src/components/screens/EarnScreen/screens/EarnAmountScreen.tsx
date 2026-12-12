@@ -1,13 +1,9 @@
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
-import { NavigationProp, useNavigation } from "@react-navigation/native";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import BigNumber from "bignumber.js";
 import { AmountCard } from "components/AmountCard";
 import BottomSheet from "components/BottomSheet";
-import {
-  PercentageButtons,
-  PercentageOption,
-} from "components/PercentageButtons";
+import { PercentageButtons } from "components/PercentageButtons";
 import TransactionSettingsBottomSheet from "components/TransactionSettingsBottomSheet";
 import { SecurityDetailBottomSheet } from "components/blockaid";
 import { BaseLayout } from "components/layout/BaseLayout";
@@ -17,19 +13,21 @@ import { PoolCard } from "components/screens/EarnScreen/components/PoolCard";
 import { PoolDetailsBottomSheet } from "components/screens/EarnScreen/components/PoolDetailsBottomSheet";
 import { ReceiveFundsBottomSheet } from "components/screens/EarnScreen/components/ReceiveFundsBottomSheet";
 import {
+  EARN_PERCENTAGES,
   EARN_TOAST_IDS,
-  NotEnoughVariant,
-  UNKNOWN_RESOURCE_FEE_FLOOR_XLM,
+  getBuiltXlmFeeShortfall,
   getDepositDecimals,
   getEarnCtaState,
   getPercentageAmount,
-  getXlmFeeShortfall,
+  getSpendableXlm,
   isInsufficientBalanceFailure,
-  isOnrampableAsset,
   needsXlmForFee,
+  setFieldTokenAmount,
 } from "components/screens/EarnScreen/helpers";
+import { useDismissToastsOnAmountEdit } from "components/screens/EarnScreen/hooks/useDismissToastsOnAmountEdit";
 import { useEarnPosition } from "components/screens/EarnScreen/hooks/useEarnPosition";
 import { useEarnTransaction } from "components/screens/EarnScreen/hooks/useEarnTransaction";
+import { useNetworkFeeSheets } from "components/screens/EarnScreen/hooks/useNetworkFeeSheets";
 import { useSimulateEarnDeposit } from "components/screens/EarnScreen/hooks/useSimulateEarnDeposit";
 import { EarnProcessingScreen } from "components/screens/EarnScreen/screens";
 import { Button } from "components/sds/Button";
@@ -40,20 +38,16 @@ import {
   TransactionContext,
   mapNetworkToNetworkDetails,
 } from "config/constants";
-import { logger } from "config/logger";
 import {
-  ADD_FUNDS_ROUTES,
   EARN_ROUTES,
   EarnStackParamList,
   MAIN_TAB_ROUTES,
   ROOT_NAVIGATOR_ROUTES,
-  RootStackParamList,
 } from "config/routes";
 import { useAuthenticationStore } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
 import { useDebugStore } from "ducks/debug";
 import { useEarnStore } from "ducks/earn";
-import { useRemoteConfigStore } from "ducks/remoteConfig";
 import { useTransactionBuilderStore } from "ducks/transactionBuilder";
 import { useTransactionSettingsStore } from "ducks/transactionSettings";
 import { isNativeBalance } from "helpers/assetIdentity";
@@ -67,7 +61,7 @@ import {
   formatTokenForDisplay,
   hasDecimals,
 } from "helpers/formatAmount";
-import { waitForKeyboardDismiss } from "helpers/keyboard";
+import { presentOverDismissedKeyboard as presentSheetOverDismissedKeyboard } from "helpers/keyboard";
 import useAppTranslation from "hooks/useAppTranslation";
 import useBackHandler from "hooks/useBackHandler";
 import useGetActiveAccount from "hooks/useGetActiveAccount";
@@ -93,14 +87,12 @@ import {
 } from "services/analytics/earn";
 import { getTransactionSecurity } from "services/blockaid/transactionSecurity";
 
-/** The network fee is paid in XLM, so the fee sheet shows XLM's icon. */
-const NATIVE_TOKEN = {
-  type: "native" as const,
-  code: NATIVE_TOKEN_CODE as "XLM",
-};
-
-/** Earn offers 25% / 50% / Max, without main Swap's 75%. */
-const EARN_PERCENTAGES: PercentageOption[] = [25, 50, 100];
+/** The toasts about the amount just tried, taken down once it's edited. */
+const DEPOSIT_AMOUNT_ERROR_TOASTS = [
+  EARN_TOAST_IDS.SIMULATE_FAILED,
+  EARN_TOAST_IDS.FEE_SHORTFALL,
+  EARN_TOAST_IDS.DEPOSIT_FAILED,
+];
 
 type EarnAmountScreenProps = NativeStackScreenProps<
   EarnStackParamList,
@@ -116,14 +108,7 @@ const EarnAmountScreen: React.FC<EarnAmountScreenProps> = ({
   const { account } = useGetActiveAccount();
   const { network } = useAuthenticationStore();
   const { pricedBalances } = useBalancesStore();
-  const isOnrampEnabled = useRemoteConfigStore((state) => state.onramp_enabled);
   const { showToast, dismissToast } = useToast();
-
-  // Cross-stack navigation (Buy XLM lives outside EarnStack) needs the
-  // root-level param list — the screen's own `navigation` prop is typed to
-  // EarnStackParamList only. Same pattern as EarnTokenPickerScreen's Buy
-  // button.
-  const rootNavigation = useNavigation<NavigationProp<RootStackParamList>>();
 
   const pool = useEarnStore((state) => state.pool);
   const selectedAssetApy = useEarnStore((state) => state.selectedAssetApy);
@@ -183,14 +168,20 @@ const EarnAmountScreen: React.FC<EarnAmountScreenProps> = ({
     networkDetails,
   });
 
+  // The fee sheet asks for XLM; Receive opens its QR sheet over it.
+  const {
+    networkFeeSheetRef: networkFeeBottomSheetModalRef,
+    receiveFundsSheetRef: receiveFundsBottomSheetModalRef,
+    networkFeeSheetProps,
+    receiveFundsSheetProps,
+  } = useNetworkFeeSheets(networkDetails);
+
   const amountInputRef = useRef<TextInput>(null);
-  const networkFeeBottomSheetModalRef = useRef<BottomSheetModal>(null);
   const earnReviewBottomSheetModalRef = useRef<BottomSheetModal>(null);
   const transactionSecurityWarningBottomSheetModalRef =
     useRef<BottomSheetModal>(null);
   const poolDetailsBottomSheetModalRef = useRef<BottomSheetModal>(null);
   const transactionSettingsBottomSheetModalRef = useRef<BottomSheetModal>(null);
-  const receiveFundsBottomSheetModalRef = useRef<BottomSheetModal>(null);
 
   const converter = useTokenFiatConverter({
     selectedBalance: depositBalance,
@@ -279,10 +270,10 @@ const EarnAmountScreen: React.FC<EarnAmountScreenProps> = ({
   // when the user left shows nothing once it's ready.
   const exitCountRef = useRef(0);
 
-  // `scanResult` is undefined both before any simulation has run and when the
-  // scan itself was unavailable (e.g. testnet, where Blockaid throws
-  // NETWORK_NOT_SUPPORTED) — `assessTransactionSecurity` already treats both
-  // the same way: "unable to scan", never a clean bill of health.
+  // `scanResult` is undefined both before any simulation has run and when
+  // there was no scan (it failed, or off mainnet, where Blockaid doesn't
+  // scan) — `assessTransactionSecurity` already treats both the same way:
+  // "unable to scan", never a clean bill of health.
   // The same assessment, warnings and severity Send shows: a deposit Blockaid
   // couldn't scan lists an "Unable to scan" reason rather than none.
   const {
@@ -314,9 +305,9 @@ const EarnAmountScreen: React.FC<EarnAmountScreenProps> = ({
         assetCode: tokenCode,
         message: simulateError,
       });
-      // The raw error (a pool's host error, or a network failure) is already
-      // on Sentry (`useSimulateEarnDeposit` logs it); the user gets a plain
-      // reason instead. A balance rejection on an XLM deposit is the fee,
+      // The builder store's `runBlendBuild` already logs the raw error: a
+      // network failure as an error, a pool's refusal as a warning. The user
+      // gets a plain reason instead. A balance rejection on an XLM deposit is the fee,
       // not the amount: the CTA already gates anything above the spendable
       // balance, so what is left is a deposit that cannot also pay for
       // itself. On any other token it is that token's balance. Every other
@@ -337,38 +328,24 @@ const EarnAmountScreen: React.FC<EarnAmountScreenProps> = ({
     }
   }, [simulateError, showToast, isXlm, t, tokenCode]);
 
-  // The error toasts stay up until dismissed (`duration: 0`). Both are
-  // about the amount that was just tried, so editing it, or leaving the
-  // screen, takes them down.
-  const dismissAmountErrorToasts = useCallback(() => {
-    dismissToast(EARN_TOAST_IDS.SIMULATE_FAILED);
-    dismissToast(EARN_TOAST_IDS.FEE_SHORTFALL);
-    dismissToast(EARN_TOAST_IDS.DEPOSIT_FAILED);
-  }, [dismissToast]);
-  useEffect(() => dismissAmountErrorToasts, [dismissAmountErrorToasts]);
-
-  // Clear the error toasts once the user edits the amount — but not on
-  // mount.
-  const previousTokenAmountRef = useRef(tokenAmount);
-  useEffect(() => {
-    if (tokenAmount !== previousTokenAmountRef.current) {
-      previousTokenAmountRef.current = tokenAmount;
-      dismissAmountErrorToasts();
-    }
-  }, [tokenAmount, dismissAmountErrorToasts]);
+  // The error toasts stay up until dismissed (`duration: 0`). Each is about
+  // the amount that was just tried, so editing it, or leaving the screen,
+  // takes them down.
+  useDismissToastsOnAmountEdit({
+    tokenAmount,
+    toastIds: DEPOSIT_AMOUNT_ERROR_TOASTS,
+    dismissToast,
+  });
 
   // Puts a token amount in the field, keeping the fiat line in step in fiat
   // mode.
   const applyTokenAmount = useCallback(
-    (amount: string) => {
-      const tokenPrice = depositBalance?.currentPrice;
-      if (showFiatAmount && tokenPrice && !tokenPrice.isZero()) {
-        updateFiatDisplay(
-          new BigNumber(amount).multipliedBy(tokenPrice).toFixed(2),
-        );
-      }
-      setTokenAmount(amount);
-    },
+    (amount: string) =>
+      setFieldTokenAmount({
+        converter: { showFiatAmount, updateFiatDisplay, setTokenAmount },
+        amount,
+        tokenPrice: depositBalance?.currentPrice,
+      }),
     [showFiatAmount, depositBalance, updateFiatDisplay, setTokenAmount],
   );
 
@@ -394,64 +371,38 @@ const EarnAmountScreen: React.FC<EarnAmountScreenProps> = ({
   // Waiting for the hide animation also lets it open at its final height.
   const presentOverDismissedKeyboard = useCallback(
     (modalRef: React.RefObject<BottomSheetModal | null>) => {
-      amountInputRef.current?.blur();
-      Keyboard.dismiss();
-      waitForKeyboardDismiss().then(() => {
+      presentSheetOverDismissedKeyboard(amountInputRef.current, () => {
         modalRef.current?.present();
       });
     },
     [],
   );
 
-  // The XLM left to pay fees with at the given inclusion fee. No held XLM
-  // balance at all can't cover any fee.
-  const getSpendableXlm = useCallback(
+  // The XLM left to pay fees with at the given inclusion fee.
+  const getSpendableXlmAt = useCallback(
     (fee: string) =>
-      xlmBalance
-        ? calculateSpendableAmount({
-            balance: xlmBalance,
-            subentryCount: account?.subentryCount ?? 0,
-            transactionFee: fee,
-          })
-        : new BigNumber(0),
+      getSpendableXlm({
+        xlmBalance,
+        subentryCount: account?.subentryCount ?? 0,
+        fee,
+      }),
     [xlmBalance, account?.subentryCount],
   );
 
   // How much XLM the deposit just built is short of its fees at `fee`, or
-  // "0". Called right after `simulate` resolves, when the duck's
-  // `sorobanResourceFeeXlm` is the REAL, measured resource fee (never a
-  // pre-simulation guess). An XLM deposit pays it from the same balance it
-  // deposits from; any other deposit leaves the XLM untouched, so its amount
-  // counts as 0 here.
+  // "0", from the resource fee its simulation measured. An XLM deposit pays
+  // it from the same balance it deposits from; any other deposit leaves the
+  // XLM untouched, so its amount counts as 0 here.
   const getBuiltDepositFeeShortfall = useCallback(
-    (amount: string, fee: string) => {
-      const { sorobanResourceFeeXlm } = useTransactionBuilderStore.getState();
-
-      // The backend omitted `minResourceFee` from this simulation, so the fee
-      // is genuinely UNKNOWN, not zero. For an XLM deposit the amount is
-      // already <= the spendable XLM by construction (the CTA's own
-      // `isAmountTooHigh` guard), so feeding "0" here would make
-      // `getXlmFeeShortfall` report "0" in every case that reaches this
-      // point — silently disabling the check rather than skipping it
-      // visibly, and reintroducing the exact failure this whole check exists
-      // to prevent: a deposit signing successfully and only failing at
-      // submission. Fall back to a conservative floor instead (see its doc
-      // for why "0.1" specifically) — this is logged too, since it is still
-      // a gap in what simulation told us, even though it is now covered
-      // rather than skipped.
-      if (sorobanResourceFeeXlm === null) {
-        logger.warn(
-          "EarnAmountScreen",
-          "sorobanResourceFeeXlm is null after a successful simulation; falling back to the unknown-fee floor for the shortfall check",
-        );
-      }
-      return getXlmFeeShortfall({
-        spendableXlm: getSpendableXlm(fee).toFixed(),
+    (amount: string, fee: string) =>
+      getBuiltXlmFeeShortfall({
+        spendableXlm: getSpendableXlmAt(fee).toFixed(),
         amount: isXlm ? amount || "0" : "0",
-        resourceFee: sorobanResourceFeeXlm ?? UNKNOWN_RESOURCE_FEE_FLOOR_XLM,
-      });
-    },
-    [getSpendableXlm, isXlm],
+        resourceFeeXlm:
+          useTransactionBuilderStore.getState().sorobanResourceFeeXlm,
+        logSource: "EarnAmountScreen",
+      }),
+    [getSpendableXlmAt, isXlm],
   );
 
   const showFeeShortfall = useCallback(
@@ -475,11 +426,19 @@ const EarnAmountScreen: React.FC<EarnAmountScreenProps> = ({
         presentOverDismissedKeyboard(networkFeeBottomSheetModalRef);
       }
     },
-    [tokenCode, isXlm, showToast, t, presentOverDismissedKeyboard],
+    [
+      tokenCode,
+      isXlm,
+      showToast,
+      t,
+      presentOverDismissedKeyboard,
+      networkFeeBottomSheetModalRef,
+    ],
   );
 
-  // True once the user confirms the deposit, so Review closing for the
-  // submit isn't reported as a rejection. Reset each time Review opens.
+  // True once the user confirms the deposit: Review closing for the submit
+  // isn't reported as a rejection, and another Confirm in the same Review
+  // does nothing. Reset each time Review opens.
   const hasApprovedDepositRef = useRef(false);
 
   // Set when a fee saved in Review leaves the deposit short of its fees:
@@ -653,9 +612,14 @@ const EarnAmountScreen: React.FC<EarnAmountScreenProps> = ({
    * it both sets the processing flag and kicks off the sign/submit work.
    */
   const handleConfirmDeposit = useCallback(() => {
-    // Every confirm path ends here. A build still running, or one that
-    // failed, leaves nothing that matches Review to sign, and one short of
-    // its fees would fail at submission.
+    // Every confirm path ends here, once per Review: a second press on the
+    // biometric Confirm can land before the system's prompt covers the
+    // screen, and would sign and submit the same deposit again. A build
+    // still running, or one that failed, leaves nothing that matches Review
+    // to sign, and one short of its fees would fail at submission.
+    if (hasApprovedDepositRef.current) {
+      return;
+    }
     const { isBuilding: isBuildingNow, transactionXDR } =
       useTransactionBuilderStore.getState();
     if (
@@ -801,7 +765,7 @@ const EarnAmountScreen: React.FC<EarnAmountScreenProps> = ({
     // Checked AFTER the CTA's own insufficient-funds guard (above) so that
     // when the deposit asset IS XLM, an unaffordable amount reads as
     // insufficient funds on the button rather than as a fee problem.
-    const spendableXlm = getSpendableXlm(transactionFee);
+    const spendableXlm = getSpendableXlmAt(transactionFee);
 
     // `transactionFee` is just the inclusion fee (~0.00001 XLM) — this gate
     // only catches "no meaningful XLM headroom at all" (e.g. no XLM held at
@@ -924,7 +888,7 @@ const EarnAmountScreen: React.FC<EarnAmountScreenProps> = ({
   }, [
     ctaState.disabled,
     account?.publicKey,
-    getSpendableXlm,
+    getSpendableXlmAt,
     transactionFee,
     simulate,
     pool?.id,
@@ -940,6 +904,7 @@ const EarnAmountScreen: React.FC<EarnAmountScreenProps> = ({
     showFeeShortfall,
     openReviewSheet,
     presentOverDismissedKeyboard,
+    networkFeeBottomSheetModalRef,
     tokenCode,
   ]);
 
@@ -954,42 +919,6 @@ const EarnAmountScreen: React.FC<EarnAmountScreenProps> = ({
     },
     [resetTransaction],
   );
-
-  // The fee-shortfall sheet's action: send the user to buy XLM rather than
-  // just telling them they need it. Same destination as
-  // EarnTokenPickerScreen's NotEnoughTokenBottomSheet Buy button.
-  const handleBuyXlmPress = useCallback(() => {
-    networkFeeBottomSheetModalRef.current?.dismiss();
-    rootNavigation.navigate(ROOT_NAVIGATOR_ROUTES.BUY_XLM_STACK, {
-      screen: ADD_FUNDS_ROUTES.ADD_FUNDS_SCREEN,
-      // The fee is paid in XLM, so Coinbase opens on XLM.
-      params: { isUnfunded: false, token: NATIVE_TOKEN_CODE },
-    });
-  }, [rootNavigation]);
-
-  const handleCloseNetworkFeeSheet = useCallback(() => {
-    networkFeeBottomSheetModalRef.current?.dismiss();
-  }, []);
-
-  // The fee-shortfall sheet's second action: an in-flow "Receive funds" QR
-  // sheet, presented ON TOP of the fee sheet rather than replacing it, the
-  // same pattern the review sheet's security-detail sheet uses. The user
-  // never leaves Earn.
-  const handleReceiveXlmPress = useCallback(() => {
-    receiveFundsBottomSheetModalRef.current?.present();
-  }, []);
-
-  // Back returns to the fee sheet underneath; X closes both.
-  const handleReceiveXlmBack = useCallback(() => {
-    receiveFundsBottomSheetModalRef.current?.dismiss();
-  }, []);
-
-  // The fee sheet underneath goes first: gorhom restores it as soon as the
-  // top sheet starts closing and ignores a dismiss that arrives in between.
-  const handleReceiveXlmClose = useCallback(() => {
-    networkFeeBottomSheetModalRef.current?.dismiss();
-    receiveFundsBottomSheetModalRef.current?.dismiss();
-  }, []);
 
   // "error" deliberately falls through to the normal amount screen below
   // (see the auto-reset effect above) rather than rendering
@@ -1084,22 +1013,9 @@ const EarnAmountScreen: React.FC<EarnAmountScreenProps> = ({
         modalRef={networkFeeBottomSheetModalRef}
         customContent={
           <NotEnoughTokenBottomSheet
-            variant={
-              isOnrampableAsset(
-                NATIVE_TOKEN_CODE,
-                networkDetails,
-                isOnrampEnabled,
-              )
-                ? NotEnoughVariant.BUY_OR_TRANSFER
-                : NotEnoughVariant.TRANSFER_ONLY
-            }
-            tokenCode={NATIVE_TOKEN_CODE}
-            token={NATIVE_TOKEN}
+            {...networkFeeSheetProps}
             title={t("earnAmount.networkFeeSheet.title")}
             body={t("earnAmount.networkFeeSheet.body")}
-            onBuy={handleBuyXlmPress}
-            onReceive={handleReceiveXlmPress}
-            onClose={handleCloseNetworkFeeSheet}
           />
         }
       />
@@ -1165,12 +1081,7 @@ const EarnAmountScreen: React.FC<EarnAmountScreenProps> = ({
       />
       <BottomSheet
         modalRef={receiveFundsBottomSheetModalRef}
-        customContent={
-          <ReceiveFundsBottomSheet
-            onBack={handleReceiveXlmBack}
-            onClose={handleReceiveXlmClose}
-          />
-        }
+        customContent={<ReceiveFundsBottomSheet {...receiveFundsSheetProps} />}
       />
     </BaseLayout>
   );

@@ -72,3 +72,21 @@ export const waitForKeyboardDismiss = (timeoutMs?: number): Promise<void> => {
     Keyboard.dismiss();
   });
 };
+
+/**
+ * Opens a bottom sheet over a dismissed keyboard: with the keypad up, a sheet
+ * rides above it and is pushed under the status bar. Blurs `input`, hides the
+ * keyboard and calls `present` once it has hidden, so the sheet also opens at
+ * its final height.
+ *
+ * @param input - The field that may have the keyboard up
+ * @param present - Opens the sheet
+ */
+export const presentOverDismissedKeyboard = (
+  input: { blur: () => void } | null | undefined,
+  present: () => void,
+): void => {
+  input?.blur();
+  Keyboard.dismiss();
+  waitForKeyboardDismiss().then(present);
+};

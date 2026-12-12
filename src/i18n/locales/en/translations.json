@@ -188,7 +188,9 @@
       "title": "Developer Settings",
       "warning": "Backend changes will take effect after restarting the app.",
       "backendV1Environment": "Backend V1 Environment",
-      "backendV2Environment": "Backend V2 Environment"
+      "backendV2Environment": "Backend V2 Environment",
+      "withdrawLiquidity": "Withdraw liquidity",
+      "withdrawLiquidityHint": "Overrides the liquidity Positions reads. Applies on the next read and resets when the app restarts."
     }
   },
   "networkSettingsScreen": {
@@ -872,6 +874,91 @@
       "unfrozen": "New deposits will be available once the pool is unfrozen.",
       "gotIt": "Got it"
     }
+  },
+  "earnWithdraw": {
+    "withdraw": "Withdraw",
+    "restrictedBadge": "Restricted",
+    "line": {
+      "limited": "Withdrawals temporarily limited",
+      "unavailable": "Withdrawals temporarily unavailable",
+      "addTrustline": "Add {{code}} to your wallet to withdraw it."
+    },
+    "rowLabel": {
+      "limited": "Limited withdrawals",
+      "unavailable": "Withdrawals unavailable"
+    },
+    "alert": {
+      "restrictedTitle": "Deposits and withdrawals restrictions",
+      "restrictedPoolBody": "Deposits are temporarily unavailable. Withdrawals may be limited or unavailable for some tokens.",
+      "restrictedTokenBody": "Deposits are temporarily unavailable. Only partial withdrawals are available.",
+      "unavailableTitle": "Deposits and withdrawals unavailable",
+      "unavailableBody": "This pool is frozen and has insufficient liquidity for withdrawals."
+    },
+    "sheet": {
+      "totalPosition": "Total position",
+      "availableToWithdraw": "Available to withdraw",
+      "limited": {
+        "title": "Why is my withdrawal limited?",
+        "intro": "The pool is currently experiencing high borrowing demand, limiting how much you can withdraw.",
+        "lead": "Your remaining balance continues to earn interest.",
+        "rest": "More funds become available as borrowers repay loans or new deposits are made."
+      },
+      "unavailable": {
+        "title": "Why can't I withdraw?",
+        "intro": "The pool is currently experiencing high borrowing demand, leaving no liquidity available for withdrawals.",
+        "lead": "Your deposited funds continue to earn interest.",
+        "rest": "Withdrawals become available as borrowers repay loans or others deposit into the pool."
+      },
+      "restricted": {
+        "title": "Why are deposits and withdrawals restricted?",
+        "intro": "This pool is currently frozen and isn't accepting new deposits.",
+        "lead": "You can still withdraw a portion of your existing deposits,",
+        "rest": "subject to available liquidity."
+      },
+      "restrictedUnavailable": {
+        "title": "Why can't I deposit or withdraw?",
+        "intro": "This pool is currently frozen and isn't accepting new deposits.",
+        "lead": "Withdrawals are also unavailable",
+        "rest": "due to insufficient liquidity. New deposits may resume once the pool is unfrozen, and withdrawals depend on available liquidity."
+      }
+    },
+    "from": "From",
+    "reviewWithdraw": "Review withdraw",
+    "networkFeeSheetBody": "You don't have enough available XLM to cover the transaction fee. Add XLM to continue with your withdrawal.",
+    "amount": {
+      "label": "You withdraw",
+      "available": "{{amount}} {{code}} available"
+    },
+    "review": {
+      "youAreWithdrawing": "You are withdrawing",
+      "liquidityChangedTitle": "Available liquidity changed",
+      "backToEdit": "Back to edit"
+    },
+    "errors": {
+      "aboveLiquidity": "Only {{available}} {{code}} is available to withdraw right now. Please try a smaller amount.",
+      "liquidityChanged": "Transaction failed due to liquidity change, please try again with a smaller amount.",
+      "poolRefusedSmaller": "The pool can't process this withdrawal right now. Please try again with a smaller amount.",
+      "poolRefused": "The pool can't process this withdrawal right now. Try again later.",
+      "withdrawFailed": "Your withdrawal didn't go through. Try again."
+    },
+    "processing": {
+      "inProgress": "Withdraw in progress",
+      "withdrawing": "Withdrawing {{amount}} from {{pool}}",
+      "complete": "Withdraw complete",
+      "withdrew": "Withdrew {{amount}} from {{pool}}"
+    },
+    "trustlinePrompt": {
+      "title": "Add {{code}} to withdraw it",
+      "body": "You need to add {{code}} to your wallet before you can withdraw it. This requires a 0.5 XLM reserve.",
+      "link": "What is a trustline?",
+      "button": "Add {{code}}"
+    }
+  },
+  "addTrustlineSheet": {
+    "createTrustline": "Create trustline {{code}}",
+    "reserve": "0.5 XLM is required as a reserve",
+    "account": "Account",
+    "fee": "Fee"
   },
   "earnPoolDetails": {
     "byBlend": "by Blend",

@@ -15,6 +15,8 @@ import {
   Asset as SdkToken,
   walkInvocationTree,
   Address,
+  FeeBumpTransaction,
+  SorobanDataBuilder,
 } from "@stellar/stellar-sdk";
 import { BigNumber } from "bignumber.js";
 import {
@@ -109,6 +111,62 @@ export const computeTotalFeeXlm = (
         .plus(sorobanResourceFeeXlm)
         .toString()
     : transactionFee;
+
+/**
+ * Added to a Blend submit's simulated instructions and resource fee: the RPC's
+ * own 4% margin no longer covers Blend submits. It costs about 85 stroops a
+ * submit, and the network refunds the resource fee a submit doesn't use.
+ */
+export const INSTRUCTION_MARGIN_PERCENT = 15;
+
+// ceil(value × (100 + INSTRUCTION_MARGIN_PERCENT) / 100)
+const withInstructionMargin = (value: bigint) =>
+  (value * BigInt(100 + INSTRUCTION_MARGIN_PERCENT) + BigInt(99)) / BigInt(100);
+
+/**
+ * Adds `INSTRUCTION_MARGIN_PERCENT` to a prepared transaction's instructions
+ * and resource fee, rounded up. The footprint, the read and write bytes, the
+ * inclusion fee, the operation with its auth, the source, the sequence and the
+ * time bounds stay as they were. The result is unsigned.
+ *
+ * @param preparedXdr - The transaction as simulation prepared it
+ * @param networkPassphrase - The network it is for
+ * @returns The rebuilt XDR, and the resource fee it declares in stroops
+ * @throws When the transaction is a fee bump or has no Soroban data
+ */
+export const addInstructionMargin = (
+  preparedXdr: string,
+  networkPassphrase: string,
+): { xdr: string; resourceFee: string } => {
+  const tx = TransactionBuilder.fromXdr(preparedXdr, networkPassphrase);
+  if (tx instanceof FeeBumpTransaction) {
+    throw new Error("Can't add an instruction margin to a fee bump");
+  }
+
+  const { ext } = tx.tx;
+  if (ext.type !== "sorobanData") {
+    throw new Error(
+      "Can't add an instruction margin: the transaction has no Soroban data",
+    );
+  }
+
+  const { resources, resourceFee } = ext.sorobanData;
+  const newResourceFee = withInstructionMargin(resourceFee);
+  const sorobanData = new SorobanDataBuilder(ext.sorobanData)
+    .setResources(
+      Number(withInstructionMargin(BigInt(resources.instructions))),
+      resources.diskReadBytes,
+      resources.writeBytes,
+    )
+    .setResourceFee(newResourceFee)
+    .build();
+
+  // cloneFrom takes the resource fee out of the fee, leaving the inclusion
+  // fee, and build() adds the new resource fee back.
+  const rebuilt = TransactionBuilder.cloneFrom(tx, { sorobanData }).build();
+
+  return { xdr: rebuilt.toXdr(), resourceFee: newResourceFee.toString() };
+};
 
 export const getNativeContractDetails = (network: NETWORKS) => {
   const NATIVE_CONTRACT_DEFAULTS = {
@@ -725,7 +783,10 @@ export interface ContractInvocation {
  * function name that isn't text.
  *
  * Read-only decoding, for History and Positions' Activity. The signing
- * screens decode their own (`getInvocationArgs`).
+ * screens decode their own (`getInvocationArgs`). The Blend withdraw signing
+ * guard (`assertBlendWithdrawAuth`) also reads the call through this, so a
+ * display-driven change here must keep the decoding strict: no lenient
+ * name decoding, no guessing at other host function types.
  */
 export const getContractInvocation = (
   hostFn: Operation.InvokeHostFunction,

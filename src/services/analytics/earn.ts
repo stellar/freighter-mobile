@@ -1,13 +1,17 @@
+import type {
+  WithdrawInfoSheet,
+  WithdrawInfoSource,
+} from "components/screens/PositionsScreen/components/WithdrawLiquidityBottomSheet";
 import { AnalyticsEvent } from "config/analyticsConfig";
 import { scrubStrKeys } from "helpers/stellarStrKey";
 import { track } from "services/analytics/core";
 
 /**
- * Earn (Blend deposit) funnel events. Names and properties match the
- * extension's (`popup/metrics/earn.ts`), so both platforms land in the same
- * Amplitude funnel. None of these steps carries an amount or a fiat value;
- * the deposit's outcome events in `transactions.ts` carry its USD volume, as
- * a payment's do.
+ * Earn (Blend deposit and withdraw) funnel events. Names and properties match
+ * the extension's (`popup/metrics/earn.ts`), so both platforms land in the
+ * same Amplitude funnel. None of these steps carries an amount or a fiat
+ * value; the outcome events in `transactions.ts` carry the USD volume, as a
+ * payment's do.
  */
 
 /**
@@ -27,8 +31,8 @@ export const trackEarn = (
 export type EarnFundingAction = "buy" | "swap" | "transfer";
 
 /**
- * Why the deposit stopped for the XLM fee: no spendable XLM at all, before
- * simulating, or less than the fee simulation measured.
+ * Why a deposit or withdrawal stopped for the XLM fee: no spendable XLM at
+ * all, before simulating, or less than the fee simulation measured.
  */
 export type EarnXlmFeeReason = "no_xlm" | "fee_not_covered";
 
@@ -187,6 +191,118 @@ export const trackEarnDepositDismissed = ({
   poolId: string;
 }): void => {
   trackEarn(AnalyticsEvent.EARN_DEPOSIT_DISMISSED, {
+    asset_code: assetCode,
+    pool_id: poolId,
+  });
+};
+
+// Withdraw. Each step carries what its deposit counterpart does, with the
+// pool: a withdrawal has one entry point, from its position, and no APY.
+
+/**
+ * Max was tapped on the withdraw amount screen; 25% and 50% aren't reported.
+ * `limited` is whether the pool's liquidity, not the position, sized it.
+ */
+export const trackEarnWithdrawMaxSelected = ({
+  assetCode,
+  poolId,
+  limited,
+}: {
+  assetCode: string;
+  poolId: string;
+  limited: boolean;
+}): void => {
+  trackEarn(AnalyticsEvent.EARN_WITHDRAW_MAX_SELECTED, {
+    asset_code: assetCode,
+    pool_id: poolId,
+    limited,
+  });
+};
+
+/**
+ * A sheet explaining why a withdrawal is limited, unavailable or restricted
+ * opened. `assetCode` is null for a sheet about the whole pool.
+ */
+export const trackEarnWithdrawLimitedInfoOpened = ({
+  assetCode,
+  poolId,
+  sheet,
+  source,
+}: {
+  assetCode: string | null;
+  poolId: string;
+  sheet: WithdrawInfoSheet;
+  source: WithdrawInfoSource;
+}): void => {
+  trackEarn(AnalyticsEvent.EARN_WITHDRAW_LIMITED_INFO_OPENED, {
+    asset_code: assetCode,
+    pool_id: poolId,
+    sheet,
+    source,
+  });
+};
+
+/** Review opened in its warning state: the pool can no longer pay it out. */
+export const trackEarnWithdrawLiquidityChangedShown = ({
+  assetCode,
+  poolId,
+}: {
+  assetCode: string;
+  poolId: string;
+}): void => {
+  trackEarn(AnalyticsEvent.EARN_WITHDRAW_LIQUIDITY_CHANGED_SHOWN, {
+    asset_code: assetCode,
+    pool_id: poolId,
+  });
+};
+
+/**
+ * Simulating the withdrawal failed, at the Review tap or on Review's rebuild
+ * after a settings change: every failed simulation, as for a deposit.
+ * `reason_code` is the failure's own message with any Stellar address masked;
+ * a failure that kept no message is "unknown".
+ */
+export const trackEarnWithdrawSimulationFailed = ({
+  assetCode,
+  poolId,
+  message,
+}: {
+  assetCode: string;
+  poolId: string;
+  message: string | null;
+}): void => {
+  trackEarn(AnalyticsEvent.EARN_WITHDRAW_SIMULATION_FAILED, {
+    asset_code: assetCode,
+    pool_id: poolId,
+    reason_code: scrubStrKeys(message) || "unknown",
+  });
+};
+
+export const trackEarnWithdrawXlmFeeInsufficientShown = ({
+  assetCode,
+  poolId,
+  reason,
+}: {
+  assetCode: string;
+  poolId: string;
+  reason: EarnXlmFeeReason;
+}): void => {
+  trackEarn(AnalyticsEvent.EARN_WITHDRAW_XLM_FEE_INSUFFICIENT_SHOWN, {
+    asset_code: assetCode,
+    pool_id: poolId,
+    reason,
+  });
+};
+
+/** The processing screen was closed before the withdrawal settled. */
+export const trackEarnWithdrawDismissed = ({
+  assetCode,
+  poolId,
+}: {
+  assetCode: string;
+  poolId: string;
+}): void => {
+  trackEarn(AnalyticsEvent.EARN_WITHDRAW_PROCESSING_DISMISSED, {
     asset_code: assetCode,
     pool_id: poolId,
   });

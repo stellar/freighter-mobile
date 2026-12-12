@@ -155,3 +155,22 @@ export interface EarnDepositErrorEvent {
   /** Absent for a failure before submission, and when the deposited balance couldn't be found. */
   volume?: FailureVolume;
 }
+
+// Earn withdraw (Blend): a deposit's outcome without what only a deposit has
+// (an entry point, an APY, a swap before it). The volume is the amount shown,
+// never a full exit's 1.005x request.
+export interface EarnWithdrawSuccessEvent {
+  assetCode: string;
+  poolId: string;
+  volume?: PaymentVolume;
+}
+
+export interface EarnWithdrawErrorEvent {
+  assetCode: string;
+  poolId: string;
+  errorCode?: string;
+  /** Whether the pool could no longer pay out the amount. */
+  liquidityFailure: boolean;
+  /** Absent for a failure before submission. */
+  volume?: FailureVolume;
+}

@@ -93,6 +93,15 @@ export enum AnalyticsEvent {
   VIEW_EARN_PROCESSING = "earn_processing",
   VIEW_EARN_SUCCESS = "earn_success",
 
+  // Earn withdraw (Blend), named as the extension names them. The amount
+  // screen is a route; the rest are fired manually, as their deposit
+  // counterparts are.
+  VIEW_EARN_WITHDRAW_AMOUNT = "earn_withdraw_amount",
+  VIEW_EARN_WITHDRAW_REVIEW = "earn_withdraw_review",
+  VIEW_EARN_WITHDRAW_TRANSACTION_DETAILS = "earn_withdraw_transaction_details",
+  VIEW_EARN_WITHDRAW_PROCESSING = "earn_withdraw_processing",
+  VIEW_EARN_WITHDRAW_SUCCESS = "earn_withdraw_success",
+
   // ---------------------------------------------------------------------------
   // Domain (action / outcome) events (#2883)
   //
@@ -188,6 +197,19 @@ export enum AnalyticsEvent {
   EARN_SIMULATION_FAILED = "earn.simulation_failed",
   // A token position's "Your position" / "Overview" tab changed.
   EARN_POOL_DETAILS_TAB_SELECTED = "earn.pool_details_tab_selected",
+
+  // Earn withdraw (Blend), by the names the extension uses: each carries what
+  // its deposit counterpart does, with the pool (services/analytics/earn.ts
+  // and transactions.ts).
+  EARN_WITHDRAW_COMPLETED = "earn.withdraw_completed",
+  // carries reason_code, failure_category and liquidity_failure
+  EARN_WITHDRAW_FAILED = "earn.withdraw_failed",
+  EARN_WITHDRAW_PROCESSING_DISMISSED = "earn.withdraw_processing_dismissed",
+  EARN_WITHDRAW_MAX_SELECTED = "earn.withdraw_max_selected",
+  EARN_WITHDRAW_LIMITED_INFO_OPENED = "earn.withdraw_limited_info_opened",
+  EARN_WITHDRAW_LIQUIDITY_CHANGED_SHOWN = "earn.withdraw_liquidity_changed_shown",
+  EARN_WITHDRAW_SIMULATION_FAILED = "earn.withdraw_simulation_failed",
+  EARN_WITHDRAW_XLM_FEE_INSUFFICIENT_SHOWN = "earn.withdraw_xlm_fee_insufficient_shown",
 
   // Home's Positions tab (services/analytics/positions.ts), named as the
   // extension's events are.
@@ -622,6 +644,26 @@ const SCREEN_CATALOG: Record<string, { flow?: AnalyticsFlow; step?: Step }> = {
     step: "processing",
   },
   [AnalyticsEvent.VIEW_EARN_SUCCESS]: {
+    flow: AnalyticsFlow.EARN,
+    step: "success",
+  },
+  // Earn withdraw (Blend), each at its deposit counterpart's step. Only the
+  // amount screen is a route.
+  [AnalyticsEvent.VIEW_EARN_WITHDRAW_AMOUNT]: {
+    flow: AnalyticsFlow.EARN,
+  },
+  [AnalyticsEvent.VIEW_EARN_WITHDRAW_REVIEW]: {
+    flow: AnalyticsFlow.EARN,
+    step: "confirm",
+  },
+  [AnalyticsEvent.VIEW_EARN_WITHDRAW_TRANSACTION_DETAILS]: {
+    flow: AnalyticsFlow.EARN,
+  },
+  [AnalyticsEvent.VIEW_EARN_WITHDRAW_PROCESSING]: {
+    flow: AnalyticsFlow.EARN,
+    step: "processing",
+  },
+  [AnalyticsEvent.VIEW_EARN_WITHDRAW_SUCCESS]: {
     flow: AnalyticsFlow.EARN,
     step: "success",
   },

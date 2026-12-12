@@ -5,18 +5,23 @@ import {
   waitFor,
   within,
 } from "@testing-library/react-native";
-import { resetMockSheets } from "__tests__/support/bottomSheetMock";
+import {
+  findMockSheet,
+  resetMockSheets,
+} from "__tests__/support/bottomSheetMock";
 import {
   expectFrozenSheetOpened,
   findFrozenSheet,
 } from "__tests__/support/poolFrozenSheet";
 import {
+  NATIVE_SAC,
   OTHER_POOL_ID,
   POOL_ID,
   USDC_ISSUER,
   USDC_SAC,
   catalogPool,
   catalogReserve,
+  liquidityRead,
   poolPosition,
   pricedUsdcBalance,
   supplyRow,
@@ -30,7 +35,13 @@ import {
   setPoolsCatalog,
 } from "__tests__/support/positionsStore";
 import BigNumber from "bignumber.js";
+import { AddTokenPromptBottomSheet } from "components/AddTokenPromptBottomSheet";
 import { TokenPositionScreen } from "components/screens/PositionsScreen";
+import {
+  AWAITED_CHANGE_MS,
+  AwaitedPositionChange,
+} from "components/screens/PositionsScreen/helpers/awaitedPositionChange";
+import { readWithdrawAvailable } from "components/screens/PositionsScreen/helpers/withdrawLiquidity";
 import { useBlendCatalogs } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
 import { getThemeColors } from "config/colors";
 import { NETWORKS } from "config/constants";
@@ -54,23 +65,34 @@ jest.mock("hooks/useGetActiveAccount", () => ({
 // Refreshing runs on focus, which needs a navigator.
 jest.mock("components/screens/PositionsScreen/hooks/usePositionsRefresh");
 jest.mock("services/analytics/positions");
+jest.mock(
+  "components/screens/PositionsScreen/helpers/withdrawLiquidity",
+  () => ({
+    ...jest.requireActual(
+      "components/screens/PositionsScreen/helpers/withdrawLiquidity",
+    ),
+    readWithdrawAvailable: jest.fn(),
+  }),
+);
 jest.mock("components/BottomSheet", () =>
   jest.requireActual("__tests__/support/bottomSheetMock"),
 );
+
+const mockRead = readWithdrawAvailable as jest.Mock;
 
 const navigation = makeStackNavigation();
 
 /** This screen closing itself, wherever it is in the stack. */
 const closedItself = () => expectClosedItself(navigation, "token-route");
 
-const renderScreen = (poolId = POOL_ID) =>
+const renderScreen = (poolId = POOL_ID, assetId = USDC_SAC) =>
   renderWithProviders(
     <TokenPositionScreen
       navigation={navigation as never}
       route={
         {
           key: "token-route",
-          params: { poolId, assetId: USDC_SAC, tokenCode: "USDC" },
+          params: { poolId, assetId, tokenCode: "USDC" },
         } as never
       }
     />,
@@ -87,9 +109,14 @@ describe("TokenPositionScreen", () => {
       isInitialized: true,
       positions_enabled: true,
       earn_deposit: true,
+      earn_withdraw: false,
     });
     useBalancesStore.setState({
       pricedBalances: pricedUsdcBalance(25) as never,
+      // The account trusts USDC, in balances read for it on this network.
+      balances: pricedUsdcBalance(25) as never,
+      fetchedPublicKey: "GACCOUNT",
+      fetchedNetwork: NETWORKS.PUBLIC,
     });
     setPoolsCatalog([catalogPool()]);
     setLoadedPositions();
@@ -371,6 +398,175 @@ describe("TokenPositionScreen", () => {
     });
   });
 
+  describe("Withdraw", () => {
+    beforeEach(() => {
+      useRemoteConfigStore.setState({ earn_withdraw: true });
+    });
+
+    it("sits beside Deposit in Earn's pool", () => {
+      const { getByTestId } = renderScreen();
+
+      const footer = getByTestId("token-position-cta");
+      expect(within(footer).getByTestId("token-position-deposit")).toBeTruthy();
+      expect(
+        within(footer).getByTestId("token-position-withdraw-button"),
+      ).toHaveTextContent("Withdraw");
+      expect(getByTestId("token-position-withdraw-button")).not.toBeDisabled();
+    });
+
+    it("stands alone in a pool Earn doesn't offer", () => {
+      setLoadedPositions([poolPosition({ poolId: OTHER_POOL_ID })]);
+
+      const { getByTestId, queryByTestId } = renderScreen(OTHER_POOL_ID);
+
+      expect(getByTestId("token-position-withdraw-button")).not.toBeDisabled();
+      expect(queryByTestId("token-position-deposit")).toBeNull();
+    });
+
+    it("stands alone while deposits are off", () => {
+      useRemoteConfigStore.setState({ earn_deposit: false });
+
+      const { getByTestId, queryByTestId } = renderScreen();
+
+      expect(getByTestId("token-position-withdraw-button")).toBeTruthy();
+      expect(queryByTestId("token-position-deposit")).toBeNull();
+    });
+
+    it("opens the withdraw amount screen for the token and its pool", () => {
+      const { getByTestId } = renderScreen();
+
+      fireEvent.press(getByTestId("token-position-withdraw-button"));
+
+      expect(navigation.navigate).toHaveBeenCalledWith(
+        ROOT_NAVIGATOR_ROUTES.EARN_STACK,
+        {
+          screen: EARN_ROUTES.EARN_WITHDRAW_AMOUNT_SCREEN,
+          params: { poolId: POOL_ID, assetId: USDC_SAC, tokenCode: "USDC" },
+        },
+      );
+      // Withdrawing leaves the deposit flow's state alone.
+      expect(useEarnStore.getState().pool).toBeNull();
+      expect(useEarnStore.getState().selectedAssetId).toBe("");
+    });
+
+    // Without the token's scale there's no amount to withdraw from.
+    it("is disabled while the token's decimals are unknown", () => {
+      setLoadedPositions([
+        poolPosition({ supply: [supplyRow({ name: null, decimals: null })] }),
+      ]);
+
+      const { getByTestId } = renderScreen();
+
+      expect(getByTestId("token-position-withdraw-button")).toBeDisabled();
+      fireEvent.press(getByTestId("token-position-withdraw-button"));
+      expect(navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it("stays enabled in a frozen pool, under the notice over Deposit", () => {
+      setPoolsCatalog([catalogPool({ status: "ADMIN_FROZEN" })]);
+
+      const { getByTestId } = renderScreen();
+
+      expect(getByTestId("earn-pool-frozen-notice")).toBeTruthy();
+      expect(getByTestId("token-position-deposit")).toBeDisabled();
+      expect(getByTestId("token-position-withdraw-button")).not.toBeDisabled();
+    });
+
+    // A deposit or withdrawal that just landed, which the positions indexer
+    // may not show yet: until Home sees it, the row holds the amounts from
+    // before it.
+    describe("while Home waits for a change to a token", () => {
+      const awaitChange = (overrides: Partial<AwaitedPositionChange> = {}) =>
+        usePositionsStore.getState().setAwaitedChange({
+          kind: "withdraw",
+          publicKey: "GACCOUNT",
+          network: NETWORKS.PUBLIC,
+          poolId: POOL_ID,
+          assetId: USDC_SAC,
+          barTokens: "300",
+          expiresAt: Date.now() + AWAITED_CHANGE_MS,
+          ...overrides,
+        });
+      // The screen, once its liquidity read has settled.
+      const renderSettled = async () => {
+        const screen = renderScreen();
+        await act(async () => {});
+        return screen;
+      };
+
+      it.each(["withdraw", "deposit"] as const)(
+        "waits, loading, for a %s on this token, leaving Deposit as it is",
+        async (kind) => {
+          awaitChange({ kind });
+
+          const { getByTestId } = await renderSettled();
+
+          const withdrawButton = getByTestId("token-position-withdraw-button");
+          expect(withdrawButton).toBeDisabled();
+          expect(
+            within(withdrawButton).getByTestId("button-loading-indicator"),
+          ).toBeTruthy();
+          expect(getByTestId("token-position-deposit")).not.toBeDisabled();
+          fireEvent.press(withdrawButton);
+          expect(navigation.navigate).not.toHaveBeenCalled();
+        },
+      );
+
+      it.each([
+        ["another token", { assetId: NATIVE_SAC }],
+        ["another pool", { poolId: OTHER_POOL_ID }],
+        ["another account", { publicKey: "GOTHERACCOUNT" }],
+        ["another network", { network: NETWORKS.TESTNET }],
+      ])("leaves Withdraw on for a change to %s", async (_, overrides) => {
+        awaitChange(overrides);
+
+        const { getByTestId } = await renderSettled();
+
+        const withdrawButton = getByTestId("token-position-withdraw-button");
+        expect(withdrawButton).not.toBeDisabled();
+        expect(
+          within(withdrawButton).queryByTestId("button-loading-indicator"),
+        ).toBeNull();
+      });
+
+      it("turns Withdraw back on once Home stops waiting", async () => {
+        awaitChange();
+        const { getByTestId } = await renderSettled();
+        expect(getByTestId("token-position-withdraw-button")).toBeDisabled();
+
+        act(() => {
+          usePositionsStore.getState().setAwaitedChange(null);
+        });
+
+        const withdrawButton = getByTestId("token-position-withdraw-button");
+        expect(withdrawButton).not.toBeDisabled();
+        expect(
+          within(withdrawButton).queryByTestId("button-loading-indicator"),
+        ).toBeNull();
+        fireEvent.press(withdrawButton);
+        expect(navigation.navigate).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it("isn't offered while the flag is off, leaving today's footer", () => {
+      useRemoteConfigStore.setState({ earn_withdraw: false });
+
+      const { getByTestId, queryByTestId } = renderScreen();
+
+      expect(getByTestId("token-position-deposit")).not.toBeDisabled();
+      expect(queryByTestId("token-position-withdraw-button")).toBeNull();
+    });
+
+    it("leaves no footer in another pool while the flag is off", () => {
+      useRemoteConfigStore.setState({ earn_withdraw: false });
+      setLoadedPositions([poolPosition({ poolId: OTHER_POOL_ID })]);
+
+      const { queryByTestId } = renderScreen(OTHER_POOL_ID);
+
+      expect(queryByTestId("token-position-cta")).toBeNull();
+    });
+  });
+
   describe("pull to refresh", () => {
     const { fetchPositions, fetchPools } = usePositionsStore.getState();
     const { fetchAccountHistory } = useHistoryStore.getState();
@@ -538,6 +734,359 @@ describe("TokenPositionScreen", () => {
     expect(useBlendCatalogs).toHaveBeenLastCalledWith({
       network: NETWORKS.PUBLIC,
       isNeeded: true,
+    });
+  });
+
+  // What the pool can pay out of the token is read once on open and on the
+  // pull, and shown above the buttons.
+  describe("withdraw liquidity", () => {
+    // 500.12 USDC held.
+    const heldUsdc = () =>
+      setLoadedPositions([
+        poolPosition({ supply: [supplyRow({ totalTokens: "5001200000" })] }),
+      ]);
+    const LIMITED = liquidityRead(BigInt("2800000000"));
+    const flush = () => act(async () => {});
+    const renderAfterRead = async () => {
+      const screen = renderScreen();
+      await flush();
+      return screen;
+    };
+    const freezePool = () =>
+      setPoolsCatalog([catalogPool({ status: "FROZEN" })]);
+
+    beforeEach(() => {
+      useRemoteConfigStore.setState({ earn_withdraw: true });
+      heldUsdc();
+      mockRead.mockResolvedValue(LIMITED);
+    });
+
+    it("reads the token once on open", async () => {
+      await renderAfterRead();
+
+      expect(mockRead).toHaveBeenCalledTimes(1);
+      expect(mockRead).toHaveBeenCalledWith(
+        expect.objectContaining({
+          poolId: POOL_ID,
+          assetId: USDC_SAC,
+          publicKey: "GACCOUNT",
+        }),
+      );
+    });
+
+    it("says withdrawals are limited, explaining it with the position and what's available", async () => {
+      const screen = await renderAfterRead();
+
+      const line = screen.getByTestId("token-position-withdraw-line");
+      expect(line).toHaveTextContent("Withdrawals temporarily limited");
+      expect(
+        within(screen.getByTestId("token-position-cta")).getByTestId(
+          "token-position-withdraw-line",
+        ),
+      ).toBeTruthy();
+      expect(
+        screen.getByTestId("token-position-withdraw-line-info-icon"),
+      ).toBeTruthy();
+      expect(
+        screen.getByTestId("token-position-withdraw-button"),
+      ).not.toBeDisabled();
+
+      fireEvent.press(line);
+
+      expect(screen.getByText("Why is my withdrawal limited?")).toBeTruthy();
+      expect(
+        screen.getByTestId("withdraw-liquidity-sheet-total"),
+      ).toHaveTextContent("500.12 USDC");
+      expect(
+        screen.getByTestId("withdraw-liquidity-sheet-available"),
+      ).toHaveTextContent("280 USDC");
+    });
+
+    it("disables Withdraw with nothing to withdraw, the line explaining why", async () => {
+      mockRead.mockResolvedValue(liquidityRead(BigInt(0)));
+
+      const screen = await renderAfterRead();
+
+      expect(
+        screen.getByTestId("token-position-withdraw-line"),
+      ).toHaveTextContent("Withdrawals temporarily unavailable");
+      expect(
+        screen.getByTestId("token-position-withdraw-button"),
+      ).toBeDisabled();
+
+      fireEvent.press(screen.getByTestId("token-position-withdraw-line"));
+
+      expect(screen.getByText("Why can't I withdraw?")).toBeTruthy();
+    });
+
+    describe("in Earn's frozen pool", () => {
+      beforeEach(freezePool);
+
+      it("alerts at the top that withdrawals are partial, and explains it on a press", async () => {
+        const screen = await renderAfterRead();
+
+        const alert = screen.getByTestId("token-position-restricted-alert");
+        expect(
+          within(alert).getByText("Deposits and withdrawals restrictions"),
+        ).toBeTruthy();
+        expect(
+          screen.getByTestId("token-position-restricted-alert-body"),
+        ).toHaveTextContent(
+          "Deposits are temporarily unavailable. Only partial withdrawals are available. View details",
+        );
+        expect(
+          screen.getByTestId("token-position-restricted-alert-link"),
+        ).toHaveTextContent("View details");
+        // Above the figures, and no line over the buttons.
+        expect(
+          within(screen.getByTestId("token-position-screen")).getByTestId(
+            "token-position-restricted-alert",
+          ),
+        ).toBeTruthy();
+        expect(screen.queryByTestId("token-position-withdraw-line")).toBeNull();
+        expect(screen.queryByTestId("earn-pool-frozen-notice")).toBeNull();
+        expect(screen.getByTestId("token-position-deposit")).toBeDisabled();
+        expect(
+          screen.getByTestId("token-position-withdraw-button"),
+        ).not.toBeDisabled();
+
+        fireEvent.press(alert);
+
+        expect(
+          screen.getByText("Why are deposits and withdrawals restricted?"),
+        ).toBeTruthy();
+      });
+
+      it("alerts that both are unavailable with nothing to withdraw", async () => {
+        mockRead.mockResolvedValue(liquidityRead(BigInt(0)));
+
+        const screen = await renderAfterRead();
+
+        expect(
+          screen.getByText("Deposits and withdrawals unavailable"),
+        ).toBeTruthy();
+        expect(
+          screen.getByTestId("token-position-restricted-alert-body"),
+        ).toHaveTextContent(
+          "This pool is frozen and has insufficient liquidity for withdrawals. View details",
+        );
+        expect(screen.getByTestId("token-position-deposit")).toBeDisabled();
+        expect(
+          screen.getByTestId("token-position-withdraw-button"),
+        ).toBeDisabled();
+
+        fireEvent.press(screen.getByTestId("token-position-restricted-alert"));
+
+        expect(
+          screen.getByText("Why can't I deposit or withdraw?"),
+        ).toBeTruthy();
+      });
+
+      it("keeps today's notice over Deposit when the token withdraws in full", async () => {
+        mockRead.mockResolvedValue(liquidityRead(BigInt("5001200000")));
+
+        const screen = await renderAfterRead();
+
+        expect(screen.getByTestId("earn-pool-frozen-notice")).toBeTruthy();
+        expect(
+          screen.queryByTestId("token-position-restricted-alert"),
+        ).toBeNull();
+        expect(screen.getByTestId("token-position-deposit")).toBeDisabled();
+        expect(
+          screen.getByTestId("token-position-withdraw-button"),
+        ).not.toBeDisabled();
+      });
+
+      it("shows no alert while deposits are off", async () => {
+        useRemoteConfigStore.setState({ earn_deposit: false });
+
+        const screen = await renderAfterRead();
+
+        expect(
+          screen.queryByTestId("token-position-restricted-alert"),
+        ).toBeNull();
+        expect(
+          screen.getByTestId("token-position-withdraw-line"),
+        ).toHaveTextContent("Withdrawals temporarily limited");
+      });
+    });
+
+    it("shows no line when the read fails, leaving Withdraw enabled", async () => {
+      mockRead.mockResolvedValue(null);
+
+      const screen = await renderAfterRead();
+
+      expect(screen.queryByTestId("token-position-withdraw-line")).toBeNull();
+      expect(
+        screen.getByTestId("token-position-withdraw-button"),
+      ).not.toBeDisabled();
+    });
+
+    it("reads nothing while earn_withdraw is off", async () => {
+      useRemoteConfigStore.setState({ earn_withdraw: false });
+
+      const screen = await renderAfterRead();
+
+      expect(mockRead).not.toHaveBeenCalled();
+      expect(screen.queryByTestId("token-position-withdraw-line")).toBeNull();
+    });
+
+    describe("pull to refresh", () => {
+      const { fetchPositions, fetchPools } = usePositionsStore.getState();
+      const { fetchAccountHistory } = useHistoryStore.getState();
+
+      beforeEach(() => {
+        usePositionsStore.setState({
+          fetchPositions: jest.fn().mockResolvedValue(null),
+          fetchPools: jest.fn().mockResolvedValue(true),
+        });
+        useHistoryStore.setState({
+          fetchAccountHistory: jest.fn().mockResolvedValue(undefined),
+          rawHistoryData: { rawOperations: [] } as never,
+        });
+      });
+
+      afterEach(() => {
+        cleanup();
+        usePositionsStore.setState({ fetchPositions, fetchPools });
+        useHistoryStore.setState({ fetchAccountHistory, rawHistoryData: null });
+      });
+
+      it("reads the liquidity again, and shows what it finds", async () => {
+        const screen = await renderAfterRead();
+        expect(mockRead).toHaveBeenCalledTimes(1);
+
+        mockRead.mockResolvedValue(liquidityRead(BigInt(0)));
+        await act(async () => {
+          await screen
+            .getByTestId("token-position-screen")
+            .props.refreshControl.props.onRefresh();
+        });
+
+        expect(mockRead).toHaveBeenCalledTimes(2);
+        expect(
+          screen.getByTestId("token-position-withdraw-line"),
+        ).toHaveTextContent("Withdrawals temporarily unavailable");
+      });
+    });
+  });
+
+  describe("missing trustline", () => {
+    const LIMITED = liquidityRead(BigInt("2800000000"));
+    const flush = () => act(async () => {});
+    const renderAfterRead = async (assetId = USDC_SAC) => {
+      const screen = renderScreen(POOL_ID, assetId);
+      await flush();
+      return screen;
+    };
+
+    beforeEach(() => {
+      useRemoteConfigStore.setState({ earn_withdraw: true });
+      // The account removed USDC: its balances no longer list it.
+      useBalancesStore.setState({ balances: {} as never });
+      mockRead.mockResolvedValue(LIMITED);
+    });
+
+    it("asks to add the token in place of the liquidity line, disabling Withdraw", async () => {
+      const screen = await renderAfterRead();
+
+      expect(
+        screen.getByTestId("token-position-withdraw-line"),
+      ).toHaveTextContent("Add USDC to your wallet to withdraw it.");
+      expect(
+        within(screen.getByTestId("token-position-cta")).getByTestId(
+          "token-position-withdraw-line-info-icon",
+        ),
+      ).toBeTruthy();
+      expect(screen.queryByText("Withdrawals temporarily limited")).toBeNull();
+      expect(
+        screen.getByTestId("token-position-withdraw-button"),
+      ).toBeDisabled();
+    });
+
+    it("opens the prompt to add it from the line", async () => {
+      const screen = await renderAfterRead();
+
+      fireEvent.press(screen.getByTestId("token-position-withdraw-line"));
+
+      expect(
+        findMockSheet(AddTokenPromptBottomSheet)?.ref.present,
+      ).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("Add USDC to withdraw it")).toBeTruthy();
+      expect(
+        screen.getByText(
+          /You need to add USDC to your wallet before you can withdraw it. This requires a 0.5 XLM reserve./,
+        ),
+      ).toBeTruthy();
+      expect(screen.getByText("Add USDC")).toBeTruthy();
+    });
+
+    it("turns Withdraw on once balances show the trustline", async () => {
+      const screen = await renderAfterRead();
+      expect(
+        screen.getByTestId("token-position-withdraw-button"),
+      ).toBeDisabled();
+
+      act(() => {
+        useBalancesStore.setState({ balances: pricedUsdcBalance(0) as never });
+      });
+
+      expect(
+        screen.getByTestId("token-position-withdraw-line"),
+      ).toHaveTextContent("Withdrawals temporarily limited");
+      expect(
+        screen.getByTestId("token-position-withdraw-button"),
+      ).not.toBeDisabled();
+      expect(screen.queryByText("Add USDC to withdraw it")).toBeNull();
+    });
+
+    // Until they load, or while they're another account's, every token
+    // would read as missing its trustline.
+    it("waits for this account's balances before asking", async () => {
+      useBalancesStore.setState({ fetchedPublicKey: "GOTHERACCOUNT" });
+
+      const screen = await renderAfterRead();
+
+      expect(
+        screen.getByTestId("token-position-withdraw-line"),
+      ).toHaveTextContent("Withdrawals temporarily limited");
+      expect(
+        screen.getByTestId("token-position-withdraw-button"),
+      ).not.toBeDisabled();
+    });
+
+    it("never asks for XLM, which needs no trustline", async () => {
+      setLoadedPositions([
+        poolPosition({
+          supply: [
+            supplyRow({
+              assetId: NATIVE_SAC,
+              symbol: null,
+              name: null,
+              decimals: null,
+            }),
+          ],
+        }),
+      ]);
+
+      const screen = await renderAfterRead(NATIVE_SAC);
+
+      expect(
+        screen.getByTestId("token-position-withdraw-line"),
+      ).toHaveTextContent("Withdrawals temporarily limited");
+      expect(screen.queryByText(/to your wallet to withdraw it/)).toBeNull();
+      expect(
+        screen.getByTestId("token-position-withdraw-button"),
+      ).not.toBeDisabled();
+    });
+
+    it("asks nothing while earn_withdraw is off", async () => {
+      useRemoteConfigStore.setState({ earn_withdraw: false });
+
+      const screen = await renderAfterRead();
+
+      expect(screen.queryByTestId("token-position-withdraw-line")).toBeNull();
+      expect(screen.queryByText("Add USDC to withdraw it")).toBeNull();
     });
   });
 });

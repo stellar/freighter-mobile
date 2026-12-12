@@ -8,6 +8,12 @@ import {
   setDevBackendV1Environment,
   setDevBackendV2Environment,
 } from "config/devBackendConfig";
+import {
+  DEV_WITHDRAW_LIQUIDITY_MODES,
+  DevWithdrawLiquidityMode,
+  getDevWithdrawLiquidityMode,
+  setDevWithdrawLiquidityMode,
+} from "config/devWithdrawLiquidity";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
 import React, { useEffect, useState } from "react";
@@ -32,6 +38,9 @@ const DeveloperBackendConfig: React.FC = () => {
     DevBackendEnvironment.DEV,
   );
 
+  const [withdrawLiquidityMode, setWithdrawLiquidityMode] =
+    useState<DevWithdrawLiquidityMode>(getDevWithdrawLiquidityMode());
+
   // Load saved backend environments on mount
   useEffect(() => {
     const loadBackendEnvironments = async () => {
@@ -54,11 +63,28 @@ const DeveloperBackendConfig: React.FC = () => {
     setDevBackendV2Environment(env);
   };
 
+  const handleSetWithdrawLiquidityMode = (mode: DevWithdrawLiquidityMode) => {
+    setWithdrawLiquidityMode(mode);
+    setDevWithdrawLiquidityMode(mode);
+  };
+
   const backendEnvironmentOptions = [
     { label: "PROD", value: DevBackendEnvironment.PROD },
     { label: "STG", value: DevBackendEnvironment.STG },
     { label: "DEV", value: DevBackendEnvironment.DEV },
   ];
+
+  const withdrawLiquidityLabels: Record<DevWithdrawLiquidityMode, string> = {
+    off: "Off",
+    limited: "Limited",
+    zero: "Zero",
+    drops_at_review: "Drops",
+    refused_at_review: "Refused",
+  };
+  const withdrawLiquidityOptions = DEV_WITHDRAW_LIQUIDITY_MODES.map((mode) => ({
+    label: withdrawLiquidityLabels[mode],
+    value: mode,
+  }));
 
   return (
     <View className="flex flex-col gap-1 p-4 rounded-[12px] bg-background-secondary">
@@ -96,6 +122,23 @@ const DeveloperBackendConfig: React.FC = () => {
           selectedValue={backendV2Env}
           onValueChange={(value) =>
             handleSetBackendV2Environment(value as DevBackendEnvironment)
+          }
+        />
+      </View>
+
+      <View className="flex flex-col gap-2 mt-3">
+        <Text secondary sm medium>
+          {t("changeNetworkScreen.developerSettings.withdrawLiquidity")}
+        </Text>
+        <Text xs secondary>
+          {t("changeNetworkScreen.developerSettings.withdrawLiquidityHint")}
+        </Text>
+        <Tabs
+          sizing="fill"
+          options={withdrawLiquidityOptions}
+          selectedValue={withdrawLiquidityMode}
+          onValueChange={(value) =>
+            handleSetWithdrawLiquidityMode(value as DevWithdrawLiquidityMode)
           }
         />
       </View>

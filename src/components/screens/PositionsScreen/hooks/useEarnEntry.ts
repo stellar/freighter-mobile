@@ -60,7 +60,10 @@ type RootNavigation = Pick<
  * - `depositFromPosition`: a token's Deposit, prefilled with the token and
  *   its pool so it opens on the amount screen, with the picker under it for
  *   Back, as in the extension. A token the wallet holds none of opens on the
- *   picker instead, where it offers Buy, Swap and Receive.
+ *   picker instead, where it offers Buy, Swap and Receive;
+ * - `withdrawFromPosition`: a token's Withdraw, on the withdraw amount screen
+ *   alone, with nothing under it. Withdrawing leaves the deposit session (the
+ *   earn duck) alone.
  */
 export const useEarnEntry = (navigation: RootNavigation) => {
   const openEarn = useCallback(
@@ -115,5 +118,19 @@ export const useEarnEntry = (navigation: RootNavigation) => {
     [navigation, openEarn],
   );
 
-  return { openEarn, depositFromPosition };
+  const withdrawFromPosition = useCallback(
+    (row: PositionTokenRow) => {
+      navigation.navigate(ROOT_NAVIGATOR_ROUTES.EARN_STACK, {
+        screen: EARN_ROUTES.EARN_WITHDRAW_AMOUNT_SCREEN,
+        params: {
+          poolId: row.poolId,
+          assetId: row.assetId,
+          tokenCode: row.code,
+        },
+      });
+    },
+    [navigation],
+  );
+
+  return { openEarn, depositFromPosition, withdrawFromPosition };
 };

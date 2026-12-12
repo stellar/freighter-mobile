@@ -17,6 +17,11 @@ import {
   PositionSection,
   PositionTokenLine,
 } from "components/screens/PositionsScreen/components/PositionParts";
+import { PositionWarningAlert } from "components/screens/PositionsScreen/components/PositionWarningAlert";
+import {
+  WithdrawLiquiditySheet,
+  useWithdrawLiquiditySheet,
+} from "components/screens/PositionsScreen/components/WithdrawLiquidityBottomSheet";
 import {
   formatPositionGain,
   getPositionPoolName,
@@ -27,21 +32,28 @@ import {
   getPositionRowToken,
 } from "components/screens/PositionsScreen/helpers/positionRows";
 import { getPoolPositionSummary } from "components/screens/PositionsScreen/helpers/positionSummaries";
+import { getRowRawAmounts } from "components/screens/PositionsScreen/helpers/withdrawLiquidity";
+import { getPoolRowWithdrawLabel } from "components/screens/PositionsScreen/helpers/withdrawView";
 import { useCatalogPool } from "components/screens/PositionsScreen/hooks/useCatalogPool";
 import { useCloseWhenGone } from "components/screens/PositionsScreen/hooks/useCloseWhenGone";
-import { useIsEarnDepositAvailable } from "components/screens/PositionsScreen/hooks/useEarnAvailability";
+import {
+  useIsEarnDepositAvailable,
+  useIsEarnWithdrawAvailable,
+} from "components/screens/PositionsScreen/hooks/useEarnAvailability";
 import { useEarnEntry } from "components/screens/PositionsScreen/hooks/useEarnEntry";
 import { usePoolPosition } from "components/screens/PositionsScreen/hooks/usePoolPosition";
 import { usePositionPullRefresh } from "components/screens/PositionsScreen/hooks/usePositionPullRefresh";
+import { useWithdrawLiquidity } from "components/screens/PositionsScreen/hooks/useWithdrawLiquidity";
 import { Text } from "components/sds/Typography";
 import { isEarnSupportedPool } from "config/blend";
 import { DEFAULT_PADDING } from "config/constants";
 import { ROOT_NAVIGATOR_ROUTES, RootStackParamList } from "config/routes";
+import { getWithdrawState, isPoolRestricted } from "helpers/blendLiquidity";
 import { pxValue } from "helpers/dimensions";
 import { formatTokenOrUnknown } from "helpers/formatAmount";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   LayoutChangeEvent,
   RefreshControl,
@@ -99,10 +111,29 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
   const isEarnDepositAvailable = useIsEarnDepositAvailable();
   const canDeposit = isEarnDepositAvailable && isEarnPool;
 
+  const isEarnWithdrawAvailable = useIsEarnWithdrawAvailable();
+  const assets = useMemo(
+    () =>
+      rows.map((row) => ({
+        assetId: row.assetId,
+        totalRaw: getRowRawAmounts(row).totalRaw,
+      })),
+    [rows],
+  );
+  // Read once on open and again on the pull, never on the positions poll.
+  const { availableByAsset, refresh: refreshLiquidity } = useWithdrawLiquidity({
+    poolId,
+    publicKey: account?.publicKey,
+    network,
+    assets,
+    isEnabled: isEarnWithdrawAvailable,
+  });
+
   const { isRefreshing, refresh } = usePositionPullRefresh({
     publicKey: account?.publicKey,
     network,
     readsCatalog: isEarnPool,
+    alsoRefresh: refreshLiquidity,
   });
 
   // A frozen pool takes no deposits. The notice says so whenever it is, as it
@@ -115,6 +146,33 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
   const openFrozenReason = useCallback(
     () => openFrozenSheet(POOL_FROZEN_INFO_SOURCE.POOL_CARD),
     [openFrozenSheet],
+  );
+
+  // Restricted only where Deposit is offered, as on the token screen: the
+  // alert explains Deposit being disabled. Elsewhere the notice stays.
+  const rowStates = rows.map((row) =>
+    getWithdrawState(
+      getRowRawAmounts(row).totalRaw,
+      availableByAsset[row.assetId],
+    ),
+  );
+  const isRestricted =
+    isEarnWithdrawAvailable &&
+    isPoolRestricted(canDeposit && isFrozen, rowStates);
+  const {
+    modalRef: liquiditySheetRef,
+    params: liquiditySheetParams,
+    open: openLiquiditySheet,
+  } = useWithdrawLiquiditySheet();
+  const openRestrictedSheet = useCallback(
+    () =>
+      openLiquiditySheet({
+        sheet: "restricted",
+        source: "pool_screen",
+        poolId,
+        assetCode: null,
+      }),
+    [openLiquiditySheet, poolId],
   );
 
   const { openEarn } = useEarnEntry(navigation);
@@ -204,6 +262,17 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
           />
         </View>
 
+        {isRestricted ? (
+          <View className="pt-[24px]">
+            <PositionWarningAlert
+              title={t("earnWithdraw.alert.restrictedTitle")}
+              body={t("earnWithdraw.alert.restrictedPoolBody")}
+              onPress={openRestrictedSheet}
+              testID="pool-position-restricted-alert"
+            />
+          </View>
+        ) : null}
+
         {/* With Deposit offered, the line sits above it instead. */}
         {isFrozen && !canDeposit ? (
           <View className="items-start pt-[24px]">
@@ -217,20 +286,28 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
             titleSize="md"
           >
             <View className="gap-[12px]">
-              {rows.map((row) => (
-                <PositionTokenLine
-                  key={row.assetId}
-                  icon={<TokenIcon token={getPositionRowToken(row)} />}
-                  name={getPositionRowName(row)}
-                  subtitle={t("positions.apy", { rate: formatRate(row.apy) })}
-                  value={formatAccountUsd(row.suppliedUsd)}
-                  amount={formatTokenOrUnknown(row.suppliedTokens, row.code)}
-                  cardRadius={12}
-                  iconGap={12}
-                  onPress={() => handleTokenPress(row)}
-                  testID={`position-row-${row.code}`}
-                />
-              ))}
+              {rows.map((row, index) => {
+                const label = getPoolRowWithdrawLabel(rowStates[index]);
+                return (
+                  <PositionTokenLine
+                    key={row.assetId}
+                    icon={<TokenIcon token={getPositionRowToken(row)} />}
+                    name={getPositionRowName(row)}
+                    subtitle={
+                      label
+                        ? t(`earnWithdraw.rowLabel.${label}`)
+                        : t("positions.apy", { rate: formatRate(row.apy) })
+                    }
+                    subtitleColor={label ? themeColors.amber[11] : undefined}
+                    value={formatAccountUsd(row.suppliedUsd)}
+                    amount={formatTokenOrUnknown(row.suppliedTokens, row.code)}
+                    cardRadius={12}
+                    iconGap={12}
+                    onPress={() => handleTokenPress(row)}
+                    testID={`position-row-${row.code}`}
+                  />
+                );
+              })}
             </View>
           </PositionSection>
         </View>
@@ -243,9 +320,15 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
           onDepositPress={handleDepositPress}
           onLayout={handleCtaLayout}
           testIDPrefix="pool-position"
+          // The alert above says why Deposit is disabled.
+          line={isRestricted ? null : undefined}
         />
       ) : null}
       <PoolFrozenSheet modalRef={frozenSheetRef} />
+      <WithdrawLiquiditySheet
+        modalRef={liquiditySheetRef}
+        params={liquiditySheetParams}
+      />
     </BaseLayout>
   );
 };

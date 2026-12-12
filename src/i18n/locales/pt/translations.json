@@ -153,7 +153,9 @@
       "title": "Configurações do Desenvolvedor",
       "warning": "As alterações de backend entrarão em vigor após reiniciar o aplicativo.",
       "backendV1Environment": "Ambiente do Backend V1",
-      "backendV2Environment": "Ambiente do Backend V2"
+      "backendV2Environment": "Ambiente do Backend V2",
+      "withdrawLiquidity": "Liquidez de saque",
+      "withdrawLiquidityHint": "Substitui a liquidez que as Posições leem. Vale a partir da próxima leitura e volta ao normal quando o aplicativo reinicia."
     }
   },
   "networkSettingsScreen": {
@@ -837,6 +839,91 @@
       "unfrozen": "Novos depósitos estarão disponíveis quando o pool for descongelado.",
       "gotIt": "Entendi"
     }
+  },
+  "earnWithdraw": {
+    "withdraw": "Sacar",
+    "restrictedBadge": "Restrito",
+    "line": {
+      "limited": "Saques temporariamente limitados",
+      "unavailable": "Saques temporariamente indisponíveis",
+      "addTrustline": "Adicione {{code}} à sua carteira para sacá-lo."
+    },
+    "rowLabel": {
+      "limited": "Saques limitados",
+      "unavailable": "Saques indisponíveis"
+    },
+    "alert": {
+      "restrictedTitle": "Restrições de depósitos e saques",
+      "restrictedPoolBody": "Os depósitos estão temporariamente indisponíveis. Os saques podem estar limitados ou indisponíveis para alguns tokens.",
+      "restrictedTokenBody": "Os depósitos estão temporariamente indisponíveis. Apenas saques parciais estão disponíveis.",
+      "unavailableTitle": "Depósitos e saques indisponíveis",
+      "unavailableBody": "Este pool está congelado e não tem liquidez suficiente para saques."
+    },
+    "sheet": {
+      "totalPosition": "Posição total",
+      "availableToWithdraw": "Disponível para saque",
+      "limited": {
+        "title": "Por que meu saque está limitado?",
+        "intro": "O pool está com alta demanda por empréstimos no momento, o que limita quanto você pode sacar.",
+        "lead": "Seu saldo restante continua rendendo juros.",
+        "rest": "Mais fundos ficam disponíveis conforme os tomadores pagam empréstimos ou novos depósitos são feitos."
+      },
+      "unavailable": {
+        "title": "Por que não consigo sacar?",
+        "intro": "O pool está com alta demanda por empréstimos no momento, sem liquidez disponível para saques.",
+        "lead": "Seus fundos depositados continuam rendendo juros.",
+        "rest": "Os saques ficam disponíveis conforme os tomadores pagam empréstimos ou outras pessoas depositam no pool."
+      },
+      "restricted": {
+        "title": "Por que depósitos e saques estão restritos?",
+        "intro": "Este pool está congelado no momento e não está aceitando novos depósitos.",
+        "lead": "Você ainda pode sacar parte dos seus depósitos existentes,",
+        "rest": "sujeito à liquidez disponível."
+      },
+      "restrictedUnavailable": {
+        "title": "Por que não consigo depositar nem sacar?",
+        "intro": "Este pool está congelado no momento e não está aceitando novos depósitos.",
+        "lead": "Os saques também estão indisponíveis",
+        "rest": "devido à liquidez insuficiente. Novos depósitos poderão ser retomados quando o pool for descongelado, e os saques dependem da liquidez disponível."
+      }
+    },
+    "from": "De",
+    "reviewWithdraw": "Revisar saque",
+    "networkFeeSheetBody": "Você não tem XLM disponível suficiente para cobrir a taxa da transação. Adicione XLM para continuar com seu saque.",
+    "amount": {
+      "label": "Você saca",
+      "available": "{{amount}} {{code}} disponível"
+    },
+    "review": {
+      "youAreWithdrawing": "Você está sacando",
+      "liquidityChangedTitle": "A liquidez disponível mudou",
+      "backToEdit": "Voltar para editar"
+    },
+    "errors": {
+      "aboveLiquidity": "Apenas {{available}} {{code}} está disponível para saque agora. Tente um valor menor.",
+      "liquidityChanged": "A transação falhou devido a uma mudança na liquidez. Tente novamente com um valor menor.",
+      "poolRefusedSmaller": "O pool não pode processar este saque agora. Tente novamente com um valor menor.",
+      "poolRefused": "O pool não pode processar este saque agora. Tente novamente mais tarde.",
+      "withdrawFailed": "Seu saque não foi concluído. Tente novamente."
+    },
+    "processing": {
+      "inProgress": "Saque em andamento",
+      "withdrawing": "Sacando {{amount}} de {{pool}}",
+      "complete": "Saque concluído",
+      "withdrew": "{{amount}} sacado de {{pool}}"
+    },
+    "trustlinePrompt": {
+      "title": "Adicione {{code}} para sacá-lo",
+      "body": "Você precisa adicionar {{code}} à sua carteira antes de poder sacá-lo. Isso requer uma reserva de 0,5 XLM.",
+      "link": "O que é uma trustline?",
+      "button": "Adicionar {{code}}"
+    }
+  },
+  "addTrustlineSheet": {
+    "createTrustline": "Criar trustline {{code}}",
+    "reserve": "São necessários 0,5 XLM como reserva",
+    "account": "Conta",
+    "fee": "Taxa"
   },
   "earnPoolDetails": {
     "byBlend": "por Blend",

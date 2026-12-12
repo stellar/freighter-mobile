@@ -1,9 +1,15 @@
 import {
+  Account,
   Address,
   Asset as SdkToken,
+  Contract,
   Keypair,
   nativeToScVal,
+  Networks,
   Operation,
+  SorobanDataBuilder,
+  Transaction,
+  TransactionBuilder,
   xdr,
 } from "@stellar/stellar-sdk";
 import {
@@ -23,6 +29,7 @@ import {
   TokenTypeWithCustomToken,
 } from "config/types";
 import {
+  addInstructionMargin,
   computeTotalFeeXlm,
   getArgsForTokenInvocation,
   getContractFnArgNames,
@@ -1713,5 +1720,165 @@ describe("contract instances", () => {
     // One signed entry is exactly one line: the opening brace's newline, the
     // entry, and the closing brace's newline — nothing more.
     expect(rendered.split("\n")).toHaveLength(3);
+  });
+});
+
+describe("addInstructionMargin", () => {
+  const SOURCE = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
+  const POOL = "CBAKAZUEJBAFA2DCGBRS2WKJT3FNIMJBHTFL76AY7XMAVEINQNNIQWAO";
+  const PASSPHRASE = Networks.PUBLIC;
+
+  const submitArgs = new xdr.InvokeContractArgs({
+    contractAddress: new Address(POOL).toScAddress(),
+    functionName: "submit",
+    args: [new Address(SOURCE).toScVal()],
+  });
+
+  // A Blend submit with the source-account auth entry simulation adds.
+  const submitOp = () =>
+    Operation.invokeHostFunction({
+      func: xdr.HostFunction.hostFunctionTypeInvokeContract(submitArgs),
+      auth: [
+        new xdr.SorobanAuthorizationEntry({
+          credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
+          rootInvocation: new xdr.SorobanAuthorizedInvocation({
+            function:
+              xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
+                submitArgs,
+              ),
+            subInvocations: [],
+          }),
+        }),
+      ],
+    });
+
+  // What a mainnet withdrawal declared when it ran out of instructions: it
+  // used 1,855,972.
+  const simulatedData = () =>
+    new SorobanDataBuilder()
+      .setFootprint(
+        [new Contract(POOL).getFootprint()],
+        [
+          xdr.LedgerKey.account(
+            new xdr.LedgerKeyAccount({
+              accountId: Keypair.fromPublicKey(SOURCE).xdrAccountId(),
+            }),
+          ),
+        ],
+      )
+      .setResources(1855858, 144, 1080)
+      .setResourceFee(17974)
+      .build();
+
+  // As /simulate-tx returns it: the fee is the inclusion fee plus the
+  // resource fee.
+  const prepared = ({
+    inclusionFee = "75495",
+    withSorobanData = true,
+  }: { inclusionFee?: string; withSorobanData?: boolean } = {}) => {
+    const builder = new TransactionBuilder(new Account(SOURCE, "41"), {
+      fee: inclusionFee,
+      networkPassphrase: PASSPHRASE,
+      timebounds: { minTime: 1700000000, maxTime: 1700000300 },
+    }).addOperation(submitOp());
+    if (withSorobanData) {
+      builder.setSorobanData(simulatedData());
+    }
+    return builder.build();
+  };
+
+  const parse = (txXdr: string) =>
+    TransactionBuilder.fromXdr(txXdr, PASSPHRASE) as Transaction;
+
+  const sorobanDataOf = (tx: Transaction) =>
+    xdr.expectUnionVariant(tx.tx.ext, "sorobanData").sorobanData;
+
+  it("adds 15% to the instructions and to the resource fee, rounded up", () => {
+    const input = prepared();
+    expect(input.fee).toBe("93469");
+
+    const result = addInstructionMargin(input.toXdr(), PASSPHRASE);
+    const data = sorobanDataOf(parse(result.xdr));
+
+    expect(data.resources.instructions).toBe(2134237);
+    expect(data.resourceFee).toBe(BigInt(20671));
+    expect(result.resourceFee).toBe("20671");
+  });
+
+  it("keeps the inclusion fee, so the fee grows by the resource fee's margin alone", () => {
+    const result = addInstructionMargin(prepared().toXdr(), PASSPHRASE);
+
+    // 75,495 inclusion + 20,671 resource.
+    expect(parse(result.xdr).fee).toBe("96166");
+  });
+
+  it("keeps the footprint, the read and write bytes, the operation with its auth, the source, the sequence and the time bounds", () => {
+    const input = prepared();
+    const output = parse(addInstructionMargin(input.toXdr(), PASSPHRASE).xdr);
+    const inputData = sorobanDataOf(input);
+    const outputData = sorobanDataOf(output);
+
+    expect(outputData.resources.footprint.toXdr("base64")).toBe(
+      inputData.resources.footprint.toXdr("base64"),
+    );
+    expect(outputData.resources.diskReadBytes).toBe(
+      inputData.resources.diskReadBytes,
+    );
+    expect(outputData.resources.writeBytes).toBe(
+      inputData.resources.writeBytes,
+    );
+    expect(output.tx.operations.map((op) => op.toXdr("base64"))).toEqual(
+      input.tx.operations.map((op) => op.toXdr("base64")),
+    );
+    expect(
+      (output.operations[0] as Operation.InvokeHostFunction).auth,
+    ).toHaveLength(1);
+    expect(output.source).toBe(input.source);
+    expect(output.sequence).toBe(input.sequence);
+    expect(output.timeBounds).toEqual(input.timeBounds);
+  });
+
+  it("returns the transaction unsigned", () => {
+    // A signature over the old transaction doesn't hold for the new one.
+    const input = prepared();
+    input.sign(Keypair.fromRawEd25519Seed(Buffer.alloc(32, 7)));
+    expect(input.signatures).toHaveLength(1);
+
+    const output = parse(addInstructionMargin(input.toXdr(), PASSPHRASE).xdr);
+
+    expect(output.signatures).toHaveLength(0);
+  });
+
+  it("keeps a zero inclusion fee at zero", () => {
+    const input = prepared({ inclusionFee: "0" });
+    expect(input.fee).toBe("17974");
+
+    const output = parse(addInstructionMargin(input.toXdr(), PASSPHRASE).xdr);
+
+    expect(output.fee).toBe("20671");
+    expect(BigInt(output.fee) - sorobanDataOf(output).resourceFee).toBe(
+      BigInt(0),
+    );
+  });
+
+  it("refuses a transaction without Soroban data", () => {
+    const unsimulated = prepared({ withSorobanData: false });
+
+    expect(() => addInstructionMargin(unsimulated.toXdr(), PASSPHRASE)).toThrow(
+      "no Soroban data",
+    );
+  });
+
+  it("refuses a fee bump", () => {
+    const feeBump = TransactionBuilder.buildFeeBumpTransaction(
+      Keypair.fromRawEd25519Seed(Buffer.alloc(32, 8)),
+      "200000",
+      prepared(),
+      PASSPHRASE,
+    );
+
+    expect(() => addInstructionMargin(feeBump.toXdr(), PASSPHRASE)).toThrow(
+      "fee bump",
+    );
   });
 });

@@ -221,6 +221,44 @@ describe("useManageTokens", () => {
       expect(result.current.isAddingToken).toBe(false);
     });
 
+    it("builds the trustline with the fee it's given", async () => {
+      const { result } = renderHook(() =>
+        useManageTokens({
+          network: mockNetwork,
+          account: mockAccount,
+          onSuccess: mockOnSuccess,
+        }),
+      );
+
+      await act(async () => {
+        await result.current.addToken({ ...mockToken, fee: "0.00025" });
+      });
+
+      expect(mockBuildChangeTrustTx).toHaveBeenCalledWith({
+        tokenIdentifier: `${mockToken.tokenCode}:${mockToken.issuer}`,
+        network: mockNetwork,
+        publicKey: mockPublicKey,
+        fee: "0.00025",
+      });
+      expect(mockSubmitTx).toHaveBeenCalled();
+    });
+
+    it("leaves the fee to the build when it's given none", async () => {
+      const { result } = renderHook(() =>
+        useManageTokens({
+          network: mockNetwork,
+          account: mockAccount,
+          onSuccess: mockOnSuccess,
+        }),
+      );
+
+      await act(async () => {
+        await result.current.addToken(mockToken);
+      });
+
+      expect(mockBuildChangeTrustTx.mock.calls[0][0].fee).toBeUndefined();
+    });
+
     it("should successfully add an token trustline and call onComplete", async () => {
       const { result } = renderHook(() =>
         useManageTokens({

@@ -34,6 +34,11 @@ interface ManageTokenProps {
   network: NETWORKS;
   onSuccess?: () => void;
   token: TokenDetails | null;
+  /**
+   * The fee, in XLM, the add signs a trustline with: the one its sheet
+   * showed. Without one, the build reads the network's recommended fee.
+   */
+  fee?: string;
 }
 
 export const useManageToken = ({
@@ -43,6 +48,7 @@ export const useManageToken = ({
   network,
   onSuccess,
   token,
+  fee,
 }: ManageTokenProps) => {
   const {
     addToken: addTokenAction,
@@ -96,12 +102,13 @@ export const useManageToken = ({
       name,
       tokenCode: code,
       tokenType: type,
+      fee,
     });
 
     if (bottomSheetRefAdd) {
       bottomSheetRefAdd.current?.dismiss();
     }
-  }, [token, addTokenAction, bottomSheetRefAdd, network]);
+  }, [token, addTokenAction, bottomSheetRefAdd, network, fee]);
 
   const removeToken = useCallback(async () => {
     if (!token) {

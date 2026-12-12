@@ -92,14 +92,23 @@ type AmountCardCommonProps = {
    *  existing Send/Swap caller is unchanged. */
   isLocked?: boolean;
   /** Ignores input for a while without changing how the card looks: the
-   *  amount can't be edited and the picker chip and $↔token toggle don't
-   *  respond. For while the screen builds the transaction for Review.
-   *  Additive -- defaults to false. */
+   *  amount can't be edited and the picker chip, the $↔token toggle and the
+   *  available-balance button don't respond. For while the screen builds the
+   *  transaction for Review. Additive -- defaults to false. */
   disabled?: boolean;
   pickerTestID?: string;
   testID?: string;
   /** Shown on the right of the label row. Hidden when null/undefined. */
   availableBalanceText?: string | null;
+  /** Makes the whole available-balance text, with an amber info icon after
+   *  it, a button that explains the balance: a withdrawal's limited
+   *  liquidity. Additive -- without it the text stays plain, as for every
+   *  existing Send/Swap caller. */
+  onAvailableBalancePress?: () => void;
+  /** Rendered last in the card, under the fiat (secondary amount) row: a
+   *  status line about the amount, such as a withdrawal's "temporarily
+   *  limited". Additive -- nothing by default. */
+  belowFiatContent?: React.ReactNode;
 };
 
 type AmountCardEditableProps = AmountCardCommonProps & {
@@ -159,31 +168,69 @@ const CardShell: React.FC<{
 const HeaderRow: React.FC<{
   label: string;
   availableBalanceText?: string | null;
-}> = ({ label, availableBalanceText }) => (
-  <View className="flex-row items-center justify-between gap-[12px]">
-    <Text sm medium secondary style={{ lineHeight: pxValue(20) }}>
-      {label}
+  onAvailableBalancePress?: () => void;
+  /** The card's: the available-balance button ignores presses. */
+  disabled?: boolean;
+  testID?: string;
+}> = ({
+  label,
+  availableBalanceText,
+  onAvailableBalancePress,
+  disabled,
+  testID,
+}) => {
+  const { themeColors } = useColors();
+
+  const balanceText = (
+    <Text
+      regular
+      secondary
+      numberOfLines={1}
+      textAlign="right"
+      style={{
+        fontSize: getAvailableBalanceFontSize(availableBalanceText),
+        // Balance line stays in a 20px band regardless of how small the font
+        // has to shrink — line-height is fixed, font-size is the only thing
+        // that scales.
+        lineHeight: pxValue(20),
+        flexShrink: 1,
+      }}
+    >
+      {availableBalanceText}
     </Text>
-    {!!availableBalanceText && (
-      <Text
-        regular
-        secondary
-        numberOfLines={1}
-        textAlign="right"
-        style={{
-          fontSize: getAvailableBalanceFontSize(availableBalanceText),
-          // Balance line stays in a 20px band regardless of how small the font
-          // has to shrink — line-height is fixed, font-size is the only thing
-          // that scales.
-          lineHeight: pxValue(20),
-          flexShrink: 1,
-        }}
-      >
-        {availableBalanceText}
+  );
+
+  return (
+    <View className="flex-row items-center justify-between gap-[12px]">
+      <Text sm medium secondary style={{ lineHeight: pxValue(20) }}>
+        {label}
       </Text>
-    )}
-  </View>
-);
+      {!!availableBalanceText &&
+        (onAvailableBalancePress ? (
+          <TouchableOpacity
+            onPress={onAvailableBalancePress}
+            disabled={disabled}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            className="flex-row items-center gap-[4px]"
+            style={{ flexShrink: 1 }}
+            testID={testID ? `${testID}-available-balance` : undefined}
+          >
+            {balanceText}
+            <Icon.InfoCircle
+              size={16}
+              color={themeColors.status.warning}
+              testID={
+                testID ? `${testID}-available-balance-info-icon` : undefined
+              }
+            />
+          </TouchableOpacity>
+        ) : (
+          balanceText
+        ))}
+    </View>
+  );
+};
 
 const PickerChip: React.FC<{
   token?: PricedBalance | Balance | Token;
@@ -261,6 +308,8 @@ const EditableAmountCard: React.FC<AmountCardEditableProps> = ({
   pickerTestID,
   testID,
   availableBalanceText,
+  onAvailableBalancePress,
+  belowFiatContent,
   converter,
   secondaryAmountText,
   hasUsdPrice,
@@ -356,7 +405,13 @@ const EditableAmountCard: React.FC<AmountCardEditableProps> = ({
 
   return (
     <CardShell testID={testID}>
-      <HeaderRow label={label} availableBalanceText={availableBalanceText} />
+      <HeaderRow
+        label={label}
+        availableBalanceText={availableBalanceText}
+        onAvailableBalancePress={onAvailableBalancePress}
+        disabled={disabled}
+        testID={testID}
+      />
 
       <View className="flex-row items-center justify-between">
         <TouchableOpacity
@@ -461,6 +516,8 @@ const EditableAmountCard: React.FC<AmountCardEditableProps> = ({
           </TouchableOpacity>
         )}
       </View>
+
+      {belowFiatContent}
     </CardShell>
   );
 };
@@ -477,6 +534,8 @@ const ReadOnlyAmountCard: React.FC<AmountCardReadOnlyProps> = ({
   pickerTestID,
   testID,
   availableBalanceText,
+  onAvailableBalancePress,
+  belowFiatContent,
   primaryAmount,
   secondaryAmount,
   placeholderActive,
@@ -488,7 +547,13 @@ const ReadOnlyAmountCard: React.FC<AmountCardReadOnlyProps> = ({
 
   return (
     <CardShell testID={testID}>
-      <HeaderRow label={label} availableBalanceText={availableBalanceText} />
+      <HeaderRow
+        label={label}
+        availableBalanceText={availableBalanceText}
+        onAvailableBalancePress={onAvailableBalancePress}
+        disabled={disabled}
+        testID={testID}
+      />
 
       <View className="flex-row items-center justify-between">
         {isAmountLoading ? (
@@ -552,6 +617,8 @@ const ReadOnlyAmountCard: React.FC<AmountCardReadOnlyProps> = ({
           </Text>
         </View>
       )}
+
+      {belowFiatContent}
     </CardShell>
   );
 };

@@ -7,6 +7,7 @@ import {
   BlendPoolPosition,
   BlendSupplyPosition,
 } from "config/blendTypes";
+import { WithdrawLiquidityRead } from "helpers/blendLiquidity";
 
 /** Mainnet's Fixed v2.1 pool: the one Earn offers on PUBLIC. */
 export const POOL_ID =
@@ -37,6 +38,8 @@ export const supplyRow = (
   name: `USDC:${USDC_ISSUER}`,
   decimals: 7,
   totalTokens: "5001223000",
+  collateralTokens: "3001223000",
+  plainSupplyTokens: "2000000000",
   usdValue: 500.12,
   apy: 0.1694,
   emissionsApr: 0.02,
@@ -129,3 +132,12 @@ export const pricedUsdcBalance = (amount: number) => ({
     currentPrice: new BigNumber(1),
   },
 });
+
+/**
+ * A liquidity read, in raw units: the app offers `availableRaw` of a pool
+ * that could pay `payableRaw`, the same amount unless a test sets it higher.
+ */
+export const liquidityRead = (
+  availableRaw: bigint,
+  payableRaw: bigint = availableRaw,
+): WithdrawLiquidityRead => ({ availableRaw, payableRaw });

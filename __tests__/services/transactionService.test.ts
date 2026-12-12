@@ -7,6 +7,7 @@ import {
   Address,
   Transaction,
   Operation,
+  SorobanDataBuilder,
   XdrLargeInt,
   xdr,
 } from "@stellar/stellar-sdk";
@@ -18,12 +19,22 @@ import { BigNumber } from "bignumber.js";
 import { BLEND_FIXED_POOL_IDS } from "config/blend";
 import { NETWORKS, mapNetworkToNetworkDetails } from "config/constants";
 import { TokenTypeWithCustomToken, type PricedBalance } from "config/types";
-import { BlendRequestType } from "helpers/blend";
+import {
+  BlendRequestType,
+  buildBlendRequestScVal,
+  getBlendContractErrorCode,
+  getBlendWithdrawRequests,
+} from "helpers/blend";
+import {
+  BlendWithdrawAuthMismatchError,
+  assertBlendWithdrawAuth,
+} from "helpers/blendWithdrawGuard";
 import { analytics } from "services/analytics";
 import * as backend from "services/backend";
 import { stellarSdkServer } from "services/stellar";
 import {
   buildBlendDepositTransaction,
+  buildBlendWithdrawTransaction,
   buildPaymentTransaction,
   buildSendCollectibleTransaction,
   BuildSendCollectibleParams,
@@ -867,11 +878,93 @@ describe("validateSwapTransactionParams", () => {
   });
 });
 
+const rootFor = (builtXdr: string) => {
+  const tx = TransactionBuilder.fromXDR(
+    builtXdr,
+    Networks.PUBLIC,
+  ) as Transaction;
+  const op = tx.operations[0] as Operation.InvokeHostFunction;
+  const invokeArgs = xdr.expectUnionVariant(
+    op.func,
+    "hostFunctionTypeInvokeContract",
+  ).invokeContract;
+  return { tx, invokeArgs };
+};
+
+// What simulation returns for a built Blend submit: the built call plus
+// `authCount` source-account auth entries, each authorizing that call, and
+// the resources a mainnet withdrawal declared when it ran out of
+// instructions, their resource fee added to the fee.
+const prepareFrom = (builtXdr: string, authCount: number) => {
+  const { tx, invokeArgs } = rootFor(builtXdr);
+  const auth = Array.from(
+    { length: authCount },
+    () =>
+      new xdr.SorobanAuthorizationEntry({
+        credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
+        rootInvocation: new xdr.SorobanAuthorizedInvocation({
+          function:
+            xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
+              invokeArgs,
+            ),
+          subInvocations: [],
+        }),
+      }),
+  );
+  return new TransactionBuilder(new Account(tx.source, "1000"), {
+    fee: tx.fee,
+    networkPassphrase: Networks.PUBLIC,
+    timebounds: { minTime: 0, maxTime: 0 },
+    sorobanData: new SorobanDataBuilder()
+      .setResources(1855858, 144, 1080)
+      .setResourceFee(17974)
+      .build(),
+  })
+    .addOperation(
+      Operation.invokeHostFunction({
+        func: xdr.HostFunction.hostFunctionTypeInvokeContract(invokeArgs),
+        auth,
+      }),
+    )
+    .build()
+    .toXDR();
+};
+
+const simulateWithAuthCount = (authCount: number) =>
+  (backend.simulateTransaction as jest.Mock).mockImplementation(
+    ({ xdr: builtXdr }: { xdr: string }) =>
+      Promise.resolve({
+        preparedTransaction: prepareFrom(builtXdr, authCount),
+        simulationResponse: { minResourceFee: "17974" },
+      }),
+  );
+
+// The XDR to sign declares the simulated 1,855,858 instructions and 17,974
+// stroops of resource fee plus 15%, rounded up, and the fee shown and checked
+// is that resource fee.
+const expectMarginedResources = ({
+  preparedXdr,
+  minResourceFee,
+}: Awaited<ReturnType<typeof buildBlendDepositTransaction>>) => {
+  const prepared = TransactionBuilder.fromXdr(
+    preparedXdr,
+    Networks.PUBLIC,
+  ) as Transaction;
+  const { sorobanData } = xdr.expectUnionVariant(
+    prepared.tx.ext,
+    "sorobanData",
+  );
+  expect(sorobanData.resources.instructions).toBe(2134237);
+  expect(sorobanData.resourceFee).toBe(BigInt(20671));
+  // The 100-stroop inclusion fee plus the new resource fee.
+  expect(prepared.fee).toBe("20771");
+  expect(minResourceFee).toBe("20671");
+};
+
 describe("buildBlendDepositTransaction", () => {
   const USDC_SAC = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
   const SENDER = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
   const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
-  const mockPreparedXdr = "mock_prepared_blend_xdr";
 
   const baseParams = {
     senderAddress: SENDER,
@@ -886,10 +979,7 @@ describe("buildBlendDepositTransaction", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    (backend.simulateTransaction as jest.Mock).mockResolvedValue({
-      preparedTransaction: mockPreparedXdr,
-      simulationResponse: { minResourceFee: "546395" },
-    });
+    simulateWithAuthCount(1);
   });
 
   it("rejects a deposit with no pool chosen", async () => {
@@ -935,8 +1025,7 @@ describe("buildBlendDepositTransaction", () => {
   it("submits a SupplyCollateral request against the allowlisted pool with the scaled amount", async () => {
     const result = await buildBlendDepositTransaction(baseParams);
 
-    expect(result.preparedXdr).toBe(mockPreparedXdr);
-    expect(result.minResourceFee).toBe("546395");
+    expectMarginedResources(result);
 
     const parsedTx = TransactionBuilder.fromXdr(
       result.xdr,
@@ -1052,18 +1141,21 @@ describe("buildBlendDepositTransaction", () => {
     expect(parsedTx.timeBounds?.maxTime).toBe(String(serverMaxTime));
   });
 
-  it("returns minResourceFee as null when the simulation response omits it", async () => {
-    (backend.simulateTransaction as jest.Mock).mockResolvedValue({
-      preparedTransaction: mockPreparedXdr,
-      simulationResponse: {},
-    });
+  it("takes the resource fee from the prepared transaction, not the simulation response", async () => {
+    // A figure other than the envelope's 17,974, so reading or scaling it
+    // can't pass for the envelope's own.
+    (backend.simulateTransaction as jest.Mock).mockImplementation(
+      ({ xdr: builtXdr }: { xdr: string }) =>
+        Promise.resolve({
+          preparedTransaction: prepareFrom(builtXdr, 1),
+          simulationResponse: { minResourceFee: "546395" },
+        }),
+    );
 
     const result = await buildBlendDepositTransaction(baseParams);
 
-    // A missing minResourceFee is left unknown (null), never coerced to "0" —
-    // a zero resource fee would understate the real cost and is
-    // indistinguishable from a genuine zero.
-    expect(result.minResourceFee).toBeNull();
+    // What the signed transaction declares, margin included.
+    expect(result.minResourceFee).toBe("20671");
   });
 
   it("throws a plain error when simulation succeeds with no prepared transaction", async () => {
@@ -1073,7 +1165,111 @@ describe("buildBlendDepositTransaction", () => {
     });
 
     await expect(buildBlendDepositTransaction(baseParams)).rejects.toThrow(
-      /simulate/i,
+      "Failed to simulate the Blend deposit",
+    );
+  });
+});
+
+describe("buildBlendWithdrawTransaction", () => {
+  const USDC_SAC = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
+  const SENDER = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
+  const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
+
+  const baseParams = {
+    senderAddress: SENDER,
+    poolId: POOL_ID,
+    assetId: USDC_SAC,
+    amountRaw: BigInt(301),
+    totalRaw: BigInt(500),
+    collateralRaw: BigInt(300),
+    plainRaw: BigInt(200),
+    network: NETWORKS.PUBLIC,
+    transactionFee: "0.00001",
+    transactionTimeout: 180,
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    simulateWithAuthCount(1);
+  });
+
+  it("simulates one submit on the pool with the requests derived from the buckets", async () => {
+    const result = await buildBlendWithdrawTransaction(baseParams);
+
+    expectMarginedResources(result);
+    // The build ran the guard on the margined XDR; it holds there.
+    expect(() =>
+      assertBlendWithdrawAuth({
+        builtXdr: result.xdr,
+        preparedXdr: result.preparedXdr,
+        networkPassphrase: Networks.PUBLIC,
+        poolId: POOL_ID,
+        publicKey: SENDER,
+      }),
+    ).not.toThrow();
+
+    const sent = (backend.simulateTransaction as jest.Mock).mock.calls[0][0]
+      .xdr as string;
+    const { tx, invokeArgs } = rootFor(sent);
+    expect(tx.operations).toHaveLength(1);
+    expect(invokeArgs.functionName.toString()).toBe("submit");
+    expect(Address.fromScAddress(invokeArgs.contractAddress).toString()).toBe(
+      POOL_ID,
+    );
+
+    const user = new Address(SENDER).toScVal().toXdr("base64");
+    expect(invokeArgs.args.slice(0, 3).map((a) => a.toXdr("base64"))).toEqual([
+      user,
+      user,
+      user,
+    ]);
+
+    const requestVals = xdr.expectUnionVariant(
+      invokeArgs.args[3],
+      "scvVec",
+    ).vec!;
+    expect(requestVals).toHaveLength(2);
+    expect(requestVals.map((v) => v.toXdr("base64"))).toEqual(
+      getBlendWithdrawRequests(baseParams).map((request) =>
+        buildBlendRequestScVal({
+          assetId: USDC_SAC,
+          amount: request.amount.toString(),
+          requestType: request.requestType,
+        }).toXdr("base64"),
+      ),
+    );
+  });
+
+  it("rejects with a message getBlendContractErrorCode reads when the pool refuses", async () => {
+    (backend.simulateTransaction as jest.Mock).mockRejectedValue({
+      message: "Request failed with status code 400",
+      status: 400,
+      isNetworkError: false,
+      data: `Error: Error - simulation incorrect: ${JSON.stringify({
+        error: "HostError: Error(Contract, #1207)\n\nEvent log",
+      })}\n    at assembleTransaction (/app/x.js:1:1)`,
+    });
+
+    const error = await buildBlendWithdrawTransaction(baseParams).catch(
+      (e: Error) => e,
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect(getBlendContractErrorCode((error as Error).message)).toBe(1207);
+  });
+
+  it("rejects a prepared response with two auth entries", async () => {
+    simulateWithAuthCount(2);
+
+    await expect(buildBlendWithdrawTransaction(baseParams)).rejects.toThrow(
+      BlendWithdrawAuthMismatchError,
+    );
+  });
+
+  it("rejects a prepared response with no auth entries", async () => {
+    simulateWithAuthCount(0);
+
+    await expect(buildBlendWithdrawTransaction(baseParams)).rejects.toThrow(
+      BlendWithdrawAuthMismatchError,
     );
   });
 });

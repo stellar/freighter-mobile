@@ -28,6 +28,13 @@ export interface PositionTokenRow {
   decimals: number | null;
   /** Display units, already scaled by `decimals`; null when that is unknown. */
   suppliedTokens: string | null;
+  /**
+   * The collateral and plain-supply parts of `suppliedTokens`, in display
+   * units. They read "0" while the decimals are unknown, which is when
+   * `suppliedTokens` is null.
+   */
+  collateralTokens: string;
+  plainSupplyTokens: string;
   suppliedUsd: number | null;
   /** Supply interest rate, without emissions; null when genuinely unknown. */
   apy: number | null;
@@ -169,6 +176,10 @@ export const toPositionTokenRows = ({
         isNative,
         decimals,
         suppliedTokens: toDisplayTokens(row.totalTokens, decimals),
+        collateralTokens:
+          toDisplayTokens(row.collateralTokens, decimals) ?? "0",
+        plainSupplyTokens:
+          toDisplayTokens(row.plainSupplyTokens, decimals) ?? "0",
         suppliedUsd: row.usdValue,
         // Interest only: BLND emissions are left out, as everywhere in Earn.
         apy: row.apy,

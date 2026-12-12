@@ -5,6 +5,7 @@ import CustomNavigationHeader from "components/layout/CustomNavigationHeader";
 import {
   EarnAmountScreen,
   EarnTokenPickerScreen,
+  EarnWithdrawAmountScreen,
 } from "components/screens/EarnScreen/screens";
 import { EARN_ROUTES, EarnStackParamList } from "config/routes";
 import { useEarnStore } from "ducks/earn";
@@ -91,6 +92,22 @@ export const EarnStackNavigator = () => {
               variant="close"
               onPress={() => navigation.getParent()?.goBack()}
               testID="earn-amount-close"
+            />
+          ),
+        })}
+      />
+      <EarnStack.Screen
+        name={EARN_ROUTES.EARN_WITHDRAW_AMOUNT_SCREEN}
+        component={EarnWithdrawAmountScreen}
+        // Opened from a position's Withdraw, alone in the stack: the X leaves
+        // Earn, as the amount screen's does.
+        options={({ navigation }) => ({
+          ...getScreenOptionsWithCustomHeader(t("earnWithdraw.withdraw")),
+          headerLeft: () => (
+            <CustomHeaderButton
+              variant="close"
+              onPress={() => navigation.getParent()?.goBack()}
+              testID="earn-withdraw-close"
             />
           ),
         })}

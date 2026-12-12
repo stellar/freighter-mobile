@@ -53,6 +53,11 @@ describe("dev defaults", () => {
     expect(useRemoteConfigStore.getState().earn_deposit).toBe(true);
     expect(useRemoteConfigStore.getState().positions_enabled).toBe(true);
   });
+
+  it("turns Withdraw ON in dev while the Positions withdraw is in review", () => {
+    // Withdraw goes back OFF before it merges, so main keeps it fail-closed.
+    expect(useRemoteConfigStore.getState().earn_withdraw).toBe(true);
+  });
 });
 
 describe("production defaults", () => {
@@ -83,6 +88,8 @@ describe("production defaults", () => {
         expect(store.getState().earn_deposit).toBe(false);
         // So does Home's Positions tab.
         expect(store.getState().positions_enabled).toBe(false);
+        // And a position's Withdraw.
+        expect(store.getState().earn_withdraw).toBe(false);
         // Proves the production branch was read: swap is ON in dev and
         // follows isAndroid (mocked false) in production.
         expect(store.getState().swap_enabled).toBe(false);
@@ -307,6 +314,25 @@ describe("remoteConfig duck", () => {
       });
 
       expect(result.current.positions_enabled).toBe(true);
+    });
+
+    it("turns earn_withdraw on when the variant is on", async () => {
+      act(() => {
+        useRemoteConfigStore.setState({ earn_withdraw: false });
+      });
+      const mockClient = createMockExperimentClient();
+      mockClient.all.mockReturnValue({
+        earn_withdraw: { value: "on" },
+      });
+      mockGetExperimentClient.mockReturnValue(mockClient);
+
+      const { result } = renderHook(() => useRemoteConfigStore());
+
+      await act(async () => {
+        await result.current.fetchFeatureFlags();
+      });
+
+      expect(result.current.earn_withdraw).toBe(true);
     });
 
     it("should update only specific flags when variants are returned", async () => {

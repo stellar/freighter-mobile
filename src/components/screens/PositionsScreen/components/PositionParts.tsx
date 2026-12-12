@@ -101,14 +101,16 @@ export const PositionFigures: React.FC<{
 };
 
 /**
- * One token line: its icon, its name with an optional green line under it,
- * and a value over the token amount on the right. A card by default; a
- * button when it opens something.
+ * One token line: its icon, its name with an optional line under it (green
+ * unless `subtitleColor` says otherwise), and a value over the token amount
+ * on the right. A card by default; a button when it opens something.
  */
 export const PositionTokenLine: React.FC<{
   icon: React.ReactNode;
   name: string;
   subtitle?: string;
+  /** The subtitle's colour, e.g. amber for a warning; green by default. */
+  subtitleColor?: string;
   value: string;
   /** The value's colour and weight, as the earnings line's green +$. */
   valueColor?: string;
@@ -127,6 +129,7 @@ export const PositionTokenLine: React.FC<{
   icon,
   name,
   subtitle,
+  subtitleColor,
   value,
   valueColor,
   isValueEmphasized = false,
@@ -151,7 +154,7 @@ export const PositionTokenLine: React.FC<{
             <Text
               sm
               medium
-              color={themeColors.green[11]}
+              color={subtitleColor ?? themeColors.green[11]}
               numberOfLines={1}
               style={tightLineHeight("sm")}
               testID={testID ? `${testID}-subtitle` : undefined}

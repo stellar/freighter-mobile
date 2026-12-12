@@ -1,9 +1,20 @@
 import { fireEvent, waitFor } from "@testing-library/react-native";
+import {
+  findMockSheet,
+  resetMockSheets,
+} from "__tests__/support/bottomSheetMock";
+import { sacTransferTransactionXdr } from "__tests__/support/sacTransferFixtures";
 import { EarnDepositDetailsBottomSheet } from "components/screens/EarnScreen/components/EarnDepositDetailsBottomSheet";
+import SignTransactionDetailsBottomSheet from "components/screens/SignTransactionDetails/components/SignTransactionDetailsBottomSheet";
+import { AnalyticsEvent } from "config/analyticsConfig";
 import { NETWORKS } from "config/constants";
 import { useAuthenticationStore } from "ducks/auth";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
+
+jest.mock("components/BottomSheet", () =>
+  jest.requireActual("__tests__/support/bottomSheetMock"),
+);
 
 const mockGetTransactionDetails = jest.fn();
 jest.mock("services/stellar", () => ({
@@ -38,6 +49,7 @@ const renderSheet = (
 describe("EarnDepositDetailsBottomSheet", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    resetMockSheets();
     useAuthenticationStore.setState({ network: NETWORKS.PUBLIC });
     mockGetTransactionDetails.mockResolvedValue(null);
   });
@@ -138,4 +150,27 @@ describe("EarnDepositDetailsBottomSheet", () => {
       expect.stringContaining(`/tx/${HASH}`),
     );
   });
+
+  // Each record's full transaction is its own flow's view, so opening a
+  // withdrawal's never counts as a deposit's.
+  it.each([
+    ["deposit", AnalyticsEvent.VIEW_EARN_TRANSACTION_DETAILS],
+    ["withdraw", AnalyticsEvent.VIEW_EARN_WITHDRAW_TRANSACTION_DETAILS],
+  ] as const)(
+    "tracks a %s's full transaction as its own view",
+    (type, view) => {
+      const { getByTestId } = renderSheet({
+        type,
+        transactionXdr: sacTransferTransactionXdr(),
+      });
+
+      fireEvent.press(getByTestId(`earn-${type}-details-transaction-details`));
+
+      const detailsSheet = findMockSheet(SignTransactionDetailsBottomSheet);
+      expect(detailsSheet?.ref.present).toHaveBeenCalledTimes(1);
+      expect(
+        (detailsSheet?.props as Record<string, unknown>).analyticsEvent,
+      ).toBe(view);
+    },
+  );
 });
