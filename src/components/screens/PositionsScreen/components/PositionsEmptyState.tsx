@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import { EmptyState } from "components/EmptyState";
 import { formatRate } from "components/screens/EarnScreen/helpers";
 import { Button } from "components/sds/Button";
@@ -24,10 +25,11 @@ interface PositionsEmptyStateProps {
  * Collectibles show theirs, with an "Earn up to" row.
  *
  * "Earn up to" is what the wallet's own tokens would earn in a year, each at
- * its rate in the pool Earn deposits into. With none of them held it falls
- * back to that pool's best rate, and with neither figure known the row is
- * left out. With deposits off the card stays, without its button: it
- * informs, it doesn't offer.
+ * its rate in the pool Earn deposits into, when that comes to $1.00 or more.
+ * Under $1.00, or with none of them held, it shows that pool's best rate
+ * instead; the dollar figure under $1.00 only when the rate isn't known. With
+ * neither figure known the row is left out. With deposits off the card
+ * stays, without its button: it informs, it doesn't offer.
  */
 export const PositionsEmptyState: React.FC<PositionsEmptyStateProps> = ({
   projectedUsd,
@@ -38,6 +40,9 @@ export const PositionsEmptyState: React.FC<PositionsEmptyStateProps> = ({
   const { t } = useAppTranslation();
   const { themeColors } = useColors();
   const hasProjection = projectedUsd !== null || bestApy !== null;
+  const showsUsd =
+    projectedUsd !== null &&
+    (bestApy === null || new BigNumber(projectedUsd).gte(1));
 
   const projection = hasProjection ? (
     <View
@@ -67,9 +72,7 @@ export const PositionsEmptyState: React.FC<PositionsEmptyStateProps> = ({
           testID="positions-empty-projection-figure"
         >
           {`${
-            projectedUsd !== null
-              ? formatFiatAmount(projectedUsd)
-              : formatRate(bestApy)
+            showsUsd ? formatFiatAmount(projectedUsd) : formatRate(bestApy)
           } /`}
         </Text>
         <Text sm medium secondary style={tightLineHeight("sm")}>
