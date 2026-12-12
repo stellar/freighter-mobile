@@ -514,8 +514,10 @@ describe("EarnAmountScreen", () => {
 
       const { getByTestId } = renderScreen();
 
-      await fireEvent.press(getByTestId("earn-amount-cta"));
-      await Promise.resolve();
+      await act(async () => {
+        fireEvent.press(getByTestId("earn-amount-cta"));
+        await Promise.resolve();
+      });
 
       // eslint-disable-next-line no-underscore-dangle
       const [feeSheet] = globalThis.__earnAmountMockSheetRefs;
@@ -543,9 +545,11 @@ describe("EarnAmountScreen", () => {
 
       const { getByTestId } = renderScreen();
 
-      await fireEvent.press(getByTestId("earn-amount-cta"));
-      await Promise.resolve();
-      await Promise.resolve();
+      await act(async () => {
+        fireEvent.press(getByTestId("earn-amount-cta"));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
 
       // eslint-disable-next-line no-underscore-dangle
       const [feeSheet] = globalThis.__earnAmountMockSheetRefs;
@@ -571,9 +575,11 @@ describe("EarnAmountScreen", () => {
 
       const { getByTestId } = renderScreen();
 
-      await fireEvent.press(getByTestId("earn-amount-cta"));
-      await Promise.resolve();
-      await Promise.resolve();
+      await act(async () => {
+        fireEvent.press(getByTestId("earn-amount-cta"));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
 
       expect(mockSimulate).toHaveBeenCalledTimes(1);
       // eslint-disable-next-line no-underscore-dangle
@@ -764,9 +770,11 @@ describe("EarnAmountScreen", () => {
 
       const { getByTestId } = renderScreen();
 
-      await fireEvent.press(getByTestId("earn-amount-cta"));
-      await Promise.resolve();
-      await Promise.resolve();
+      await act(async () => {
+        fireEvent.press(getByTestId("earn-amount-cta"));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
 
       // eslint-disable-next-line no-underscore-dangle
       const [feeSheet, reviewSheet] = globalThis.__earnAmountMockSheetRefs;
@@ -792,9 +800,11 @@ describe("EarnAmountScreen", () => {
 
       const { getByTestId } = renderScreen();
 
-      await fireEvent.press(getByTestId("earn-amount-cta"));
-      await Promise.resolve();
-      await Promise.resolve();
+      await act(async () => {
+        fireEvent.press(getByTestId("earn-amount-cta"));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
 
       // eslint-disable-next-line no-underscore-dangle
       const [feeSheet, reviewSheet] = globalThis.__earnAmountMockSheetRefs;
@@ -826,9 +836,11 @@ describe("EarnAmountScreen", () => {
 
       const { getByTestId } = renderScreen();
 
-      await fireEvent.press(getByTestId("earn-amount-cta"));
-      await Promise.resolve();
-      await Promise.resolve();
+      await act(async () => {
+        fireEvent.press(getByTestId("earn-amount-cta"));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
 
       // eslint-disable-next-line no-underscore-dangle
       const [feeSheet, reviewSheet] = globalThis.__earnAmountMockSheetRefs;
@@ -853,9 +865,11 @@ describe("EarnAmountScreen", () => {
 
       const { getByTestId } = renderScreen();
 
-      await fireEvent.press(getByTestId("earn-amount-cta"));
-      await Promise.resolve();
-      await Promise.resolve();
+      await act(async () => {
+        fireEvent.press(getByTestId("earn-amount-cta"));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
 
       // eslint-disable-next-line no-underscore-dangle
       const [, reviewSheet] = globalThis.__earnAmountMockSheetRefs;
@@ -880,9 +894,11 @@ describe("EarnAmountScreen", () => {
 
       const { getByTestId } = renderScreen();
 
-      await fireEvent.press(getByTestId("earn-amount-cta"));
-      await Promise.resolve();
-      await Promise.resolve();
+      await act(async () => {
+        fireEvent.press(getByTestId("earn-amount-cta"));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
 
       // eslint-disable-next-line no-underscore-dangle
       const [, reviewSheet] = globalThis.__earnAmountMockSheetRefs;
@@ -1192,9 +1208,11 @@ describe("EarnAmountScreen", () => {
 
       const { getByTestId } = renderScreen();
 
-      await fireEvent.press(getByTestId("earn-amount-cta"));
-      await Promise.resolve();
-      await Promise.resolve();
+      await act(async () => {
+        fireEvent.press(getByTestId("earn-amount-cta"));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
 
       expect(mockSimulate).toHaveBeenCalledTimes(1);
       // eslint-disable-next-line no-underscore-dangle
@@ -1207,9 +1225,11 @@ describe("EarnAmountScreen", () => {
 
       const { getByTestId } = renderScreen();
 
-      await fireEvent.press(getByTestId("earn-amount-cta"));
-      await Promise.resolve();
-      await Promise.resolve();
+      await act(async () => {
+        fireEvent.press(getByTestId("earn-amount-cta"));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
 
       expect(mockSimulate).toHaveBeenCalledTimes(1);
       // eslint-disable-next-line no-underscore-dangle
@@ -1337,8 +1357,10 @@ describe("EarnAmountScreen", () => {
       });
 
       const { getByTestId } = renderScreen();
-      await fireEvent.press(getByTestId("earn-amount-cta"));
-      await Promise.resolve();
+      await act(async () => {
+        fireEvent.press(getByTestId("earn-amount-cta"));
+        await Promise.resolve();
+      });
 
       expect(mockSimulate).toHaveBeenCalledWith(
         expect.objectContaining({ decimals: 7 }),
@@ -1351,8 +1373,10 @@ describe("EarnAmountScreen", () => {
       const { queryByTestId } = renderScreen();
       const cta = queryByTestId("earn-amount-cta");
       if (cta) {
-        await fireEvent.press(cta);
-        await Promise.resolve();
+        await act(async () => {
+          fireEvent.press(cta);
+          await Promise.resolve();
+        });
       }
 
       expect(mockSimulate).not.toHaveBeenCalled();
@@ -1437,9 +1461,11 @@ describe("EarnAmountScreen", () => {
     it("shows Review the amount the deposit was built with, even after the field changes", async () => {
       const { getByTestId, rerender } = renderScreen();
 
-      await fireEvent.press(getByTestId("earn-amount-cta"));
-      await Promise.resolve();
-      await Promise.resolve();
+      await act(async () => {
+        fireEvent.press(getByTestId("earn-amount-cta"));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
 
       setTokenAmount("5");
       rerenderScreen(rerender);
@@ -1474,9 +1500,11 @@ describe("EarnAmountScreen", () => {
 
     it("rebuilds a settings change with the reviewed amount, from a sheet without a memo", async () => {
       const { getByTestId, rerender } = renderScreen();
-      await fireEvent.press(getByTestId("earn-amount-cta"));
-      await Promise.resolve();
-      await Promise.resolve();
+      await act(async () => {
+        fireEvent.press(getByTestId("earn-amount-cta"));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
 
       setTokenAmount("5");
       rerenderScreen(rerender);
@@ -1496,9 +1524,11 @@ describe("EarnAmountScreen", () => {
     // the balance Review showed.
     it("confirms with the reviewed amount and the deposited balance", async () => {
       const { getByTestId, rerender } = renderScreen();
-      await fireEvent.press(getByTestId("earn-amount-cta"));
-      await Promise.resolve();
-      await Promise.resolve();
+      await act(async () => {
+        fireEvent.press(getByTestId("earn-amount-cta"));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
 
       setTokenAmount("5");
       rerenderScreen(rerender);
@@ -1591,9 +1621,11 @@ describe("EarnAmountScreen", () => {
 
     const openReviewAndSaveFee = async (fee: string) => {
       const utils = renderScreen();
-      await fireEvent.press(utils.getByTestId("earn-amount-cta"));
-      await Promise.resolve();
-      await Promise.resolve();
+      await act(async () => {
+        fireEvent.press(utils.getByTestId("earn-amount-cta"));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
       // eslint-disable-next-line no-underscore-dangle
       const [, reviewSheet] = globalThis.__earnAmountMockSheetRefs;
       expect(reviewSheet.present).toHaveBeenCalledTimes(1);

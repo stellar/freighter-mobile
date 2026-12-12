@@ -23,6 +23,7 @@ import {
 import { Token } from "config/types";
 import { useSwapStore } from "ducks/swap";
 import { useTransactionBuilderStore } from "ducks/transactionBuilder";
+import { useVerifiedTokensStore } from "ducks/verifiedTokens";
 // mockBalances isn't typed as Balance[], so the token shapes below are cast
 // to line up with this predicate's signature.
 import { isNativeToken } from "helpers/assetIdentity";
@@ -309,6 +310,14 @@ jest.mock("components/screens/SwapScreen/hooks/useSwapPathFinding", () => ({
   useSwapPathFinding: (...args: unknown[]) => mockUseSwapPathFinding(...args),
 }));
 
+// The OS reduced-motion query resolves after these synchronous tests end, an
+// update outside act. Motion plays no part here, so the hook stays on its
+// starting value (motion reduced), the one these tests always rendered with.
+jest.mock("hooks/useIsReduceMotionEnabled", () => ({
+  __esModule: true,
+  default: () => true,
+}));
+
 // Default mocks for the Trending list infrastructure. Tests can override the
 // useSwapTokenLookup return via the helper below.
 type TrendingFixture = {
@@ -436,6 +445,11 @@ describe("SwapAmountScreen", () => {
     setSwapStoreState({});
     mockBalancesListReturn();
     hydrateBalancesStore();
+    // The Route row reads the verified-token cache in an effect that would
+    // settle after these synchronous tests end, an update outside act. A
+    // cache that never answers leaves the Route row on no token lists, as
+    // an empty cache does.
+    useVerifiedTokensStore.setState({ readCache: () => new Promise(() => {}) });
     mockScanToken.mockReset();
     mockScanToken.mockResolvedValue({ result_type: "Benign" });
   });

@@ -21,6 +21,7 @@ import { descriptorAsPathBalance, swapPairKey, useSwapStore } from "ducks/swap";
 import { useSwapSettingsStore } from "ducks/swapSettings";
 import { useTokenIconsStore } from "ducks/tokenIcons";
 import { useTransactionBuilderStore } from "ducks/transactionBuilder";
+import { useVerifiedTokensStore } from "ducks/verifiedTokens";
 import { formatFiatAmount, formatTokenForDisplay } from "helpers/formatAmount";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
@@ -269,6 +270,16 @@ const makeOption = (code: string, total = "0") => ({
 describe("EarnTokenPickerScreen", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    // The real icon lookup for "Other supported tokens" asks testnet Horizon
+    // for each issuer and logs after the test has ended.
+    useTokenIconsStore.setState({
+      fetchIconUrl: jest.fn(() => Promise.resolve({} as never)),
+    });
+    // The swap's Route row reads the verified-token cache in an effect that
+    // would settle after these synchronous tests end, an update outside act.
+    // A cache that never answers leaves the Route row on no token lists, as
+    // an empty cache does.
+    useVerifiedTokensStore.setState({ readCache: () => new Promise(() => {}) });
     // eslint-disable-next-line no-underscore-dangle
     globalThis.__earnTokenPickerMockSheets = [];
     mockNavigation = { navigate: jest.fn(), goBack: jest.fn() };
@@ -335,7 +346,9 @@ describe("EarnTokenPickerScreen", () => {
         expect.objectContaining({ screen_name: "earn_intro" }),
       );
       expect(usePreferencesStore.getState().hasSeenEarnIntro).toBe(false);
-      useEarnStore.getState().resetEarn();
+      act(() => {
+        useEarnStore.getState().resetEarn();
+      });
     });
 
     it("reports earn_select_token when it opens on the picker", () => {
@@ -816,9 +829,7 @@ describe("EarnTokenPickerScreen", () => {
     });
 
     it("looks up each one by its classic code and issuer", () => {
-      const fetchIconUrl = jest.fn(() => Promise.resolve({} as never));
-      const original = useTokenIconsStore.getState().fetchIconUrl;
-      useTokenIconsStore.setState({ fetchIconUrl });
+      const { fetchIconUrl } = useTokenIconsStore.getState();
       mockUseEarnTokens.supported = [
         {
           ...makeOption("EURC"),
@@ -841,7 +852,6 @@ describe("EarnTokenPickerScreen", () => {
         },
         network: "TESTNET",
       });
-      useTokenIconsStore.setState({ fetchIconUrl: original });
     });
   });
 
