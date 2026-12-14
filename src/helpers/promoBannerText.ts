@@ -5,6 +5,10 @@ import en from "i18n/locales/en/translations.json";
 const WALLET_NAMESPACE = "translations";
 const SOURCE_LANGUAGE = "en";
 
+// Ids the development preview registers its banner under. No flag can have
+// one, since a flag's id holds no dot.
+export const PREVIEW_ID_PREFIX = "preview.";
+
 // The languages each registered banner has a bundle for, so the bundles can
 // be removed when the banner goes away.
 const registered = new Map<string, string[]>();
@@ -62,7 +66,11 @@ export const syncBannerTranslations = (
 ): void => {
   const liveIds = new Set(banners.map((banner) => banner.id));
   [...registered.keys()]
-    .filter((bannerId) => !liveIds.has(bannerId))
+    // A banner in the development preview is not a live one, and stays.
+    .filter(
+      (bannerId) =>
+        !liveIds.has(bannerId) && !bannerId.startsWith(PREVIEW_ID_PREFIX),
+    )
     .forEach(unregisterBannerTranslations);
   banners.forEach(registerBannerTranslations);
 };

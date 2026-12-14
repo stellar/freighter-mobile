@@ -1358,6 +1358,27 @@
       "swapPathForceDisabled": "Forçar Falha de Caminho",
       "clearAll": "Limpar Todas as Falhas"
     },
+    "bannerPreview": {
+      "title": "Prévia de Banner Remoto",
+      "description": "Cole o payload de uma flag promo_banner para verificá-lo e desenhar o cartão e a página (apenas DEV)",
+      "idPlaceholder": "Id do banner, ex.: ethena",
+      "payloadPlaceholder": "JSON do payload",
+      "check": "Verificar Payload",
+      "clear": "Limpar",
+      "valid": "O payload é válido.",
+      "invalid": "O payload foi rejeitado:",
+      "unsupportedVersion": "Esta versão não conhece o schema_version do payload, então ocultaria o banner sem alerta.",
+      "size": "Tamanho: {{bytes}} de {{limit}} bytes",
+      "sizeOverLimit": "Tamanho: {{bytes}} de {{limit}} bytes. Acima do limite.",
+      "language": "Idioma da prévia",
+      "missingTranslations": "{{language}}: {{total}} textos sem tradução",
+      "allTranslated": "{{language}}: todos os textos estão traduzidos",
+      "card": "Cartão",
+      "openPage": "Abrir Prévia da Página",
+      "noPage": "Este banner não tem página. Um toque executa a ação: {{destination}}",
+      "actionAlertTitle": "Ação do banner",
+      "actionAlertMessage": "{{ctaId}} abriria {{destination}}"
+    },
     "muxedContractSimulationStub": {
       "title": "Stub da Simulação para Endereço W",
       "description": "Pula a simulação no backend para envios a um endereço de contrato muxed (W), para que a revisão abra com a transação não simulada. Ela não pode ser enviada (apenas DEV)",
