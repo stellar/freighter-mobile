@@ -1,4 +1,5 @@
 import { NATIVE_TOKEN_CODE } from "config/constants";
+import { isRequirementMet } from "helpers/bannerRequirements";
 import { BannerAction, BannerRequirement } from "helpers/promoBanner";
 
 // What a swap started from a banner reports as its `source`.
@@ -97,8 +98,7 @@ export const getBannerActionDestination = (action: BannerAction): string => {
 
 /**
  * The requirement an action declares that the account does not meet, or
- * null when it can run as it is. A trustline is met once the account holds
- * the asset, with any balance.
+ * null when it can run as it is. The kind's own rules decide.
  */
 export const getUnmetRequirement = (
   action: BannerAction,
@@ -108,5 +108,7 @@ export const getUnmetRequirement = (
     return null;
   }
 
-  return balanceIds.includes(action.requires.asset) ? null : action.requires;
+  return isRequirementMet(action.requires, { heldIds: balanceIds })
+    ? null
+    : action.requires;
 };

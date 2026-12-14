@@ -1,3 +1,4 @@
+import { canResolveRequirement } from "helpers/bannerRequirements";
 import { BannerAction, BannerScreen } from "helpers/promoBanner";
 
 /**
@@ -49,9 +50,10 @@ const getScreenAvailability = (
 
 /**
  * Decides how a banner button is offered: by its screen's rule above, and
- * by what the action requires. An action that requires a trustline is
- * disabled on an account that is not funded, whatever its screen, because
- * the trustline cannot be added and the action only runs after it.
+ * by what the action requires. An action with a requirement is disabled
+ * when the app's step for that kind cannot work for this account, whatever
+ * its screen, because the action only runs after the requirement is met. A
+ * trustline needs a funded account.
  */
 export const getBannerActionAvailability = (
   action: BannerAction,
@@ -64,7 +66,7 @@ export const getBannerActionAvailability = (
 
   return availability === "available" &&
     action.requires !== undefined &&
-    !state.isFunded
+    !canResolveRequirement(action.requires, state)
     ? "disabled"
     : availability;
 };
