@@ -13,9 +13,9 @@ export type TokenWithdrawLine =
   | "unavailable";
 
 /**
- * The alert a token's screen shows at its top when its pool is restricted:
- * frozen, with only part of the token withdrawable, or none of it. Each is
- * also the name of the sheet that explains it.
+ * The alert a token's screen shows under its balance when its pool is
+ * restricted: frozen, with only part of the token withdrawable, or none of
+ * it. Each is also the name of the sheet that explains it.
  */
 export type TokenWithdrawAlert = "restricted" | "restricted_unavailable";
 

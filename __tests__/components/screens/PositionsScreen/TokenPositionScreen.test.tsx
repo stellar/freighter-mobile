@@ -822,7 +822,7 @@ describe("TokenPositionScreen", () => {
     describe("in Earn's frozen pool", () => {
       beforeEach(freezePool);
 
-      it("alerts at the top that withdrawals are partial, and explains it on a press", async () => {
+      it("alerts under the balance that withdrawals are partial, and explains it on a press", async () => {
         const screen = await renderAfterRead();
 
         const alert = screen.getByTestId("token-position-restricted-alert");
@@ -837,12 +837,16 @@ describe("TokenPositionScreen", () => {
         expect(
           screen.getByTestId("token-position-restricted-alert-link"),
         ).toHaveTextContent("View details");
-        // Above the figures, and no line over the buttons.
-        expect(
-          within(screen.getByTestId("token-position-screen")).getByTestId(
-            "token-position-restricted-alert",
-          ),
-        ).toBeTruthy();
+        // Under the balance and above the tabs, and no line over the buttons.
+        const order = screen.UNSAFE_root.findAll(
+          (node) => typeof node.props.testID === "string",
+        ).map((node) => node.props.testID as string);
+        expect(order.indexOf("token-position-total")).toBeLessThan(
+          order.indexOf("token-position-restricted-alert"),
+        );
+        expect(order.indexOf("token-position-restricted-alert")).toBeLessThan(
+          order.indexOf("position-tabs"),
+        );
         expect(screen.queryByTestId("token-position-withdraw-line")).toBeNull();
         expect(screen.queryByTestId("earn-pool-frozen-notice")).toBeNull();
         expect(screen.getByTestId("token-position-deposit")).toBeDisabled();

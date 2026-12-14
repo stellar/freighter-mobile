@@ -384,6 +384,15 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
         testID="token-position-screen"
       >
         <View className="gap-[16px]" style={{ paddingHorizontal: sidePadding }}>
+          <PositionFigures
+            mark={<TokenIcon token={token} />}
+            total={formatAccountUsd(summary.currentBalanceUsd)}
+            gain={formatPositionGain(
+              interestUsd,
+              getGainPercent(summary.currentBalanceUsd, interestUsd),
+            )}
+            testIDPrefix="token-position"
+          />
           {alert ? (
             <PositionWarningAlert
               title={t(
@@ -401,15 +410,6 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
               testID="token-position-restricted-alert"
             />
           ) : null}
-          <PositionFigures
-            mark={<TokenIcon token={token} />}
-            total={formatAccountUsd(summary.currentBalanceUsd)}
-            gain={formatPositionGain(
-              interestUsd,
-              getGainPercent(summary.currentBalanceUsd, interestUsd),
-            )}
-            testIDPrefix="token-position"
-          />
         </View>
 
         <View
