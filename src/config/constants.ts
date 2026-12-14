@@ -194,6 +194,9 @@ export const FREIGHTER_PRIVACY_URL = "https://varialwallet.com/privacy";
 export const CREATE_ACCOUNT_TUTORIAL_URL =
   "https://developers.stellar.org/docs/tutorials/create-account/#create-account";
 
+// What a trustline is, and the reserve it holds, in the Stellar docs.
+export const TRUSTLINES_HELP_URL =
+  "https://developers.stellar.org/docs/learn/fundamentals/stellar-data-structures/accounts#trustlines";
 export const UNFUNDED_ACCOUNT_HELP_URL =
   "https://help.varialwallet.com/article/xjlva9dxov-how-much-xlm-do-i-need-in-my-wallet";
 

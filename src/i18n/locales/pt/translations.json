@@ -258,7 +258,11 @@
     "illustrationAccessibilityLabel": "O logotipo do Varial"
   },
   "promoBanner": {
-    "dismissAccessibilityLabel": "Dispensar banner"
+    "dismissAccessibilityLabel": "Dispensar banner",
+    "requirement": {
+      "trustlineReserve": "Isto requer uma reserva de {{amount}} XLM.",
+      "trustlineHelp": "O que é uma linha de confiança?"
+    }
   },
   "lockScreen": {
     "title": "Bem vindo de volta",

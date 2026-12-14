@@ -7,6 +7,7 @@ import AddTokenBottomSheetContent from "components/screens/AddTokenScreen/AddTok
 import { Button } from "components/sds/Button";
 import { Text } from "components/sds/Typography";
 import { AnalyticsEvent } from "config/analyticsConfig";
+import { BASE_RESERVE, TRUSTLINES_HELP_URL } from "config/constants";
 import {
   MANAGE_TOKENS_ROUTES,
   ROOT_NAVIGATOR_ROUTES,
@@ -26,6 +27,7 @@ import {
   getUnmetRequirement,
   parseBannerToken,
 } from "helpers/promoBannerActions";
+import useAppTranslation from "hooks/useAppTranslation";
 import { readBannerActionState } from "hooks/useBannerActionAvailability";
 import { useBannerText } from "hooks/useBannerText";
 import useColors from "hooks/useColors";
@@ -54,7 +56,10 @@ interface RequirementRequest {
  * requires. So far that is a trustline.
  *
  * `runWhenMet` runs an action at once when nothing is missing. Otherwise it
- * opens a sheet with the payload's prompt. From there the user goes on to
+ * opens a sheet with the payload's prompt. The prompt ends with a line the
+ * app writes itself: the reserve a trustline holds and a link to what a
+ * trustline is. Those are the same for every banner, so a payload neither
+ * states them nor supplies the link. From there the user goes on to
  * the wallet's own Add token sheet, which signs the trustline. Once the
  * trustline is confirmed the balances are loaded again, and then the action
  * runs. Leaving either sheet cancels the request, and nothing runs. The Add
@@ -96,6 +101,7 @@ export const useBannerRequirementGate = () => {
   const added = useRef(new Set<string>());
   const publicKey = account?.publicKey;
   const bannerText = useBannerText(request?.bannerId ?? "");
+  const { t } = useAppTranslation();
 
   const token = useMemo<FormattedSearchTokenRecord | null>(() => {
     if (!request) {
@@ -256,7 +262,25 @@ export const useBannerRequirementGate = () => {
                 />
                 <View className="pr-8">
                   <Text md color={themeColors.text.secondary}>
-                    {bannerText(request.requirement.prompt.body)}
+                    {bannerText(request.requirement.prompt.body)}{" "}
+                    <Text
+                      md
+                      color={themeColors.text.secondary}
+                      testID="promo-banner-requirement-reserve"
+                    >
+                      {t("promoBanner.requirement.trustlineReserve", {
+                        amount: BASE_RESERVE.toString(),
+                      })}
+                    </Text>{" "}
+                    <Text
+                      md
+                      color={themeColors.lilac[11]}
+                      url={TRUSTLINES_HELP_URL}
+                      accessibilityRole="link"
+                      testID="promo-banner-requirement-help"
+                    >
+                      {t("promoBanner.requirement.trustlineHelp")}
+                    </Text>
                   </Text>
                 </View>
               </View>

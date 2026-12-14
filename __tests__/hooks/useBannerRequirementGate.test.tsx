@@ -1,6 +1,6 @@
 import { useNavigation } from "@react-navigation/native";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
-import { NETWORKS } from "config/constants";
+import { NETWORKS, TRUSTLINES_HELP_URL } from "config/constants";
 import { MANAGE_TOKENS_ROUTES, ROOT_NAVIGATOR_ROUTES } from "config/routes";
 import { useAuthenticationStore } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
@@ -69,6 +69,11 @@ jest.mock("hooks/useManageToken", () => ({
 
     return { addToken: mockAddToken, isAddingToken: mockIsAddingToken };
   },
+}));
+
+const mockOpenInAppBrowser = jest.fn(() => Promise.resolve());
+jest.mock("hooks/useInAppBrowser", () => ({
+  useInAppBrowser: () => ({ open: mockOpenInAppBrowser }),
 }));
 
 jest.mock("hooks/useGetActiveAccount", () => ({
@@ -204,10 +209,29 @@ describe("useBannerRequirementGate", () => {
     expect(run).not.toHaveBeenCalled();
     expect(mockPresent).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Add USDC to receive it")).toBeTruthy();
+    // The body goes on with the app's own line, so it is matched in part.
     expect(
-      screen.getByText("You need to add USDC before you can receive it."),
+      screen.getByText(/^You need to add USDC before you can receive it\./),
     ).toBeTruthy();
     expect(screen.getByText("Add USDC")).toBeTruthy();
+  });
+
+  it("ends the prompt with the app's own reserve line and help link", () => {
+    renderWithProviders(<Harness />);
+    fireEvent.press(screen.getByTestId("go"));
+
+    expect(
+      screen.getByTestId("promo-banner-requirement-reserve"),
+    ).toHaveTextContent("This requires a 0.5 XLM reserve.");
+    const help = screen.getByTestId("promo-banner-requirement-help");
+    expect(help).toHaveTextContent("What is a trustline?");
+
+    // The link opens the docs. The prompt stays, and nothing else runs.
+    fireEvent.press(help);
+    expect(mockOpenInAppBrowser).toHaveBeenCalledWith(TRUSTLINES_HELP_URL);
+    expect(mockDismiss).not.toHaveBeenCalled();
+    expect(mockPresent).toHaveBeenCalledTimes(1);
+    expect(run).not.toHaveBeenCalled();
   });
 
   it("goes on to the wallet's Add token sheet for the named asset", async () => {
