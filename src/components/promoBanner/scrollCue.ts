@@ -5,7 +5,7 @@ const CUE_REST_BELOW_BAR = 5;
 
 /**
  * The scroll offset that brings the cue to rest just below the bar, so the
- * tokens under it fill the screen.
+ * items under it fill the screen.
  *
  * @param cueY The cue's y in the scroll content.
  * @param barBottom The bar's bottom edge, measured from the top of the screen.
