@@ -2,8 +2,9 @@ import { useIsFocused } from "@react-navigation/native";
 import { fireEvent, screen } from "@testing-library/react-native";
 import { ShowcasePageView } from "components/promoBanner/ShowcasePageView";
 import { getThemeColors } from "config/colors";
+import { BannerActionAvailability } from "helpers/bannerActionAvailability";
 import { pxValue } from "helpers/dimensions";
-import { PromoBanner, ShowcasePage } from "helpers/promoBanner";
+import { BannerAction, PromoBanner, ShowcasePage } from "helpers/promoBanner";
 import { validPayload } from "helpers/promoBanner/fixtures";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
@@ -34,13 +35,17 @@ describe("ShowcasePageView", () => {
   const onClose = jest.fn();
   const onAction = jest.fn();
 
-  const renderPage = (page: ShowcasePage = basePage) =>
+  const renderPage = (
+    page: ShowcasePage = basePage,
+    getActionAvailability?: (action: BannerAction) => BannerActionAvailability,
+  ) =>
     renderWithProviders(
       <ShowcasePageView
         banner={makeBanner(page)}
         page={page}
         onClose={onClose}
         onAction={onAction}
+        getActionAvailability={getActionAvailability}
       />,
     );
 
@@ -143,6 +148,49 @@ describe("ShowcasePageView", () => {
       basePage.footer_link?.action,
       basePage.footer_link?.id,
     );
+  });
+
+  it("draws a button the account cannot use as disabled", () => {
+    // The fixture's first button opens Swap.
+    const swap = basePage.items[0].buttons[0];
+    renderPage(basePage, (action) =>
+      action.type === "screen" && action.screen === "swap"
+        ? "disabled"
+        : "available",
+    );
+    const button = screen.getByTestId(`promo-banner-button-${swap.id}`);
+
+    expect(button.props.accessibilityState).toEqual(
+      expect.objectContaining({ disabled: true }),
+    );
+    fireEvent.press(button);
+    expect(onAction).not.toHaveBeenCalled();
+
+    // The row's other buttons are untouched.
+    const receive = basePage.items[0].buttons[1];
+    fireEvent.press(screen.getByTestId(`promo-banner-button-${receive.id}`));
+    expect(onAction).toHaveBeenCalledWith(receive.action, receive.id);
+  });
+
+  it("leaves out a button and a footer link that are hidden", () => {
+    const swap = basePage.items[0].buttons[0];
+    const footerAction = basePage.footer_link?.action;
+    renderPage(basePage, (action) =>
+      action === footerAction ||
+      (action.type === "screen" && action.screen === "swap")
+        ? "hidden"
+        : "available",
+    );
+
+    expect(screen.queryByTestId(`promo-banner-button-${swap.id}`)).toBeNull();
+    expect(screen.queryByTestId("promo-banner-footer-link")).toBeNull();
+    // The row keeps its title and its other buttons.
+    expect(screen.getByText(basePage.items[0].title)).toBeTruthy();
+    expect(
+      screen.getByTestId(
+        `promo-banner-button-${basePage.items[0].buttons[1].id}`,
+      ),
+    ).toBeTruthy();
   });
 
   it("ignores a second tap in quick succession", () => {

@@ -233,7 +233,15 @@ export type MainTabStackParamList = {
 };
 
 export type ManageTokensStackParamList = {
-  [MANAGE_TOKENS_ROUTES.ADD_TOKEN_SCREEN]: undefined;
+  [MANAGE_TOKENS_ROUTES.ADD_TOKEN_SCREEN]:
+    | {
+        /**
+         * Opens the screen with this term searched, so its result shows
+         * with the usual safety scan. Set by a remote banner's button.
+         */
+        initialSearchTerm?: string;
+      }
+    | undefined;
 };
 
 export type SettingsStackParamList = {
@@ -308,7 +316,16 @@ export type SwapStackParamList = {
      * entered from TokenDetailsScreen so swap.completed carries
      * `source: "token_details"` (design §7.5). Absent for other entries.
      */
-    source?: "token_details";
+    source?: "token_details" | "promo_banner";
+    /**
+     * The token to start the Receive side on, as "XLM" or "CODE:ISSUER".
+     * Set by a remote banner's button. A token the screen cannot use is
+     * ignored and the usual default is seeded.
+     */
+    destinationTokenId?: string;
+    /** The remote banner and the button a swap was opened from. */
+    bannerId?: string;
+    ctaId?: string;
   };
 };
 

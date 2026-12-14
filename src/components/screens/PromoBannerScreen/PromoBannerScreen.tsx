@@ -6,6 +6,9 @@ import {
   PROMO_BANNER_PAGE_FADE_MS,
 } from "components/promoBanner/useHeroEntrance";
 import { ROOT_NAVIGATOR_ROUTES, RootStackParamList } from "config/routes";
+import { BannerAction } from "helpers/promoBanner";
+import { useBannerActionAvailability } from "hooks/useBannerActionAvailability";
+import { useBannerActionRunner } from "hooks/useBannerActionRunner";
 import { usePromoBanners } from "hooks/usePromoBanners";
 import React, { useCallback, useEffect, useRef } from "react";
 
@@ -59,8 +62,14 @@ export const PromoBannerScreen: React.FC<PromoBannerScreenProps> = ({
   );
 
   const handleClose = useCallback(() => navigation.goBack(), [navigation]);
-  // Buttons start working with the change that adds banner actions.
-  const handleAction = useCallback(() => {}, []);
+  const runBannerAction = useBannerActionRunner();
+  const handleAction = useCallback(
+    (action: BannerAction, ctaId: string) =>
+      runBannerAction(action, { bannerId, ctaId }),
+    [runBannerAction, bannerId],
+  );
+
+  const getActionAvailability = useBannerActionAvailability();
 
   if (!banner?.page) {
     return null;
@@ -77,6 +86,7 @@ export const PromoBannerScreen: React.FC<PromoBannerScreenProps> = ({
           page={banner.page}
           onClose={handleClose}
           onAction={handleAction}
+          getActionAvailability={getActionAvailability}
           entranceDelayMs={PROMO_BANNER_PAGE_FADE_MS}
         />
       );
