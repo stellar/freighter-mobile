@@ -358,7 +358,7 @@ export const useSwapTransaction = ({
     // event. Captured HERE, into the submission closure, like every other
     // payload field: SwapAmountScreen's unmount cleanup calls resetSwap(), so
     // navigating away during submission would clear it before success.
-    const { entrySource } = useSwapStore.getState();
+    const { entrySource, entryAttribution } = useSwapStore.getState();
 
     setIsProcessing(true);
 
@@ -576,6 +576,8 @@ export const useSwapTransaction = ({
         allowedSlippage: freshSwapSlippage?.toString(),
         isSwap: true,
         source: entrySource ?? undefined,
+        bannerId: entryAttribution?.bannerId,
+        ctaId: entryAttribution?.ctaId,
         volume: {
           identity: sourceIdentity,
           toIdentity: destIdentity,

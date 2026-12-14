@@ -1,5 +1,6 @@
 import {
   findHeldBannerToken,
+  getBannerActionDestination,
   parseBannerToken,
   toSwapTokenId,
 } from "helpers/promoBannerActions";
@@ -52,6 +53,23 @@ describe("promoBannerActions", () => {
     it("returns null for a token the account does not hold", () => {
       expect(findHeldBannerToken(`USDC:${ISSUER}`, ["XLM"])).toBeNull();
       expect(findHeldBannerToken("native", [])).toBeNull();
+    });
+  });
+
+  describe("getBannerActionDestination", () => {
+    it("is the host of a link, without its path or port", () => {
+      expect(
+        getBannerActionDestination({
+          type: "url",
+          url: "https://WWW.Sushi.com:443/stellar/swap?token0=abc",
+        }),
+      ).toBe("www.sushi.com");
+    });
+
+    it("is the name of a screen", () => {
+      expect(
+        getBannerActionDestination({ type: "screen", screen: "add_token" }),
+      ).toBe("add_token");
     });
   });
 });
