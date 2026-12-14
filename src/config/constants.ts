@@ -394,6 +394,9 @@ export const mapNetworkToNetworkDetails = (network: NETWORKS) => {
  *
  * ETHENA_LAUNCH_BANNER_DISMISSED "true" once the Ethena launch banner on Home has been dismissed. A wallet wipe clears it.
  *
+ * DISMISSED_PROMO_BANNER_IDS A JSON array with the id of every remote banner the user closed. Shared by every
+ * account and network. Survives wallet wipes. @see helpers/promoBannerDismissal
+ *
  * APP_UPDATE_DISMISSED_REQUIRED_VERSION The version that the user has dismissed the app update notice for.
  * This is used to prevent the app update full screen notice from being shown again after the user has dismissed it.
  * It stores the version that the user has dismissed the notice for so it can be shown again if the user updates to a new version and falls behind again in the future.
@@ -421,6 +424,8 @@ export enum STORAGE_KEYS {
   REBRAND_ANNOUNCEMENT_STATUS = "rebrandAnnouncementStatus",
   ETHENA_LAUNCH_PROMO_STATUS = "ethenaLaunchPromoStatus",
   ETHENA_LAUNCH_BANNER_DISMISSED = "ethenaLaunchBannerDismissed",
+  // A JSON array with the id of every remote banner the user closed.
+  DISMISSED_PROMO_BANNER_IDS = "dismissedPromoBannerIds",
   APP_UPDATE_DISMISSED_REQUIRED_VERSION = "appUpdateDismissedRequiredVersion",
 }
 
