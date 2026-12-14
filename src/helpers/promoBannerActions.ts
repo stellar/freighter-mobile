@@ -108,7 +108,5 @@ export const getUnmetRequirement = (
     return null;
   }
 
-  return balanceIds.includes(action.requires.trustline)
-    ? null
-    : action.requires;
+  return balanceIds.includes(action.requires.asset) ? null : action.requires;
 };

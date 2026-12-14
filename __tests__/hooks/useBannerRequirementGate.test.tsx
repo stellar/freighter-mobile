@@ -94,7 +94,8 @@ const action: BannerAction = {
   type: "screen",
   screen: "receive",
   requires: {
-    trustline: USDC,
+    type: "trustline",
+    asset: USDC,
     prompt: {
       title: "Add USDC to receive it",
       body: "You need to add USDC before you can receive it.",

@@ -80,7 +80,8 @@ describe("promoBannerActions", () => {
 
   describe("getUnmetRequirement", () => {
     const requires = {
-      trustline: `USDC:${ISSUER}`,
+      type: "trustline" as const,
+      asset: `USDC:${ISSUER}`,
       prompt: { title: "Add USDC", body: "You need USDC.", button: "Add" },
     };
     const receive = { type: "screen", screen: "receive", requires } as const;

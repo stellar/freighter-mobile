@@ -107,7 +107,7 @@ export const useBannerRequirementGate = () => {
     if (!request) {
       return null;
     }
-    const { code, issuer } = parseBannerToken(request.requirement.trustline);
+    const { code, issuer } = parseBannerToken(request.requirement.asset);
 
     return {
       tokenCode: code,
@@ -135,7 +135,7 @@ export const useBannerRequirementGate = () => {
       met.run();
       return;
     }
-    added.current.add(addedKey(publicKey, network, met.requirement.trustline));
+    added.current.add(addedKey(publicKey, network, met.requirement.asset));
     // The action reads the balances to pick its token, so they have to
     // show the new trustline first. It still runs when they cannot be
     // loaded, on the balances there are.
@@ -163,9 +163,7 @@ export const useBannerRequirementGate = () => {
       if (
         !requirement ||
         (publicKey !== undefined &&
-          added.current.has(
-            addedKey(publicKey, network, requirement.trustline),
-          ))
+          added.current.has(addedKey(publicKey, network, requirement.asset)))
       ) {
         run();
         return;
