@@ -11,6 +11,7 @@ import { getTokenIdentifier } from "helpers/balances";
 import { formatFiatAmount } from "helpers/formatAmount";
 import useAppTranslation from "hooks/useAppTranslation";
 import { useSimulatedStateChanges } from "hooks/useSimulatedStateChanges";
+import { useTokenLegitimacy } from "hooks/useTokenLegitimacy";
 import { useCallback, useEffect, useMemo } from "react";
 import {
   SimulatedToken,
@@ -66,18 +67,28 @@ export const useStateChangeGroups = ({
     [network],
   );
 
-  const priceIds = useMemo(() => {
-    const ids = new Set<TokenIdentifier>();
+  const changeTokens = useMemo(() => {
+    const byId = new Map<string, SimulatedToken>();
     changes.forEach((change) => {
       const token =
         "token_id" in change && change.token_id
           ? tokens.get(change.token_id)
           : undefined;
-      if (token) ids.add(priceId(token));
+      if (token) byId.set(token.token_id, token);
     });
 
-    return [...ids];
-  }, [changes, tokens, priceId]);
+    return [...byId.values()];
+  }, [changes, tokens]);
+
+  const priceIds = useMemo(
+    () => [...new Set(changeTokens.map(priceId))],
+    [changeTokens, priceId],
+  );
+
+  const { legitimacy, isLoading: isLegitimacyLoading } = useTokenLegitimacy(
+    changeTokens,
+    network,
+  );
 
   useEffect(() => {
     if (priceIds.length === 0) return;
@@ -104,9 +115,21 @@ export const useStateChangeGroups = ({
 
           return price ? formatFiatAmount(price.multipliedBy(amount)) : null;
         },
+        getLegitimacy: (token: SimulatedToken) =>
+          legitimacy.get(token.token_id),
       }),
-    [changes, tokens, allAccounts, t, prices, priceId],
+    [changes, tokens, allAccounts, t, prices, priceId, legitimacy],
   );
+
+  // The rows wait for the marks, so a token is never shown before its warning.
+  if (state === StateChangesViewState.CHANGES && isLegitimacyLoading) {
+    return {
+      isEnabled,
+      state: StateChangesViewState.LOADING,
+      isLoading: true,
+      groups: [],
+    };
+  }
 
   return { isEnabled, state, isLoading, groups };
 };

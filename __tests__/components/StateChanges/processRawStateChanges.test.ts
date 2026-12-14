@@ -4,6 +4,7 @@ import { processRawStateChanges } from "components/StateChanges/helpers/processR
 import {
   StateChangeRowLayout,
   StateChangeTone,
+  TokenLegitimacy,
 } from "components/StateChanges/types";
 import { truncateAddress } from "helpers/stellar";
 import en from "i18n/locales/en/translations.json";
@@ -114,6 +115,23 @@ describe("processRawStateChanges", () => {
       values: [
         { text: "-100.00 XLM", secondary: "$200.00" },
         { text: "-1.00 USDC", secondary: undefined },
+      ],
+    });
+  });
+
+  it("puts a token's mark on its values", () => {
+    const getLegitimacy = (token: SimulatedToken) =>
+      token.token_id === USDC ? TokenLegitimacy.MALICIOUS : undefined;
+
+    const [group] = build(
+      [balance("DEBIT", XLM, "1000000000"), balance("DEBIT", USDC, "10000000")],
+      { getLegitimacy },
+    );
+
+    expect(group.rows[0]).toMatchObject({
+      values: [
+        { text: "-100.00 XLM", legitimacy: undefined },
+        { text: "-1.00 USDC", legitimacy: TokenLegitimacy.MALICIOUS },
       ],
     });
   });

@@ -6,6 +6,13 @@ export enum StateChangeTone {
   NEGATIVE = "negative",
 }
 
+/** The mark on a token's icon. A token without a mark has none of these. */
+export enum TokenLegitimacy {
+  VERIFIED = "verified",
+  SUSPICIOUS = "suspicious",
+  MALICIOUS = "malicious",
+}
+
 /** One value on the right side of a row. */
 export interface StateChangeValue {
   text: string;
@@ -14,6 +21,8 @@ export interface StateChangeValue {
   secondary?: string;
   /** Set when the value names a token, to show its icon. */
   token?: SimulatedToken;
+  /** The mark on the token's icon, when it has one. */
+  legitimacy?: TokenLegitimacy;
   /** Set when the value names one of the wallet's accounts. */
   ownAccountAddress?: string;
 }

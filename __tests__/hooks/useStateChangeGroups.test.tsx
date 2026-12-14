@@ -1,17 +1,24 @@
 import { StrKey } from "@stellar/stellar-sdk";
 import { renderHook } from "@testing-library/react-hooks";
 import BigNumber from "bignumber.js";
-import { StateChangeRowLayout } from "components/StateChanges/types";
+import {
+  StateChangeRowLayout,
+  TokenLegitimacy,
+} from "components/StateChanges/types";
 import { NETWORKS } from "config/constants";
 import { useAuthenticationStore } from "ducks/auth";
 import { usePricesStore } from "ducks/prices";
 import { useRemoteConfigStore } from "ducks/remoteConfig";
 import { useSimulatedStateChanges } from "hooks/useSimulatedStateChanges";
 import { useStateChangeGroups } from "hooks/useStateChangeGroups";
+import { useTokenLegitimacy } from "hooks/useTokenLegitimacy";
 import { StateChangesViewState } from "services/simulateStateChanges/types";
 
 jest.mock("hooks/useSimulatedStateChanges", () => ({
   useSimulatedStateChanges: jest.fn(),
+}));
+jest.mock("hooks/useTokenLegitimacy", () => ({
+  useTokenLegitimacy: jest.fn(),
 }));
 jest.mock("hooks/useAppTranslation", () => ({
   __esModule: true,
@@ -19,6 +26,7 @@ jest.mock("hooks/useAppTranslation", () => ({
 }));
 
 const mockSimulated = useSimulatedStateChanges as jest.Mock;
+const mockLegitimacy = useTokenLegitimacy as jest.Mock;
 
 const ACCOUNT = "GDVEU3DD4KOFECV66VIHWEZOYX4ZKR3WV27L464SIIPOU2IUI3JCZA57";
 const ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
@@ -65,6 +73,7 @@ describe("useStateChangeGroups", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockSimulated.mockReturnValue(simulated);
+    mockLegitimacy.mockReturnValue({ legitimacy: new Map(), isLoading: false });
     useRemoteConfigStore.setState({ sign_state_changes_enabled: true });
     useAuthenticationStore.setState({
       allAccounts: [{ id: "1", name: "Account 3", publicKey: ISSUER }],
@@ -139,6 +148,32 @@ describe("useStateChangeGroups", () => {
 
     expect(result.current.groups[0].rows[1]).toMatchObject({
       values: [{ text: "-10.00 USDC", secondary: "$15.00" }],
+    });
+  });
+
+  it("puts the mark of a token on its rows", () => {
+    mockLegitimacy.mockReturnValue({
+      legitimacy: new Map([[USDC, TokenLegitimacy.VERIFIED]]),
+      isLoading: false,
+    });
+
+    const { result } = renderHook(() => useStateChangeGroups(params));
+
+    expect(mockLegitimacy).toHaveBeenCalledWith([token], NETWORKS.PUBLIC);
+    expect(result.current.groups[0].rows[1]).toMatchObject({
+      values: [{ text: "-10.00 USDC", legitimacy: TokenLegitimacy.VERIFIED }],
+    });
+  });
+
+  it("keeps loading until the marks are known", () => {
+    mockLegitimacy.mockReturnValue({ legitimacy: new Map(), isLoading: true });
+
+    const { result } = renderHook(() => useStateChangeGroups(params));
+
+    expect(result.current).toMatchObject({
+      state: StateChangesViewState.LOADING,
+      isLoading: true,
+      groups: [],
     });
   });
 
