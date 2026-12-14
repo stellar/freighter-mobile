@@ -498,6 +498,7 @@ describe("useBannerRequirementGate", () => {
     it.each([
       ["flags as malicious", "Malicious"],
       ["flags with a warning", "Warning"],
+      ["flags as spam", "Spam"],
       ["returns nothing for", undefined],
     ])(
       "sends an asset the scan %s to the Add token screen and drops the action",
@@ -522,6 +523,23 @@ describe("useBannerRequirementGate", () => {
         expect(run).not.toHaveBeenCalled();
       },
     );
+
+    it("does not take a result with no verdict as cleared", async () => {
+      // The scan answered for the asset, but said nothing about it.
+      useBlockaidTokenScansStore.setState({
+        scanBulkWithCache: jest.fn(() =>
+          Promise.resolve({ results: { [`USDC-${ISSUER}`]: {} } }),
+        ),
+      } as never);
+      renderWithProviders(<Harness />);
+      fireEvent.press(screen.getByTestId("go"));
+
+      await confirmPrompt();
+
+      await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
+      // The Add token sheet, which signs, did not open.
+      expect(mockPresent).toHaveBeenCalledTimes(1);
+    });
 
     it("treats a scan that fails as one that did not clear the asset", async () => {
       useBlockaidTokenScansStore.setState({

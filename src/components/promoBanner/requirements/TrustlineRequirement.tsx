@@ -38,8 +38,7 @@ import React, {
   useRef,
 } from "react";
 import { analytics } from "services/analytics";
-import { SecurityLevel } from "services/blockaid/constants";
-import { assessTokenSecurity } from "services/blockaid/helper";
+import { BLOCKAID_RESULT_TYPES } from "services/blockaid/constants";
 
 type TrustlineRequirement = RequirementOfType<"trustline">;
 
@@ -80,9 +79,10 @@ const TrustlinePromptNote: React.FC = () => {
 /**
  * Adds the trustline with the app's own Add token sheet, which signs it.
  *
- * The payload only names the asset. On Mainnet the asset is scanned first,
- * and one the scan does not clear is sent to the Add token screen, which
- * shows its warnings, with the action dropped.
+ * The payload only names the asset. On Mainnet the asset is scanned first.
+ * Only a benign verdict lets it through. Any other answer, or none, sends
+ * the user to the Add token screen, which shows its warnings, with the
+ * action dropped.
  *
  * The sheet cannot be swiped away while its transaction is on its way, so
  * the user sees how it ends and the action follows it.
@@ -143,7 +143,10 @@ const TrustlineResolver = forwardRef<
       const { results } = await useBlockaidTokenScansStore
         .getState()
         .scanBulkWithCache({ addressList: [key], network });
-      isClear = assessTokenSecurity(results[key]).level === SecurityLevel.SAFE;
+      // Only an explicit benign verdict clears the asset. The helper the
+      // screens use reads a result with no verdict as safe, which is too
+      // lenient for a step that goes on to sign.
+      isClear = results[key]?.result_type === BLOCKAID_RESULT_TYPES.BENIGN;
     } catch {
       // Treated as a scan that could not clear the asset.
     }
