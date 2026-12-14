@@ -329,7 +329,6 @@ export enum AnalyticsEvent {
   // carries token (USDe | sUSDe)
   ETHENA_LAUNCH_RECEIVE_TAPPED = "ethena_launch.receive_tapped",
   ETHENA_LAUNCH_LEARN_MORE_TAPPED = "ethena_launch.learn_more_tapped",
-  ETHENA_LAUNCH_BANNER_DISMISSED = "ethena_launch.banner_dismissed",
 
   // Theme picker in Preferences; same name as the extension
   // carries preferred_theme, previous_preferred_theme (system | light | dark)
