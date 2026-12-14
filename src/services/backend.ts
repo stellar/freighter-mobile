@@ -988,7 +988,7 @@ export interface FetchTokenStatsParams {
 
 /**
  * Fetches the Token Stats payload from the v2 backend; assertTokenStats
- * validates every field it carries. Fields the backend cannot source are
+ * validates its numeric fields. Fields the backend cannot source are
  * absent from the payload entirely — render only the rows present.
  *
  * @param params Token to fetch and the active network

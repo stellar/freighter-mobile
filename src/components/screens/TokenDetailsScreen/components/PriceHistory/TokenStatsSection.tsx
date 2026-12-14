@@ -110,7 +110,7 @@ const TokenStatsSection: React.FC<TokenStatsSectionProps> = ({
   }
 
   // The chart formatter, not the spot-price fiat one: that shows sub-cent
-  // prices as $0.00. Its 8-decimal floor can still round a real price to
+  // prices as $0.00. Its 8-decimal cap can still round a real price to
   // zero, and that row is omitted rather than shown as $0.
   let hasAllTimeRow = false;
   const allTimeHigh =
