@@ -1,4 +1,4 @@
-import { fireEvent } from "@testing-library/react-native";
+import { act, cleanup, fireEvent, within } from "@testing-library/react-native";
 import { resetMockSheets } from "__tests__/support/bottomSheetMock";
 import {
   expectFrozenSheetOpened,
@@ -6,6 +6,7 @@ import {
 } from "__tests__/support/poolFrozenSheet";
 import {
   NATIVE_SAC,
+  OTHER_POOL_ID,
   POOL_ID,
   catalogPool,
   poolPosition,
@@ -20,13 +21,20 @@ import {
   setPoolsCatalog,
 } from "__tests__/support/positionsStore";
 import { PoolPositionScreen } from "components/screens/PositionsScreen";
-import { NETWORKS } from "config/constants";
-import { ROOT_NAVIGATOR_ROUTES } from "config/routes";
+import { useBlendCatalogs } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
+import { getThemeColors } from "config/colors";
+import { DEFAULT_PADDING, NETWORKS } from "config/constants";
+import { EARN_ROUTES, ROOT_NAVIGATOR_ROUTES } from "config/routes";
+import { DEFAULT_COLOR_SCHEME } from "config/theme";
 import { useAuthenticationStore } from "ducks/auth";
+import { useEarnStore } from "ducks/earn";
+import { useHistoryStore } from "ducks/history";
 import { usePositionsStore } from "ducks/positions";
 import { useRemoteConfigStore } from "ducks/remoteConfig";
+import { pxValue } from "helpers/dimensions";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { trackPositionsRowSelected } from "services/analytics/positions";
 
 jest.mock("hooks/useGetActiveAccount", () => ({
@@ -48,11 +56,11 @@ const navigation = makeStackNavigation();
 /** This screen closing itself, wherever it is in the stack. */
 const closedItself = () => expectClosedItself(navigation, "pool-route");
 
-const renderScreen = () =>
+const renderScreen = (poolId = POOL_ID) =>
   renderWithProviders(
     <PoolPositionScreen
       navigation={navigation as never}
-      route={{ key: "pool-route", params: { poolId: POOL_ID } } as never}
+      route={{ key: "pool-route", params: { poolId } } as never}
     />,
   );
 
@@ -62,9 +70,12 @@ describe("PoolPositionScreen", () => {
     resetMockSheets();
     usePositionsStore.getState().reset();
     useAuthenticationStore.setState({ network: NETWORKS.PUBLIC });
+    useEarnStore.getState().resetEarn();
+    // Deposits off, unless a test turns them on.
     useRemoteConfigStore.setState({
       isInitialized: true,
       positions_enabled: true,
+      earn_deposit: false,
     });
   });
 
@@ -139,6 +150,30 @@ describe("PoolPositionScreen", () => {
     );
   });
 
+  // The token's screen shows a pool's Overview only for Earn's pool.
+  it("reports no pool details for a token in a pool Earn doesn't offer", () => {
+    setLoadedPositions([
+      poolPosition({ poolId: OTHER_POOL_ID, name: "YieldBlox" }),
+    ]);
+
+    const { getByTestId } = renderScreen(OTHER_POOL_ID);
+    fireEvent.press(getByTestId("position-row-USDC"));
+
+    expect(trackPositionsRowSelected).toHaveBeenCalledWith({
+      poolId: OTHER_POOL_ID,
+      protocol: "blend",
+      assetCode: "USDC",
+    });
+    expect(mockTrack).not.toHaveBeenCalledWith(
+      "earn.pool_details_opened",
+      expect.anything(),
+    );
+    expect(navigation.navigate).toHaveBeenCalledWith(
+      ROOT_NAVIGATOR_ROUTES.TOKEN_POSITION_SCREEN,
+      expect.objectContaining({ poolId: OTHER_POOL_ID }),
+    );
+  });
+
   // A frozen pool takes no deposits, but what the account holds there can
   // still be withdrawn, so the warning is one quiet line, explaining the
   // card's Frozen badge.
@@ -183,6 +218,144 @@ describe("PoolPositionScreen", () => {
     });
   });
 
+  describe("Deposit", () => {
+    beforeEach(() => {
+      useRemoteConfigStore.setState({ earn_deposit: true });
+      setLoadedPositions();
+    });
+
+    it("opens Earn's token picker, as opened from the pool", () => {
+      const { getByTestId } = renderScreen();
+
+      fireEvent.press(getByTestId("pool-position-deposit"));
+
+      expect(useEarnStore.getState().source).toBe("pool_card");
+      expect(useEarnStore.getState().isPrefilledEntry).toBe(false);
+      expect(navigation.navigate).toHaveBeenCalledWith(
+        ROOT_NAVIGATOR_ROUTES.EARN_STACK,
+        { screen: EARN_ROUTES.EARN_TOKEN_PICKER_SCREEN },
+      );
+    });
+
+    // The supplied tokens scroll under it, and the faded strip above it must
+    // still let them scroll.
+    it("is pinned to the bottom, out of the scrolling content", () => {
+      const { getByTestId } = renderScreen();
+
+      const footer = getByTestId("pool-position-cta");
+      expect(within(footer).getByTestId("pool-position-deposit")).toBeTruthy();
+      expect(footer.props.pointerEvents).toBe("box-none");
+      expect(
+        within(getByTestId("pool-position-screen")).queryByTestId(
+          "pool-position-deposit",
+        ),
+      ).toBeNull();
+    });
+
+    // As Home's ways into Earn: the picker needs no catalog to open.
+    it("is offered before the pool's status is known", () => {
+      const { getByTestId } = renderScreen();
+
+      expect(getByTestId("pool-position-deposit")).not.toBeDisabled();
+    });
+
+    it("isn't offered while deposits are off", () => {
+      useRemoteConfigStore.setState({ earn_deposit: false });
+
+      const { queryByTestId } = renderScreen();
+
+      expect(queryByTestId("pool-position-cta")).toBeNull();
+    });
+
+    it("isn't offered for a pool Earn doesn't offer", () => {
+      setLoadedPositions([poolPosition({ poolId: OTHER_POOL_ID })]);
+
+      const { queryByTestId } = renderScreen(OTHER_POOL_ID);
+
+      expect(queryByTestId("pool-position-cta")).toBeNull();
+    });
+
+    // As on a token's screen: Deposit stays in view, disabled, under the
+    // line that says why, both pinned to the bottom.
+    describe("in a frozen pool", () => {
+      beforeEach(() => {
+        setPoolsCatalog([catalogPool({ status: "FROZEN" })]);
+      });
+
+      it("disables Deposit under the notice, which leaves the content", () => {
+        const { getByTestId } = renderScreen();
+
+        expect(
+          within(getByTestId("pool-position-cta")).getByTestId(
+            "earn-pool-frozen-notice",
+          ),
+        ).toBeTruthy();
+        expect(
+          within(getByTestId("pool-position-screen")).queryByTestId(
+            "earn-pool-frozen-notice",
+          ),
+        ).toBeNull();
+        expect(getByTestId("pool-position-deposit")).toBeDisabled();
+
+        fireEvent.press(getByTestId("pool-position-deposit"));
+        expect(navigation.navigate).not.toHaveBeenCalled();
+      });
+
+      it("explains why in a sheet, as opened from the pool", () => {
+        const { getByTestId } = renderScreen();
+
+        fireEvent.press(getByTestId("earn-pool-frozen-notice"));
+
+        expectFrozenSheetOpened({
+          poolId: POOL_ID,
+          poolStatus: "FROZEN",
+          source: "pool_card",
+        });
+      });
+    });
+  });
+
+  // The screen leaves the bottom inset to its content, so the last token ends
+  // above the pinned Deposit, or above the home indicator without it.
+  describe("bottom padding", () => {
+    const noInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+    beforeEach(() => {
+      jest.mocked(useSafeAreaInsets).mockReturnValue({
+        ...noInsets,
+        bottom: 34,
+      });
+      setLoadedPositions();
+    });
+
+    afterEach(() => {
+      jest.mocked(useSafeAreaInsets).mockReturnValue(noInsets);
+    });
+
+    const paddingBottom = (screen: ReturnType<typeof renderScreen>) =>
+      screen.getByTestId("pool-position-screen").props.contentContainerStyle
+        .paddingBottom;
+
+    // The footer pads itself past the home indicator, and grows with the
+    // frozen line or larger text.
+    it("makes room for Deposit's footer, as tall as it measures", () => {
+      useRemoteConfigStore.setState({ earn_deposit: true });
+      const screen = renderScreen();
+
+      fireEvent(screen.getByTestId("pool-position-cta"), "layout", {
+        nativeEvent: { layout: { height: 150 } },
+      });
+
+      expect(paddingBottom(screen)).toBe(150);
+    });
+
+    it("clears the home indicator without Deposit", () => {
+      const screen = renderScreen();
+
+      expect(paddingBottom(screen)).toBe(34 + pxValue(DEFAULT_PADDING));
+    });
+  });
+
   it("shows no frozen notice while the pool takes deposits, or before its status is known", () => {
     setLoadedPositions();
 
@@ -216,11 +389,106 @@ describe("PoolPositionScreen", () => {
     closedItself();
   });
 
+  describe("pull to refresh", () => {
+    const { fetchPositions, fetchPools } = usePositionsStore.getState();
+    const { fetchAccountHistory } = useHistoryStore.getState();
+    let mockFetchPositions: jest.Mock;
+    let mockFetchPools: jest.Mock;
+    let mockFetchHistory: jest.Mock;
+
+    beforeEach(() => {
+      mockFetchPositions = jest.fn().mockResolvedValue(null);
+      mockFetchPools = jest.fn().mockResolvedValue(true);
+      mockFetchHistory = jest.fn().mockResolvedValue(undefined);
+      usePositionsStore.setState({
+        fetchPositions: mockFetchPositions,
+        fetchPools: mockFetchPools,
+      });
+      useHistoryStore.setState({ fetchAccountHistory: mockFetchHistory });
+    });
+
+    afterEach(() => {
+      // Unmount first, so nothing reads through the restored stores.
+      cleanup();
+      usePositionsStore.setState({ fetchPositions, fetchPools });
+      useHistoryStore.setState({ fetchAccountHistory });
+    });
+
+    const refreshControl = (screen: ReturnType<typeof renderScreen>) =>
+      screen.getByTestId("pool-position-screen").props.refreshControl.props;
+
+    it("re-reads the positions, History, and the pool's catalog", async () => {
+      setLoadedPositions();
+      const screen = renderScreen();
+
+      await act(async () => {
+        await refreshControl(screen).onRefresh();
+      });
+
+      expect(mockFetchPositions).toHaveBeenCalledWith({
+        publicKey: "GACCOUNT",
+        network: NETWORKS.PUBLIC,
+      });
+      // Its tokens' Activity, read in the background as History's poll does.
+      expect(mockFetchHistory).toHaveBeenCalledWith({
+        publicKey: "GACCOUNT",
+        network: NETWORKS.PUBLIC,
+        isBackgroundRefresh: true,
+      });
+      expect(mockFetchPools).toHaveBeenCalledWith(NETWORKS.PUBLIC);
+    });
+
+    it("reads no catalog for a pool Earn doesn't offer", async () => {
+      setLoadedPositions([poolPosition({ poolId: OTHER_POOL_ID })]);
+      const screen = renderScreen(OTHER_POOL_ID);
+
+      await act(async () => {
+        await refreshControl(screen).onRefresh();
+      });
+
+      expect(mockFetchPositions).toHaveBeenCalled();
+      expect(mockFetchPools).not.toHaveBeenCalled();
+    });
+
+    it("tints its spinner as Home's pull does", () => {
+      setLoadedPositions();
+      const screen = renderScreen();
+
+      expect(refreshControl(screen).tintColor).toBe(
+        getThemeColors(DEFAULT_COLOR_SCHEME).secondary,
+      );
+    });
+  });
+
   it("stays open while this account's positions haven't loaded", () => {
     setLoadedPositions([], { hasLoaded: false });
 
     renderScreen();
 
     expect(navigation.dispatch).not.toHaveBeenCalled();
+  });
+
+  // The pool's status comes from the pool catalog.
+  it("keeps the Blend catalogs fresh while Positions are on", () => {
+    setLoadedPositions();
+
+    renderScreen();
+
+    expect(useBlendCatalogs).toHaveBeenLastCalledWith({
+      network: NETWORKS.PUBLIC,
+      isNeeded: true,
+    });
+  });
+
+  it("leaves the Blend catalogs alone while Positions are off", () => {
+    setLoadedPositions();
+    useRemoteConfigStore.setState({ positions_enabled: false });
+
+    renderScreen();
+
+    expect(useBlendCatalogs).toHaveBeenLastCalledWith({
+      network: NETWORKS.PUBLIC,
+      isNeeded: false,
+    });
   });
 });

@@ -18,7 +18,7 @@ import BigNumber from "bignumber.js";
 import { getFloatingTabBarClearance } from "components/FloatingTabBar/geometry";
 import { getNavigationHeaderHeight } from "components/layout/CustomNavigationHeader";
 import HomeScreen from "components/screens/HomeScreen";
-import { usePoolsCatalog } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
+import { useBlendCatalogs } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
 import { BLEND_FIXED_POOL_IDS } from "config/blend";
 import { NETWORKS } from "config/constants";
 import {
@@ -1101,10 +1101,10 @@ describe("HomeScreen", () => {
       expect(useHomeTabsStore.getState().activeTab).toBe(TabType.TOKENS);
     });
 
-    it("reads the pool catalog wherever Earn takes deposits, Positions on or off", () => {
+    it("keeps the Blend catalogs wherever Earn takes deposits, Positions on or off", () => {
       renderHomeScreen();
 
-      expect(usePoolsCatalog).toHaveBeenLastCalledWith({
+      expect(useBlendCatalogs).toHaveBeenLastCalledWith({
         network: "TESTNET",
         isNeeded: true,
       });
@@ -1116,7 +1116,7 @@ describe("HomeScreen", () => {
       };
       renderHomeScreen();
 
-      expect(usePoolsCatalog).toHaveBeenLastCalledWith({
+      expect(useBlendCatalogs).toHaveBeenLastCalledWith({
         network: "TESTNET",
         isNeeded: false,
       });
@@ -1124,7 +1124,7 @@ describe("HomeScreen", () => {
       mockRemoteConfig = { ...positionsConfig(), earn_deposit: false };
       renderHomeScreen();
 
-      expect(usePoolsCatalog).toHaveBeenLastCalledWith({
+      expect(useBlendCatalogs).toHaveBeenLastCalledWith({
         network: "TESTNET",
         isNeeded: true,
       });
@@ -1221,9 +1221,10 @@ describe("HomeScreen", () => {
       });
     });
 
-    it("re-reads the pool catalog on a pull to refresh, for the pool's status", async () => {
-      const fetchPools = jest.fn().mockResolvedValue(undefined);
-      usePositionsStore.setState({ fetchPools });
+    it("re-reads both Blend catalogs on a pull to refresh, for the pool's status and Earn's rates", async () => {
+      const fetchPools = jest.fn().mockResolvedValue(true);
+      const fetchEarnOptions = jest.fn().mockResolvedValue(true);
+      usePositionsStore.setState({ fetchPools, fetchEarnOptions });
 
       const { getByTestId } = renderHomeScreen();
       await act(async () => {
@@ -1233,6 +1234,7 @@ describe("HomeScreen", () => {
       });
 
       expect(fetchPools).toHaveBeenCalledWith("TESTNET");
+      expect(fetchEarnOptions).toHaveBeenCalledWith("TESTNET");
     });
 
     it("refreshes positions on a pull to refresh", async () => {

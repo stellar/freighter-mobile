@@ -13,8 +13,9 @@ export interface PoolFrozenNoticeProps {
 /**
  * One line saying deposits are limited, for a position in a frozen pool: what
  * the account holds there can still be withdrawn, so the warning stays
- * quiet. A pool's position screen shows it under its figures, and a token's
- * above its disabled Deposit. Tapping it opens `PoolFrozenSheet`.
+ * quiet. A position screen that offers Deposit shows it above the disabled
+ * button; a pool's screen without Deposit shows it under its figures.
+ * Tapping it opens `PoolFrozenSheet`.
  */
 export const PoolFrozenNotice: React.FC<PoolFrozenNoticeProps> = ({
   onPress,

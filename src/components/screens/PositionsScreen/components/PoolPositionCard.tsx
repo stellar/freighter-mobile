@@ -78,18 +78,28 @@ export const PoolPositionCard: React.FC<PoolPositionCardProps> = ({
           }}
         />
         <View className="flex-1">
-          <Text
-            sm
-            regular
-            primary
-            numberOfLines={1}
-            style={tightLineHeight("sm")}
-          >
-            {getPositionPoolName(position.name, t)}
-            <Text sm regular secondary>
+          {/* A long name is cut short; Blend's name after it always shows. */}
+          <View className="flex-row">
+            <Text
+              sm
+              regular
+              primary
+              numberOfLines={1}
+              style={[tightLineHeight("sm"), { flexShrink: 1 }]}
+              testID={`pool-card-name-${position.poolId}`}
+            >
+              {getPositionPoolName(position.name, t)}
+            </Text>
+            <Text
+              sm
+              regular
+              secondary
+              style={[tightLineHeight("sm"), { flexShrink: 0 }]}
+              testID={`pool-card-provider-${position.poolId}`}
+            >
               {` · ${t("earnTokenPicker.protocolName")}`}
             </Text>
-          </Text>
+          </View>
           <View className="flex-row items-end">
             <Text
               md

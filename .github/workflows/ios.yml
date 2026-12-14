@@ -94,7 +94,7 @@ env:
 jobs:
   build:
     name: Build iOS
-    runs-on: macos-26-xlarge
+    runs-on: xcode-27-xlarge
     # This job holds release secrets. It restores caches but must not save
     # them. Trusted push builds on main save the shared caches.
     cache-mode: read

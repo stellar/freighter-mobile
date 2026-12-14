@@ -138,6 +138,12 @@ export const LockScreenContent: React.FC<LockScreenContentProps> = ({
     }
   }, [clearError]);
 
+  // The error was about the password as it was; an edited one hasn't been
+  // checked yet.
+  const handlePasswordChange = useCallback(() => {
+    if (inlineError) clearError();
+  }, [inlineError, clearError]);
+
   const handleUnlock = useCallback(
     (password: string): Promise<void> | undefined => {
       // Disable other navigation attempts while signing in
@@ -329,6 +335,7 @@ export const LockScreenContent: React.FC<LockScreenContentProps> = ({
         autoFocus={isBiometricsEnabled ? false : (autoFocus ?? true)}
         biometricLoginType={biometricLoginType}
         onUnlock={handleUnlock}
+        onPasswordChange={handlePasswordChange}
         onBiometricUnlock={promptBiometricUnlock}
         onForgotPassword={handleForgotPassword}
       />

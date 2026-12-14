@@ -89,12 +89,19 @@ const VerifyPasswordScreen: React.FC<VerifyPasswordScreenProps> = ({
     ],
   );
 
+  // The error was about the password as it was; an edited one hasn't been
+  // checked yet.
+  const handlePasswordChange = useCallback(() => {
+    if (error) clearError();
+  }, [error, clearError]);
+
   return (
     <InputPasswordTemplate
       publicKey={publicKey}
       error={error}
       isLoading={isCreatingAccount}
       handleContinue={handleUnlock}
+      onPasswordChange={handlePasswordChange}
       continueButtonText={
         target.kind === "importPhrase"
           ? t("verifyPasswordScreen.actions.importRecoveryPhrase")

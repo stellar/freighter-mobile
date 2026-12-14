@@ -264,8 +264,10 @@ jest.mock("services/backend", () => {
       baseURL: "https://backend.test/api/v1",
       configureInstance: (instance: import("axios").AxiosInstance) => {
         attachAuthInterceptors(instance);
+        // Looked up per request: the duck's imports build this service
+        // before mockBackend is assigned.
         // eslint-disable-next-line no-param-reassign
-        instance.defaults.adapter = mockBackend.adapter;
+        instance.defaults.adapter = (config) => mockBackend.adapter(config);
       },
     }),
   };
