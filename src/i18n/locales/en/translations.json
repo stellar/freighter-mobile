@@ -293,7 +293,11 @@
     "illustrationAccessibilityLabel": "The Varial logo"
   },
   "promoBanner": {
-    "dismissAccessibilityLabel": "Dismiss banner"
+    "dismissAccessibilityLabel": "Dismiss banner",
+    "requirement": {
+      "trustlineReserve": "This requires a {{amount}} XLM reserve.",
+      "trustlineHelp": "What is a trustline?"
+    }
   },
   "lockScreen": {
     "title": "Welcome back",

@@ -1,4 +1,5 @@
-import { BannerAction } from "helpers/promoBanner";
+import { canResolveRequirement } from "helpers/bannerRequirements";
+import { BannerAction, BannerScreen } from "helpers/promoBanner";
 
 /**
  * Whether a banner button can be used right now. A `disabled` button is
@@ -17,21 +18,16 @@ export interface BannerActionAvailabilityState {
 }
 
 /**
- * Decides how a banner button is offered, by the rules Home follows for
- * its own entries. Home hides Swap and Discover while their flags are off
- * and hides Add token until the account is funded, and it greys out Send
- * and Swap while there is nothing to spend. A link and Receive are always
- * offered.
+ * How a screen is offered, by the rules Home follows for its own entries.
+ * Home hides Swap and Discover while their flags are off and hides Add
+ * token until the account is funded, and it greys out Send and Swap while
+ * there is nothing to spend. A link and Receive are always offered.
  */
-export const getBannerActionAvailability = (
-  action: BannerAction,
+const getScreenAvailability = (
+  screen: BannerScreen,
   state: BannerActionAvailabilityState,
 ): BannerActionAvailability => {
-  if (action.type !== "screen") {
-    return "available";
-  }
-
-  switch (action.screen) {
+  switch (screen) {
     case "swap":
       if (!state.swapEnabled) {
         return "hidden";
@@ -50,4 +46,27 @@ export const getBannerActionAvailability = (
     default:
       return "available";
   }
+};
+
+/**
+ * Decides how a banner button is offered: by its screen's rule above, and
+ * by what the action requires. An action with a requirement is disabled
+ * when the app's step for that kind cannot work for this account, whatever
+ * its screen, because the action only runs after the requirement is met. A
+ * trustline needs a funded account.
+ */
+export const getBannerActionAvailability = (
+  action: BannerAction,
+  state: BannerActionAvailabilityState,
+): BannerActionAvailability => {
+  if (action.type !== "screen") {
+    return "available";
+  }
+  const availability = getScreenAvailability(action.screen, state);
+
+  return availability === "available" &&
+    action.requires !== undefined &&
+    !canResolveRequirement(action.requires, state)
+    ? "disabled"
+    : availability;
 };

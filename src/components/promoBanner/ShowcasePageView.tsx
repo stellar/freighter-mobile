@@ -1,8 +1,6 @@
 import { useIsFocused } from "@react-navigation/native";
-import { CustomHeaderButton } from "components/layout/CustomHeaderButton";
-import { NavigationHeaderBar } from "components/layout/CustomNavigationHeader";
-import { HeaderFade } from "components/layout/HeaderFade";
 import { BannerBackground } from "components/promoBanner/BannerBackground";
+import { BannerPageBar } from "components/promoBanner/BannerPageBar";
 import { ShowcaseHero } from "components/promoBanner/ShowcaseHero";
 import { ShowcaseItemSection } from "components/promoBanner/ShowcaseItemSection";
 import {
@@ -11,6 +9,10 @@ import {
   PAGE_GLOW,
 } from "components/promoBanner/bannerTheme";
 import { getScrollCueTargetY } from "components/promoBanner/scrollCue";
+import {
+  BannerScrollInfo,
+  useScrollInfoReporter,
+} from "components/promoBanner/scrollInfo";
 import Icon from "components/sds/Icon";
 import { Text } from "components/sds/Typography";
 import { DEFAULT_COLOR_SCHEME } from "config/theme";
@@ -53,12 +55,6 @@ const styles = StyleSheet.create({
   page: {
     flex: 1,
   },
-  bar: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-  },
   themeImage: {
     position: "absolute",
     top: 0,
@@ -79,11 +75,7 @@ const styles = StyleSheet.create({
   },
 });
 
-export interface ShowcaseScrollInfo {
-  offsetY: number;
-  contentHeight: number;
-  viewportHeight: number;
-}
+export type ShowcaseScrollInfo = BannerScrollInfo;
 
 interface ShowcasePageViewProps {
   banner: PromoBanner;
@@ -148,23 +140,7 @@ export const ShowcasePageView: React.FC<ShowcasePageViewProps> = ({
   const showsThemeImage =
     !!layers.imageUrl && failedImageUrl !== layers.imageUrl;
 
-  // The scroll view's sizes, so how much of the page is in view can be
-  // reported before the first scroll event.
-  const scrollInfo = useRef<ShowcaseScrollInfo>({
-    offsetY: 0,
-    contentHeight: 0,
-    viewportHeight: 0,
-  });
-  const reportScrollInfo = useCallback(
-    (change: Partial<ShowcaseScrollInfo>) => {
-      scrollInfo.current = { ...scrollInfo.current, ...change };
-      const { contentHeight, viewportHeight } = scrollInfo.current;
-      if (contentHeight > 0 && viewportHeight > 0) {
-        onScrollInfo?.(scrollInfo.current);
-      }
-    },
-    [onScrollInfo],
-  );
+  const reportScrollInfo = useScrollInfoReporter(onScrollInfo);
 
   const handleScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -326,39 +302,15 @@ export const ShowcasePageView: React.FC<ShowcasePageViewProps> = ({
         </View>
       </ScrollView>
 
-      <View
-        testID="promo-banner-page-bar"
-        style={styles.bar}
+      <BannerPageBar
+        isScrolled={isScrolled}
+        backgroundColor={layers.backgroundColor}
+        iconColor={toneColors.textPrimary}
+        onClose={onClose}
         onLayout={(event: LayoutChangeEvent) => {
           barBottom.current = event.nativeEvent.layout.height;
         }}
-      >
-        {/* Once content scrolls up under the bar, a themed page fills the
-            bar with its background color. An unthemed one gets Home's
-            header fade. */}
-        {isScrolled && layers.backgroundColor !== undefined && (
-          <View
-            testID="promo-banner-page-bar-fill"
-            style={[
-              StyleSheet.absoluteFill,
-              { backgroundColor: layers.backgroundColor },
-            ]}
-          />
-        )}
-        {isScrolled && layers.backgroundColor === undefined && <HeaderFade />}
-        <NavigationHeaderBar
-          isTransparent
-          right={
-            <CustomHeaderButton
-              position="right"
-              variant="close"
-              iconColor={toneColors.textPrimary}
-              onPress={onClose}
-              testID="promo-banner-page-close"
-            />
-          }
-        />
-      </View>
+      />
     </View>
   );
 };

@@ -4,7 +4,7 @@ import { PromoBannerPreviewScreen } from "components/screens/PromoBannerPreviewS
 import { ROOT_NAVIGATOR_ROUTES, RootStackParamList } from "config/routes";
 import { usePromoBannerPreviewStore } from "ducks/promoBannerPreview";
 import { PromoBanner } from "helpers/promoBanner";
-import { validPayload } from "helpers/promoBanner/fixtures";
+import { validPage, validPayload } from "helpers/promoBanner/fixtures";
 import {
   registerBannerTranslations,
   syncBannerTranslations,
@@ -90,7 +90,7 @@ describe("PromoBannerPreviewScreen", () => {
   it("names what a button would open and goes nowhere", () => {
     const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     renderScreen();
-    const button = validPayload.page?.items[0].buttons[0];
+    const button = validPage.items[0].buttons[0];
 
     fireEvent.press(screen.getByTestId(`promo-banner-button-${button?.id}`));
 
@@ -101,7 +101,7 @@ describe("PromoBannerPreviewScreen", () => {
 
   it("sends no engagement events", () => {
     const { unmount } = renderScreen();
-    const button = validPayload.page?.items[0].buttons[0];
+    const button = validPage.items[0].buttons[0];
     jest.spyOn(Alert, "alert").mockImplementation(() => {});
 
     fireEvent.press(screen.getByTestId(`promo-banner-button-${button?.id}`));
