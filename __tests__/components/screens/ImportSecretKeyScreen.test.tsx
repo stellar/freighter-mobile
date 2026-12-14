@@ -85,6 +85,26 @@ describe("ImportSecretKeyScreen", () => {
     expect(getByText("Invalid password. Please try again.")).toBeTruthy();
   });
 
+  it("clears a wrong password's error once the password is edited", () => {
+    mockError = "Invalid password. Please try again.";
+
+    const { getByTestId } = renderScreen();
+
+    fireEvent.changeText(getByTestId("secret-key-password-input"), "retyped");
+
+    expect(mockClearError).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves other import errors alone while the password is edited", () => {
+    mockError = "Failed to import secret key";
+
+    const { getByTestId } = renderScreen();
+
+    fireEvent.changeText(getByTestId("secret-key-password-input"), "retyped");
+
+    expect(mockClearError).not.toHaveBeenCalled();
+  });
+
   it("leaves other import errors to the app-wide toast", () => {
     mockError = "Failed to import secret key";
 

@@ -51,6 +51,13 @@ const ImportSecretKeyScreen: React.FC<ImportSecretKeyScreenProps> = ({
     setValidationError(null);
   }, [secretKey]);
 
+  const handleChangePassword = (text: string) => {
+    setPassword(text);
+    // The error was about the password as it was; an edited one hasn't been
+    // checked yet.
+    if (passwordError) clearError();
+  };
+
   const handleImport = async () => {
     if (!StrKey.isValidEd25519SecretSeed(secretKey)) {
       setValidationError(t("importSecretKeyScreen.invalidSecretKey"));
@@ -104,7 +111,7 @@ const ImportSecretKeyScreen: React.FC<ImportSecretKeyScreenProps> = ({
             <PasswordField
               testID="secret-key-password-input"
               value={password}
-              onChangeText={setPassword}
+              onChangeText={handleChangePassword}
               placeholder={t("importSecretKeyScreen.passwordPlaceholder")}
               error={passwordError}
             />

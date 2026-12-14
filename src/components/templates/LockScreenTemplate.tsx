@@ -30,6 +30,8 @@ interface LockScreenTemplateProps {
    */
   biometricLoginType: BiometricLoginType | null;
   onUnlock: (password: string) => void | Promise<unknown>;
+  /** Called as the password is typed, e.g. to clear a wrong-password error. */
+  onPasswordChange?: (password: string) => void;
   onBiometricUnlock: () => void;
   onForgotPassword: () => void;
 }
@@ -53,6 +55,7 @@ const LockScreenTemplate: React.FC<LockScreenTemplateProps> = ({
   autoFocus,
   biometricLoginType,
   onUnlock,
+  onPasswordChange,
   onBiometricUnlock,
   onForgotPassword,
 }) => {
@@ -61,6 +64,14 @@ const LockScreenTemplate: React.FC<LockScreenTemplateProps> = ({
   const [password, setPassword] = useState("");
 
   const canUnlock = isValidPasswordLength(password);
+
+  const handlePasswordChange = useCallback(
+    (value: string) => {
+      setPassword(value);
+      onPasswordChange?.(value);
+    },
+    [onPasswordChange],
+  );
   const iconColor = theme.colors.foreground.primary;
 
   // Shared by the button and the keyboard's return key, which stays live
@@ -100,7 +111,7 @@ const LockScreenTemplate: React.FC<LockScreenTemplateProps> = ({
               testID="password-input"
               placeholder={t("lockScreen.passwordInputPlaceholder")}
               value={password}
-              onChangeText={setPassword}
+              onChangeText={handlePasswordChange}
               error={error}
               autoFocus={autoFocus}
               returnKeyType="go"
