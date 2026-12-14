@@ -100,7 +100,8 @@ const getWalletKeysByEnglish = (): Map<string, string[]> => {
  * The app's own translation of an English string in one language, or
  * undefined when it has none. The same English can sit under several keys,
  * and their translations can differ ("Rate" is a price in one place and a
- * fee in another). The app's text counts only when every key agrees.
+ * fee in another). The app's text counts only when every key has a
+ * translation and they all agree.
  */
 const getWalletTranslation = (
   english: string,
@@ -108,6 +109,7 @@ const getWalletTranslation = (
 ): string | undefined => {
   const keys = getWalletKeysByEnglish().get(english) ?? [];
   const translations = new Set<string>();
+  let translatedKeys = 0;
   keys.forEach((key) => {
     const translated: unknown = i18n.getResource(
       language,
@@ -116,10 +118,15 @@ const getWalletTranslation = (
     );
     if (typeof translated === "string" && translated.trim() !== "") {
       translations.add(translated);
+      translatedKeys += 1;
     }
   });
 
-  return keys.length > 0 && translations.size === keys.length
+  // Several keys with the same translation are one entry in the set, so the
+  // keys are counted apart from the distinct translations.
+  return keys.length > 0 &&
+    translatedKeys === keys.length &&
+    translations.size === 1
     ? [...translations][0]
     : undefined;
 };

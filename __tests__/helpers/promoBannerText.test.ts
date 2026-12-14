@@ -166,6 +166,27 @@ describe("promoBannerText", () => {
     expect(resolveBannerText("ethena", "Rate", "pt")).toBe("Rate");
   });
 
+  it("does not use the app's translation when one key for the text has none", () => {
+    // "Swap" sits under several keys. One of them loses its Portuguese.
+    const getResource = i18n.getResource.bind(i18n);
+    let isFirstWalletKey = true;
+    const spy = jest
+      .spyOn(i18n, "getResource")
+      .mockImplementation((language, namespace, key, options) => {
+        // The first lookup is the banner's own text. The app's keys follow.
+        if (namespace === "translations" && isFirstWalletKey) {
+          isFirstWalletKey = false;
+          return undefined;
+        }
+        return getResource(language, namespace, key, options);
+      });
+
+    expect(resolveBannerText("plain", "Swap", "pt")).toBe("Swap");
+
+    spy.mockRestore();
+    expect(resolveBannerText("plain", "Swap", "pt")).toBe("Trocar");
+  });
+
   it("leaves the app's text with a placeholder alone", () => {
     expect(resolveBannerText("ethena", "Version {{version}}", "pt")).toBe(
       "Version {{version}}",
