@@ -31,7 +31,7 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: pxValue(CARD_RADIUS),
     overflow: "hidden",
-    // Cards in a carousel stretch to the tallest one.
+    // Fills the height of the slot.
     flexGrow: 1,
   },
   content: {

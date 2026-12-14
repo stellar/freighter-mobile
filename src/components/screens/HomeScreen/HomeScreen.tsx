@@ -12,7 +12,7 @@ import { DebugBottomSheet } from "components/analytics/DebugBottomSheet";
 import { DebugTrigger } from "components/debug/DebugTrigger";
 import { BaseLayout } from "components/layout/BaseLayout";
 import { getNavigationHeaderHeight } from "components/layout/CustomNavigationHeader";
-import { PromoBannerCarousel } from "components/promoBanner/PromoBannerCarousel";
+import { PromoBannerSlot } from "components/promoBanner/PromoBannerSlot";
 import {
   BANNER_SLOT_EXIT,
   BANNER_SLOT_REFLOW,
@@ -289,6 +289,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     // list opens with final values instead of loading placeholders.
     useWarmUpAccountsFiatTotals();
 
+    // The whole list, highest priority first. Home draws the first: when
+    // the user closes it, the next one takes its place.
     const { banners: promoBanners, dismiss: dismissPromoBanner } =
       useHomePromoBanners();
     const hasPromoBanners = promoBanners.length > 0;
@@ -625,8 +627,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
               exiting={BANNER_SLOT_EXIT}
               style={styles.promoBannerSlot}
             >
-              <PromoBannerCarousel
-                banners={promoBanners}
+              <PromoBannerSlot
+                banner={promoBanners[0]}
                 onPress={handlePromoBannerPress}
                 onDismiss={dismissPromoBanner}
               />
