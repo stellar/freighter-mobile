@@ -155,7 +155,6 @@ export const PositionTokenLine: React.FC<{
               sm
               medium
               color={subtitleColor ?? themeColors.green[11]}
-              numberOfLines={1}
               style={tightLineHeight("sm")}
               testID={testID ? `${testID}-subtitle` : undefined}
             >

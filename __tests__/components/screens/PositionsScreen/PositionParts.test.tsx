@@ -41,4 +41,10 @@ describe("PositionTokenLine", () => {
       color: COLORS.amber[11],
     });
   });
+
+  it("wraps a subtitle that doesn't fit instead of cutting it short", () => {
+    const { getByTestId } = renderLine();
+
+    expect(getByTestId("line-subtitle").props.numberOfLines).toBeUndefined();
+  });
 });
