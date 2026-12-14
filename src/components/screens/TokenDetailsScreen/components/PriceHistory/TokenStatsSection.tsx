@@ -110,26 +110,29 @@ const TokenStatsSection: React.FC<TokenStatsSectionProps> = ({
   }
 
   // The chart formatter, not the spot-price fiat one: that shows sub-cent
-  // prices as $0.00.
+  // prices as $0.00. Its 8-decimal floor can still round a real price to
+  // zero, and that row is omitted rather than shown as $0.
   let hasAllTimeRow = false;
+  const allTimeHigh =
+    data.allTimeHigh === undefined
+      ? undefined
+      : formatPriceHistoryLabel(String(data.allTimeHigh));
+  const allTimeLow =
+    data.allTimeLow === undefined
+      ? undefined
+      : formatPriceHistoryLabel(String(data.allTimeLow));
 
-  if (data.allTimeHigh !== undefined) {
+  if (allTimeHigh !== undefined && /[1-9]/.test(allTimeHigh)) {
     hasAllTimeRow = true;
     rows.push(
-      makeDetailRow(
-        t("priceHistory.tokenStats.allTimeHigh"),
-        formatPriceHistoryLabel(String(data.allTimeHigh)),
-      ),
+      makeDetailRow(t("priceHistory.tokenStats.allTimeHigh"), allTimeHigh),
     );
   }
 
-  if (data.allTimeLow !== undefined) {
+  if (allTimeLow !== undefined && /[1-9]/.test(allTimeLow)) {
     hasAllTimeRow = true;
     rows.push(
-      makeDetailRow(
-        t("priceHistory.tokenStats.allTimeLow"),
-        formatPriceHistoryLabel(String(data.allTimeLow)),
-      ),
+      makeDetailRow(t("priceHistory.tokenStats.allTimeLow"), allTimeLow),
     );
   }
 

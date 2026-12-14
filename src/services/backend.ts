@@ -987,9 +987,9 @@ export interface FetchTokenStatsParams {
 }
 
 /**
- * Fetches the Token Stats payload (supply on Stellar / holders) from the v2
- * backend. Fields the backend cannot source are absent from the payload
- * entirely — render only the rows present.
+ * Fetches the Token Stats payload from the v2 backend; assertTokenStats
+ * validates every field it carries. Fields the backend cannot source are
+ * absent from the payload entirely — render only the rows present.
  *
  * @param params Token to fetch and the active network
  * @returns Promise resolving to the stats payload

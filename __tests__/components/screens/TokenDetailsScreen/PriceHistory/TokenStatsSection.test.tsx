@@ -231,6 +231,40 @@ describe("TokenStatsSection", () => {
       expect(queryByTestId("token-stats-ath-note")).toBeNull();
     });
 
+    it("omits an all-time price that formats to zero", async () => {
+      mockFetchStats.mockResolvedValue({
+        token: "native",
+        allTimeHigh: 4e-9,
+        allTimeLow: 4e-9,
+        holders: 5,
+      } as TokenStats);
+
+      const { getByText, queryByText, queryByTestId } = renderSection();
+
+      await waitFor(() => {
+        expect(getByText("Holders")).toBeTruthy();
+      });
+      expect(queryByText("All-time high")).toBeNull();
+      expect(queryByText("All-time low")).toBeNull();
+      expect(queryByTestId("token-stats-ath-note")).toBeNull();
+    });
+
+    it("keeps the all-time high when only the low formats to zero", async () => {
+      mockFetchStats.mockResolvedValue({
+        token: "native",
+        allTimeHigh: 0.25,
+        allTimeLow: 4e-9,
+      } as TokenStats);
+
+      const { getByText, queryByText, getByTestId } = renderSection();
+
+      await waitFor(() => {
+        expect(getByText("All-time high")).toBeTruthy();
+      });
+      expect(queryByText("All-time low")).toBeNull();
+      expect(getByTestId("token-stats-ath-note")).toBeTruthy();
+    });
+
     it("renders only the two old rows and no footnote for an old payload", async () => {
       mockFetchStats.mockResolvedValue({
         token: "native",
