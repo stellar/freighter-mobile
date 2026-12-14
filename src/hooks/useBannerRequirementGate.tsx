@@ -100,9 +100,18 @@ export const useBannerRequirementGate = () => {
     if (!met || requestRef.current !== met) {
       return;
     }
-    requestRef.current = null;
-    if (!publicKey) {
+    // It stays the request in progress until it runs. The page is back in
+    // reach while the balances load, and a press in that time replaces it,
+    // so the older action does not follow the newer one.
+    const runIfStillCurrent = () => {
+      if (requestRef.current !== met) {
+        return;
+      }
+      requestRef.current = null;
       met.run();
+    };
+    if (!publicKey) {
+      runIfStillCurrent();
       return;
     }
     resolved.current.add(resolvedKey(publicKey, network, met.requirement));
@@ -113,11 +122,14 @@ export const useBannerRequirementGate = () => {
       .getState()
       .fetchAccountBalances({ publicKey, network })
       .catch(() => {})
-      .finally(() => met.run());
+      .finally(runIfStillCurrent);
   }, [publicKey, network]);
 
   const runWhenMet = useCallback(
     (action: BannerAction, bannerId: string, run: () => void) => {
+      // A new press takes the place of any request still in progress,
+      // whether this one runs at once or not.
+      requestRef.current = null;
       const state = readBannerActionState();
       const requirement = getUnmetRequirement(action, state.heldIds);
       if (

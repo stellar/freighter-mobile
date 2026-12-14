@@ -40,7 +40,7 @@ jest.mock("components/BottomSheet", () => {
 jest.mock("helpers/bannerRequirements", () => ({
   isRequirementMet: jest.fn(),
   canResolveRequirement: jest.fn(),
-  getRequirementIdentity: () => "fake:thing",
+  getRequirementIdentity: (requirement: { asset: string }) => requirement.asset,
 }));
 
 const mockGo = jest.fn();
@@ -101,7 +101,19 @@ const action: BannerAction = {
   },
 };
 
+// The same kind of action, for something else.
+const otherAction: BannerAction = {
+  type: "screen",
+  screen: "receive",
+  requires: {
+    type: "trustline",
+    asset: "AQUA:GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA",
+    prompt: { title: "Another", body: "Another thing.", button: "Do it" },
+  },
+};
+
 const run = jest.fn();
+const runOther = jest.fn();
 
 const Harness = () => {
   const { runWhenMet, sheets } = useBannerRequirementGate();
@@ -114,6 +126,10 @@ const Harness = () => {
       >
         <Text>Go</Text>
       </TouchableOpacity>
+      <TouchableOpacity
+        testID="go-other"
+        onPress={() => runWhenMet(otherAction, "banner", runOther)}
+      />
       {sheets}
     </>
   );
@@ -210,6 +226,56 @@ describe("useBannerRequirementGate, with any kind of requirement", () => {
 
     expect(mockFetchAccountBalances).toHaveBeenCalledTimes(1);
     expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  describe("a press while the balances load after the step", () => {
+    const resolveWithFetchOpen = async () => {
+      let finishFetch = () => {};
+      mockFetchAccountBalances.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finishFetch = resolve;
+          }),
+      );
+      renderWithProviders(<Harness />);
+      fireEvent.press(screen.getByTestId("go"));
+      await confirmPrompt();
+      fireEvent.press(screen.getByTestId("fake-step-approved"));
+      fireEvent.press(screen.getByTestId("fake-step-resolved"));
+      await settle();
+      expect(run).not.toHaveBeenCalled();
+
+      return async () => {
+        await act(async () => {
+          finishFetch();
+          await Promise.resolve();
+        });
+      };
+    };
+
+    it("runs once when that press runs at once", async () => {
+      const finishFetch = await resolveWithFetchOpen();
+
+      // The step is remembered as resolved, so this press runs at once.
+      fireEvent.press(screen.getByTestId("go"));
+      expect(run).toHaveBeenCalledTimes(1);
+
+      await finishFetch();
+      // The earlier action does not follow it.
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it("drops the earlier action when that press starts a new request", async () => {
+      const finishFetch = await resolveWithFetchOpen();
+
+      // A press on another action, whose requirement is not met.
+      fireEvent.press(screen.getByTestId("go-other"));
+      expect(mockPresent).toHaveBeenCalledTimes(2);
+      await finishFetch();
+
+      expect(run).not.toHaveBeenCalled();
+      expect(runOther).not.toHaveBeenCalled();
+    });
   });
 
   it("runs nothing for a step that resolves without being confirmed", async () => {
