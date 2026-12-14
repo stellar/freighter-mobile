@@ -7,11 +7,6 @@ import { NETWORKS } from "config/constants";
 import { logger } from "config/logger";
 import { BuildBlendWithdrawParams } from "services/transactionService";
 
-const mockDevMode = jest.fn();
-jest.mock("config/devWithdrawLiquidity", () => ({
-  getDevWithdrawLiquidityMode: () => mockDevMode(),
-}));
-
 const mockBuildBlendWithdrawTransaction = jest.fn();
 const mockScanTransaction = jest.fn();
 const mockGetBuilderState = jest.fn();
@@ -61,20 +56,7 @@ const simulate = async (overrides: Partial<BuildBlendWithdrawParams> = {}) => {
 describe("useSimulateEarnWithdraw", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockDevMode.mockReturnValue("off");
     mockGetBuilderState.mockReturnValue({ error: null });
-  });
-
-  it("fails with the pool's liquidity refusal, without building, in refused_at_review", async () => {
-    mockDevMode.mockReturnValue("refused_at_review");
-
-    expect(await simulate()).toEqual({
-      ok: false,
-      contractErrorCode: 1207,
-      message: "HostError: Error(Contract, #1207)",
-    });
-    expect(mockBuildBlendWithdrawTransaction).not.toHaveBeenCalled();
-    expect(mockScanTransaction).not.toHaveBeenCalled();
   });
 
   it("returns the prepared XDR with its scan of that XDR", async () => {

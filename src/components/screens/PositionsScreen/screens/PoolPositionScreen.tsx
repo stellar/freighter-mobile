@@ -116,7 +116,6 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
     () =>
       rows.map((row) => ({
         assetId: row.assetId,
-        totalRaw: getRowRawAmounts(row).totalRaw,
       })),
     [rows],
   );

@@ -213,10 +213,7 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
   // out: read on open, and again by the Review tap, which keeps it, unless
   // it's below the amount while the pool can still pay that: the screen's
   // limit then stays.
-  const liquidityAssets = useMemo(
-    () => [{ assetId, totalRaw }],
-    [assetId, totalRaw],
-  );
+  const liquidityAssets = useMemo(() => [{ assetId }], [assetId]);
   const { availableByAsset, isReading, setAvailable } = useWithdrawLiquidity({
     poolId,
     publicKey: account?.publicKey,
@@ -628,8 +625,6 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
             assetId,
             publicKey,
             network,
-            totalRaw,
-            amountRaw: reviewAmountRaw,
           });
           // The card and the chips follow what the app offers now, but a
           // read the amount still fits never lowers the limit below the

@@ -2,7 +2,7 @@ import { readWithdrawAvailable } from "components/screens/PositionsScreen/helper
 import { NETWORKS } from "config/constants";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export type WithdrawLiquidityAsset = { assetId: string; totalRaw: bigint };
+export type WithdrawLiquidityAsset = { assetId: string };
 
 type Available = Readonly<Record<string, bigint | null>>;
 
@@ -54,13 +54,12 @@ export const useWithdrawLiquidity = ({
 
     setIsReading(true);
     await Promise.all(
-      assetsRef.current.map(async ({ assetId, totalRaw }) => {
+      assetsRef.current.map(async ({ assetId }) => {
         const liquidity = await readWithdrawAvailable({
           poolId,
           assetId,
           publicKey,
           network,
-          totalRaw,
         });
         if (id === requestId.current) {
           setAvailableByAsset((previous) =>
@@ -86,7 +85,7 @@ export const useWithdrawLiquidity = ({
     return () => {
       requestId.current += 1;
     };
-    // The key stands for the asset ids; totals are read through the ref.
+    // The key stands for the asset ids, which are read through the ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [read, assetKey]);
 

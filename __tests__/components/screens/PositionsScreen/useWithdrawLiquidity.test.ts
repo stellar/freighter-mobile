@@ -17,17 +17,14 @@ const mockRead = readWithdrawAvailable as jest.Mock;
 type Props = {
   poolId: string | undefined;
   publicKey: string | undefined;
-  assets: { assetId: string; totalRaw: bigint }[];
+  assets: { assetId: string }[];
   isEnabled: boolean;
 };
 
 const initial: Props = {
   poolId: "CPOOL",
   publicKey: "GABC",
-  assets: [
-    { assetId: "A", totalRaw: BigInt(10) },
-    { assetId: "B", totalRaw: BigInt(20) },
-  ],
+  assets: [{ assetId: "A" }, { assetId: "B" }],
   isEnabled: true,
 };
 
@@ -72,7 +69,6 @@ describe("useWithdrawLiquidity", () => {
         poolId: "CPOOL",
         assetId: "A",
         publicKey: "GABC",
-        totalRaw: BigInt(10),
       }),
     );
     expect(result.current.isReading).toBe(false);
@@ -94,15 +90,12 @@ describe("useWithdrawLiquidity", () => {
     expect(result.current.isReading).toBe(false);
   });
 
-  it("does not read again when only the totals change", async () => {
+  it("does not read again for the same assets in a new list", async () => {
     const { rerender } = setup();
     await act(async () => {});
     rerender({
       ...initial,
-      assets: [
-        { assetId: "B", totalRaw: BigInt(99) },
-        { assetId: "A", totalRaw: BigInt(98) },
-      ],
+      assets: [{ assetId: "B" }, { assetId: "A" }],
     });
     await act(async () => {});
     expect(mockRead).toHaveBeenCalledTimes(2);
@@ -113,7 +106,7 @@ describe("useWithdrawLiquidity", () => {
     await act(async () => {});
     rerender({
       ...initial,
-      assets: [...initial.assets, { assetId: "C", totalRaw: BigInt(5) }],
+      assets: [...initial.assets, { assetId: "C" }],
     });
     await act(async () => {});
     expect(mockRead).toHaveBeenCalledTimes(5);

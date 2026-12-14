@@ -1,5 +1,4 @@
 import Blockaid from "@blockaid/client";
-import { getDevWithdrawLiquidityMode } from "config/devWithdrawLiquidity";
 import { logger } from "config/logger";
 import { useTransactionBuilderStore } from "ducks/transactionBuilder";
 import { getBlendContractErrorCode } from "helpers/blend";
@@ -56,16 +55,6 @@ export const useSimulateEarnWithdraw = () => {
     async (
       params: BuildBlendWithdrawParams,
     ): Promise<SimulateWithdrawResult> => {
-      // The development-only switch: the pool's liquidity refusal, as the
-      // chain words it, without building anything.
-      if (getDevWithdrawLiquidityMode() === "refused_at_review") {
-        return {
-          ok: false,
-          contractErrorCode: 1207,
-          message: "HostError: Error(Contract, #1207)",
-        };
-      }
-
       setIsSimulating(true);
 
       try {

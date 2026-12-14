@@ -102,8 +102,6 @@ const classifyWithdrawFailure = async ({
     assetId,
     publicKey,
     network,
-    totalRaw,
-    amountRaw,
   });
   if (liquidity !== null) {
     return liquidity.payableRaw < amountRaw

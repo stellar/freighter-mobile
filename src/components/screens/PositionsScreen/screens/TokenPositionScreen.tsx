@@ -245,7 +245,7 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
   // The token's own liquidity, read once on open and again on the pull.
   const totalRaw = row ? getRowRawAmounts(row).totalRaw : null;
   const assets = useMemo(
-    () => (totalRaw === null ? [] : [{ assetId, totalRaw }]),
+    () => (totalRaw === null ? [] : [{ assetId }]),
     [assetId, totalRaw],
   );
   const { availableByAsset, refresh: refreshLiquidity } = useWithdrawLiquidity({

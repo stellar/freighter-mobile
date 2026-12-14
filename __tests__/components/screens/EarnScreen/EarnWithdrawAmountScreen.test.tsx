@@ -370,7 +370,6 @@ describe("EarnWithdrawAmountScreen", () => {
         assetId: USDC_SAC,
         publicKey: "GACCOUNT",
         network: NETWORKS.PUBLIC,
-        totalRaw: usdc("500.12"),
       });
     });
 
@@ -568,8 +567,6 @@ describe("EarnWithdrawAmountScreen", () => {
         assetId: USDC_SAC,
         publicKey: "GACCOUNT",
         network: NETWORKS.PUBLIC,
-        totalRaw: usdc("500.12"),
-        amountRaw: usdc("300"),
       });
       expectAvailable(screen, "200 USDC available");
 

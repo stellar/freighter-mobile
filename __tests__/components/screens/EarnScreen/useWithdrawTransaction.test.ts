@@ -135,14 +135,12 @@ const withdrawal: WithdrawSubmission = {
   token: usdcBalance,
 };
 
-/** The submit-stage liquidity read for `withdrawal`: it carries the amount. */
+/** The liquidity read for `withdrawal`. */
 const withdrawalRead = {
   poolId: "CPOOL",
   assetId: "CUSDC",
   publicKey: account.publicKey,
   network: NETWORKS.PUBLIC,
-  totalRaw: usdc(800),
-  amountRaw: usdc(500),
 };
 
 /** `withdrawal` asked of the pool again, with the same fee and timeout. */
