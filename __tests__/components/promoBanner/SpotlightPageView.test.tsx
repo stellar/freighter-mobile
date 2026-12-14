@@ -170,4 +170,41 @@ describe("SpotlightPageView", () => {
       viewportHeight: 700,
     });
   });
+
+  describe("the bar over the page", () => {
+    const scrollTo = (y: number) =>
+      fireEvent.scroll(screen.getByTestId("promo-banner-page-scroll"), {
+        nativeEvent: {
+          contentOffset: { x: 0, y },
+          contentSize: { width: 390, height: 1200 },
+          layoutMeasurement: { width: 390, height: 600 },
+        },
+      });
+
+    it("fills with the theme's background color once the hero scrolls", () => {
+      renderPage();
+      expect(screen.queryByTestId("promo-banner-page-bar-fill")).toBeNull();
+
+      scrollTo(40);
+      expect(
+        StyleSheet.flatten(
+          screen.getByTestId("promo-banner-page-bar-fill").props.style,
+        ).backgroundColor,
+      ).toBe("#0B4FC4");
+
+      // Back at the top the hero art runs up behind the button again.
+      scrollTo(0);
+      expect(screen.queryByTestId("promo-banner-page-bar-fill")).toBeNull();
+    });
+
+    it("gets Home's header fade on a page with no theme", () => {
+      renderPage({ ...basePage, theme: undefined });
+      expect(screen.queryByTestId("header-fade")).toBeNull();
+
+      scrollTo(40);
+
+      expect(screen.getByTestId("header-fade")).toBeTruthy();
+      expect(screen.queryByTestId("promo-banner-page-bar-fill")).toBeNull();
+    });
+  });
 });

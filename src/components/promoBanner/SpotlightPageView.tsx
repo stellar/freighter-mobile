@@ -1,8 +1,7 @@
 import { useIsFocused } from "@react-navigation/native";
-import { CustomHeaderButton } from "components/layout/CustomHeaderButton";
-import { NavigationHeaderBar } from "components/layout/CustomNavigationHeader";
 import { BannerBackground } from "components/promoBanner/BannerBackground";
 import { BannerButtonStack } from "components/promoBanner/BannerButtonStack";
+import { BannerPageBar } from "components/promoBanner/BannerPageBar";
 import { ShowcaseHero } from "components/promoBanner/ShowcaseHero";
 import {
   getBannerThemeLayers,
@@ -25,7 +24,7 @@ import {
 } from "helpers/promoBanner";
 import { useBannerText } from "hooks/useBannerText";
 import useColors from "hooks/useColors";
-import React, { useCallback, useMemo, useRef } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   LayoutChangeEvent,
   NativeScrollEvent,
@@ -51,12 +50,6 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-  },
-  bar: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
   },
   buttons: {
     paddingHorizontal: pxValue(DEFAULT_PADDING),
@@ -99,6 +92,9 @@ export const SpotlightPageView: React.FC<SpotlightPageViewProps> = ({
   const bannerText = useBannerText(banner.id);
   const lastActionAt = useRef(0);
   const reportScrollInfo = useScrollInfoReporter(onScrollInfo);
+  // The hero scrolls on a screen too short for it, and then it passes
+  // under the bar.
+  const [isScrolled, setIsScrolled] = useState(false);
 
   // With no theme the text takes the tone that reads on the app's own page.
   const deviceTone: BannerTextTone = deviceScheme === "dark" ? "light" : "dark";
@@ -147,9 +143,11 @@ export const SpotlightPageView: React.FC<SpotlightPageViewProps> = ({
         testID="promo-banner-page-scroll"
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
-        onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>) =>
-          reportScrollInfo({ offsetY: event.nativeEvent.contentOffset.y })
-        }
+        onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
+          const offsetY = event.nativeEvent.contentOffset.y;
+          setIsScrolled(offsetY > 0);
+          reportScrollInfo({ offsetY });
+        }}
         scrollEventThrottle={16}
         onLayout={(event: LayoutChangeEvent) =>
           reportScrollInfo({ viewportHeight: event.nativeEvent.layout.height })
@@ -183,20 +181,12 @@ export const SpotlightPageView: React.FC<SpotlightPageViewProps> = ({
         />
       </View>
 
-      <View testID="promo-banner-page-bar" style={styles.bar}>
-        <NavigationHeaderBar
-          isTransparent
-          right={
-            <CustomHeaderButton
-              position="right"
-              variant="close"
-              iconColor={toneColors.textPrimary}
-              onPress={onClose}
-              testID="promo-banner-page-close"
-            />
-          }
-        />
-      </View>
+      <BannerPageBar
+        isScrolled={isScrolled}
+        backgroundColor={layers.backgroundColor}
+        iconColor={toneColors.textPrimary}
+        onClose={onClose}
+      />
     </View>
   );
 };

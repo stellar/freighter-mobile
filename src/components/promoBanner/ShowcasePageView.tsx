@@ -1,8 +1,6 @@
 import { useIsFocused } from "@react-navigation/native";
-import { CustomHeaderButton } from "components/layout/CustomHeaderButton";
-import { NavigationHeaderBar } from "components/layout/CustomNavigationHeader";
-import { HeaderFade } from "components/layout/HeaderFade";
 import { BannerBackground } from "components/promoBanner/BannerBackground";
+import { BannerPageBar } from "components/promoBanner/BannerPageBar";
 import { ShowcaseHero } from "components/promoBanner/ShowcaseHero";
 import { ShowcaseItemSection } from "components/promoBanner/ShowcaseItemSection";
 import {
@@ -56,12 +54,6 @@ const IMAGE_FADE_SHARE = 0.35;
 const styles = StyleSheet.create({
   page: {
     flex: 1,
-  },
-  bar: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
   },
   themeImage: {
     position: "absolute",
@@ -310,39 +302,15 @@ export const ShowcasePageView: React.FC<ShowcasePageViewProps> = ({
         </View>
       </ScrollView>
 
-      <View
-        testID="promo-banner-page-bar"
-        style={styles.bar}
+      <BannerPageBar
+        isScrolled={isScrolled}
+        backgroundColor={layers.backgroundColor}
+        iconColor={toneColors.textPrimary}
+        onClose={onClose}
         onLayout={(event: LayoutChangeEvent) => {
           barBottom.current = event.nativeEvent.layout.height;
         }}
-      >
-        {/* Once content scrolls up under the bar, a themed page fills the
-            bar with its background color. An unthemed one gets Home's
-            header fade. */}
-        {isScrolled && layers.backgroundColor !== undefined && (
-          <View
-            testID="promo-banner-page-bar-fill"
-            style={[
-              StyleSheet.absoluteFill,
-              { backgroundColor: layers.backgroundColor },
-            ]}
-          />
-        )}
-        {isScrolled && layers.backgroundColor === undefined && <HeaderFade />}
-        <NavigationHeaderBar
-          isTransparent
-          right={
-            <CustomHeaderButton
-              position="right"
-              variant="close"
-              iconColor={toneColors.textPrimary}
-              onPress={onClose}
-              testID="promo-banner-page-close"
-            />
-          }
-        />
-      </View>
+      />
     </View>
   );
 };
