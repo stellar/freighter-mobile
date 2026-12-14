@@ -46,4 +46,22 @@ describe("InputPasswordTemplate (Verify Password)", () => {
 
     expect(getByText("Invalid password")).toBeTruthy();
   });
+
+  // Verify Password clears its error from here
+  it("reports each edit of the password", () => {
+    const onPasswordChange = jest.fn();
+    const { getByTestId } = renderWithProviders(
+      <InputPasswordTemplate
+        publicKey="GABC"
+        error="Invalid password"
+        isLoading={false}
+        handleContinue={jest.fn()}
+        onPasswordChange={onPasswordChange}
+      />,
+    );
+
+    fireEvent.changeText(getByTestId("password-input"), "retyped");
+
+    expect(onPasswordChange).toHaveBeenCalledWith("retyped");
+  });
 });

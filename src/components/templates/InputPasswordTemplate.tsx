@@ -18,6 +18,8 @@ interface InputPasswordTemplateProps {
   handleContinue:
     | ((password: string) => void)
     | ((password: string) => Promise<unknown>);
+  /** Called as the password is typed, e.g. to clear a wrong-password error. */
+  onPasswordChange?: (password: string) => void;
   isLoading: boolean;
   handleLogout?: () => void;
   continueButtonText?: string;
@@ -36,6 +38,7 @@ const InputPasswordTemplate: React.FC<InputPasswordTemplateProps> = ({
   publicKey,
   error,
   handleContinue,
+  onPasswordChange,
   isLoading,
   handleLogout,
   continueButtonText,
@@ -60,9 +63,13 @@ const InputPasswordTemplate: React.FC<InputPasswordTemplateProps> = ({
     [passwordValue, signInMethod],
   );
 
-  const handlePasswordChange = useCallback((value: string) => {
-    setPasswordValue(value);
-  }, []);
+  const handlePasswordChange = useCallback(
+    (value: string) => {
+      setPasswordValue(value);
+      onPasswordChange?.(value);
+    },
+    [onPasswordChange],
+  );
 
   return (
     <BaseLayout
