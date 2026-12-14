@@ -1,6 +1,8 @@
 import {
   POOL_ID,
   USDC_SAC,
+  catalogPool,
+  earnOption,
   poolPosition,
   supplyRow,
 } from "__tests__/support/positionFixtures";
@@ -9,14 +11,24 @@ import {
   buildAwaitedDeposit,
   hasDepositLanded,
 } from "components/screens/PositionsScreen/helpers/awaitedDeposit";
-import { BlendAccountPositions, BlendPoolPosition } from "config/blendTypes";
+import {
+  BlendAccountPositions,
+  BlendCatalogPool,
+  BlendPoolPosition,
+} from "config/blendTypes";
 import { NETWORKS, PUBLIC_NETWORK_DETAILS } from "config/constants";
 import { usePositionsStore } from "ducks/positions";
-import { getBlendPositions } from "services/blend";
+import {
+  getBlendEarnOptions,
+  getBlendPools,
+  getBlendPositions,
+} from "services/blend";
 
 jest.mock("services/blend");
 
 const mockGetBlendPositions = jest.mocked(getBlendPositions);
+const mockGetBlendPools = jest.mocked(getBlendPools);
+const mockGetBlendEarnOptions = jest.mocked(getBlendEarnOptions);
 const networkDetails = PUBLIC_NETWORK_DETAILS;
 
 /** Earn's pool, holding `totalTokens` USDC in its smallest unit. */
@@ -152,6 +164,59 @@ describe("usePositionsStore", () => {
       .fetchPositions({ publicKey: "GA", network: NETWORKS.PUBLIC });
     expect(usePositionsStore.getState().error).toBeNull();
     expect(usePositionsStore.getState().hasLoaded).toBe(true);
+  });
+});
+
+describe("the Blend catalogs", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    usePositionsStore.getState().reset();
+  });
+
+  it("stores each catalog with its network and when it was read", async () => {
+    const nowSpy = jest.spyOn(Date, "now").mockReturnValue(1_000);
+    mockGetBlendPools.mockResolvedValue([catalogPool()]);
+    mockGetBlendEarnOptions.mockResolvedValue([earnOption()]);
+    const { fetchPools, fetchEarnOptions } = usePositionsStore.getState();
+
+    expect(await fetchPools(NETWORKS.PUBLIC)).toBe(true);
+    expect(await fetchEarnOptions(NETWORKS.PUBLIC)).toBe(true);
+
+    expect(usePositionsStore.getState()).toMatchObject({
+      pools: [catalogPool()],
+      poolsNetwork: NETWORKS.PUBLIC,
+      poolsReadAt: 1_000,
+      earnOptions: [earnOption()],
+      earnOptionsNetwork: NETWORKS.PUBLIC,
+      earnOptionsReadAt: 1_000,
+    });
+    nowSpy.mockRestore();
+  });
+
+  it("reports a failed read, keeping the catalog it had", async () => {
+    const { fetchEarnOptions } = usePositionsStore.getState();
+    mockGetBlendEarnOptions.mockResolvedValueOnce([earnOption()]);
+    await fetchEarnOptions(NETWORKS.PUBLIC);
+
+    mockGetBlendEarnOptions.mockRejectedValueOnce(new Error("down"));
+
+    expect(await fetchEarnOptions(NETWORKS.PUBLIC)).toBe(false);
+    expect(usePositionsStore.getState().earnOptions).toEqual([earnOption()]);
+  });
+
+  // The token picker opening while Home's read is in flight waits for that
+  // read, rather than starting another or finding nothing.
+  it("lets a second caller share a read in flight, and its result", async () => {
+    const pending = deferred<BlendCatalogPool[]>();
+    mockGetBlendPools.mockReturnValueOnce(pending.promise);
+    const { fetchPools } = usePositionsStore.getState();
+
+    const first = fetchPools(NETWORKS.PUBLIC);
+    const second = fetchPools(NETWORKS.PUBLIC);
+    pending.resolve([catalogPool()]);
+
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+    expect(mockGetBlendPools).toHaveBeenCalledTimes(1);
   });
 });
 
