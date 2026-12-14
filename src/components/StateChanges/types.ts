@@ -55,6 +55,19 @@ export interface StateChangeGroup {
   rows: StateChangeRow[];
 }
 
+export interface NotPreviewedCallRow {
+  label: string;
+  text: string;
+  tone?: StateChangeTone;
+}
+
+/** One box of the "Not previewed" sheet: a call the simulation did not use. */
+export interface NotPreviewedCall {
+  key: string;
+  title: string;
+  rows: NotPreviewedCallRow[];
+}
+
 export interface OwnAccount {
   publicKey: string;
   name: string;

@@ -177,6 +177,24 @@ describe("useStateChangeGroups", () => {
     });
   });
 
+  it("returns the calls that were not previewed", () => {
+    mockSimulated.mockReturnValue({
+      ...simulated,
+      callsNotPreviewed: [
+        { contract_id: USDC, function: "set_admin", path: [] },
+      ],
+    });
+
+    const { result } = renderHook(() => useStateChangeGroups(params));
+
+    expect(result.current.callsNotPreviewed).toMatchObject([
+      {
+        title: "set_admin",
+        rows: [{ label: "stateChanges.notPreviewed.contract" }],
+      },
+    ]);
+  });
+
   it("uses another network's prices for nothing", () => {
     usePricesStore.setState({
       pricesByNetwork: {

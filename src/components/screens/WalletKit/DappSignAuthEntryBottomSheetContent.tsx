@@ -2,6 +2,10 @@ import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { PinnedSlot, PinnedSlots } from "components/BottomSheetPinnedSlots";
 import { List } from "components/List";
 import {
+  CallsNotPreviewedBanner,
+  CallsNotPreviewedSheet,
+} from "components/StateChanges/CallsNotPreviewed";
+import {
   StateChangesRequestType,
   StateChangesSection,
 } from "components/StateChanges/StateChangesSection";
@@ -88,6 +92,7 @@ export const DappSignAuthEntryBottomSheetContent: React.FC<
   const { themeColors } = useColors();
   const { t } = useAppTranslation();
   const detailsSheetModalRef = useRef<BottomSheetModal>(null);
+  const callsNotPreviewedModalRef = useRef<BottomSheetModal>(null);
   const { copyToClipboard } = useClipboard();
 
   const stateChanges = useStateChangeGroups({
@@ -96,6 +101,8 @@ export const DappSignAuthEntryBottomSheetContent: React.FC<
     network: networkDetails.network,
   });
   const hasStateChanges = stateChanges.isEnabled;
+  const hasCallsNotPreviewed =
+    hasStateChanges && stateChanges.callsNotPreviewed.length > 0;
 
   const accountList = useMemo(
     () => [
@@ -149,9 +156,12 @@ export const DappSignAuthEntryBottomSheetContent: React.FC<
   }
   const { dAppName, dAppFavicon, dAppDomain } = header;
 
-  const authEntryTitle = hasStateChanges
+  const defaultTitle = hasStateChanges
     ? t("stateChanges.confirmAuthorization")
     : t("dappRequestBottomSheetContent.signAuthEntry");
+  const authEntryTitle = hasCallsNotPreviewed
+    ? t("stateChanges.unexpectedAuthorization")
+    : defaultTitle;
 
   const headerRow = (
     <View className="flex-row items-center gap-[12px] w-full">
@@ -216,6 +226,14 @@ export const DappSignAuthEntryBottomSheetContent: React.FC<
     (stateChanges.state === StateChangesViewState.MAY_FAIL ||
       stateChanges.state === StateChangesViewState.UNAVAILABLE);
 
+  const callsNotPreviewedSheet = hasCallsNotPreviewed ? (
+    <CallsNotPreviewedSheet
+      key="calls-not-previewed-sheet"
+      modalRef={callsNotPreviewedModalRef}
+      calls={stateChanges.callsNotPreviewed}
+    />
+  ) : null;
+
   return (
     <>
       <View
@@ -229,6 +247,12 @@ export const DappSignAuthEntryBottomSheetContent: React.FC<
           {headerRow}
 
           {!hasWarningsInSection && banners}
+          {hasCallsNotPreviewed && (
+            <CallsNotPreviewedBanner
+              count={stateChanges.callsNotPreviewed.length}
+              onPress={() => callsNotPreviewedModalRef.current?.present()}
+            />
+          )}
         </PinnedSlot>
 
         <View className="gap-[12px]">
@@ -301,6 +325,7 @@ export const DappSignAuthEntryBottomSheetContent: React.FC<
               isUnableToScan={isUnableToScan}
               isSigning={isSigning}
               isConfirmDisabled={hasStateChanges && stateChanges.isLoading}
+              isConfirmDestructive={hasCallsNotPreviewed}
               onCancelRequest={onCancelRequest}
               onConfirm={onConfirm}
             />
@@ -308,6 +333,7 @@ export const DappSignAuthEntryBottomSheetContent: React.FC<
         </PinnedSlot>
       </View>
       {detailsSheet}
+      {callsNotPreviewedSheet}
     </>
   );
 };

@@ -58,6 +58,20 @@ jest.mock("components/StateChanges/StateChangesSection", () => {
   };
 });
 
+let mockCallsSheetProps: Record<string, unknown> | undefined;
+jest.mock("components/StateChanges/CallsNotPreviewed", () => {
+  const { Text: MockText } = jest.requireActual("react-native");
+  return {
+    CallsNotPreviewedBanner: ({ count }: { count: number }) => (
+      <MockText testID="calls-not-previewed-banner">{count}</MockText>
+    ),
+    CallsNotPreviewedSheet: (props: Record<string, unknown>) => {
+      mockCallsSheetProps = props;
+      return null;
+    },
+  };
+});
+
 jest.mock("components/screens/WalletKit/DappRequestBanners", () => {
   const { View: MockView } = jest.requireActual("react-native");
   return {
@@ -107,12 +121,17 @@ const request = (method: StellarRpcMethods, params: Record<string, string>) =>
 
 const SCAN_RESULT = { simulation: {} } as never;
 const GROUPS = [{ key: "group-0", rows: [] }];
+const CALLS = [
+  { key: "a", title: "transfer", rows: [] },
+  { key: "b", title: "set_admin", rows: [] },
+];
 
 const enabled = (overrides: Record<string, unknown> = {}) => ({
   isEnabled: true,
   state: StateChangesViewState.CHANGES,
   isLoading: false,
   groups: GROUPS,
+  callsNotPreviewed: [],
   ...overrides,
 });
 const disabled = {
@@ -120,6 +139,7 @@ const disabled = {
   state: StateChangesViewState.UNAVAILABLE,
   isLoading: false,
   groups: [],
+  callsNotPreviewed: [],
 };
 
 const renderTransaction = (
@@ -164,6 +184,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockButtonsProps = undefined;
   mockSectionProps = undefined;
+  mockCallsSheetProps = undefined;
 });
 
 describe("the transaction sheet", () => {
@@ -262,6 +283,38 @@ describe("the transaction sheet", () => {
     ).toBeUndefined();
   });
 
+  it("has no calls warning when every call was previewed", () => {
+    mockUseStateChangeGroups.mockReturnValue(enabled());
+
+    const { queryByTestId, getByTestId } = renderTransaction();
+
+    expect(queryByTestId("calls-not-previewed-banner")).toBeNull();
+    expect(getByTestId("sign-transaction-title")).toHaveTextContent(
+      "dappRequestBottomSheetContent.confirmTransaction",
+    );
+    expect(mockButtonsProps?.isConfirmDestructive).toBe(false);
+    expect(mockCallsSheetProps).toBeUndefined();
+  });
+
+  it("warns about calls that were not previewed", () => {
+    mockUseStateChangeGroups.mockReturnValue(
+      enabled({ callsNotPreviewed: CALLS }),
+    );
+
+    const { getByTestId } = renderTransaction();
+
+    expect(getByTestId("calls-not-previewed-banner")).toHaveTextContent("2");
+    // The warning sits above the section, not in it.
+    expect(getByTestId("state-changes-section")).not.toContainElement(
+      getByTestId("calls-not-previewed-banner"),
+    );
+    expect(getByTestId("sign-transaction-title")).toHaveTextContent(
+      "stateChanges.unexpectedAuthorization",
+    );
+    expect(mockButtonsProps?.isConfirmDestructive).toBe(true);
+    expect(mockCallsSheetProps?.calls).toBe(CALLS);
+  });
+
   it("still shows the memo row", () => {
     mockUseStateChangeGroups.mockReturnValue(enabled());
 
@@ -340,5 +393,32 @@ describe("the auth entry sheet", () => {
     renderAuthEntry();
 
     expect(mockButtonsProps?.isConfirmDisabled).toBe(true);
+  });
+
+  it("warns about calls that were not previewed", () => {
+    mockUseStateChangeGroups.mockReturnValue(
+      enabled({ callsNotPreviewed: CALLS }),
+    );
+
+    const { getByTestId } = renderAuthEntry();
+
+    expect(getByTestId("calls-not-previewed-banner")).toHaveTextContent("2");
+    expect(getByTestId("sign-auth-entry-title")).toHaveTextContent(
+      "stateChanges.unexpectedAuthorization",
+    );
+    expect(mockButtonsProps?.isConfirmDestructive).toBe(true);
+    expect(mockCallsSheetProps?.calls).toBe(CALLS);
+  });
+
+  it("keeps its title when every call was previewed", () => {
+    mockUseStateChangeGroups.mockReturnValue(enabled());
+
+    const { getByTestId, queryByTestId } = renderAuthEntry();
+
+    expect(queryByTestId("calls-not-previewed-banner")).toBeNull();
+    expect(getByTestId("sign-auth-entry-title")).toHaveTextContent(
+      "stateChanges.confirmAuthorization",
+    );
+    expect(mockButtonsProps?.isConfirmDestructive).toBe(false);
   });
 });
