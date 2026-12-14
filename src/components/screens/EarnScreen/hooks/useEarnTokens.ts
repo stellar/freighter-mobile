@@ -1,6 +1,6 @@
 import { useFocusEffect } from "@react-navigation/native";
 import { getCatalogTokenCode } from "components/screens/EarnScreen/helpers/catalogTokenCode";
-import { hasDepositableBalance } from "components/screens/EarnScreen/helpers/depositAmount";
+import { hasDepositableBalance } from "components/screens/EarnScreen/helpers/earnAmount";
 import { parseCanonicalAsset } from "components/screens/EarnScreen/helpers/earnSwapDestination";
 import { getBlendPoolId } from "config/blend";
 import { BlendEarnAssetOption } from "config/blendTypes";

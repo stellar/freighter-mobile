@@ -40,7 +40,7 @@ export type EarnDetailsType = "deposit" | "withdraw";
 /** What can be tapped inside the sheet, for the caller's analytics. */
 export type EarnDetailsAction = "transaction_details" | "explorer";
 
-export interface EarnDepositDetailsBottomSheetProps {
+export interface EarnDetailsBottomSheetProps {
   /** Deposit (the default) or withdrawal. */
   type?: EarnDetailsType;
   /** The amount moved, in display units and unsigned; null reads "--". */
@@ -64,7 +64,7 @@ export interface EarnDepositDetailsBottomSheetProps {
   onClose: () => void;
   /**
    * Called when Transaction details or the explorer link is tapped. Position
-   * Activity passes it; the deposit flow doesn't.
+   * Activity passes it; the processing screen doesn't.
    */
   onAction?: (action: EarnDetailsAction) => void;
 }
@@ -73,8 +73,8 @@ export interface EarnDepositDetailsBottomSheetProps {
  * The record of a deposit or withdrawal: where the money went or came from,
  * how much, its status and the fee actually charged, with the full decoded
  * transaction one tap away and a link to stellar.expert. Opened from "View
- * transaction" on the deposit's success screen, and from a position's
- * Activity rows.
+ * transaction" on a deposit's or a withdrawal's success screen, and from a
+ * position's Activity rows.
  *
  * The amount carries no sign: the title already says which way it moved, so
  * the sheet reads the same from either entry point, as in the extension.
@@ -83,9 +83,7 @@ export interface EarnDepositDetailsBottomSheetProps {
  * and otherwise from the network once the hash is known; until then they
  * read "--".
  */
-export const EarnDepositDetailsBottomSheet: React.FC<
-  EarnDepositDetailsBottomSheetProps
-> = ({
+export const EarnDetailsBottomSheet: React.FC<EarnDetailsBottomSheetProps> = ({
   type = "deposit",
   tokenAmount,
   tokenCode,
@@ -109,7 +107,7 @@ export const EarnDepositDetailsBottomSheet: React.FC<
     useState<TransactionDetail | null>(null);
 
   useEffect(() => {
-    // Activity knows both from History; the deposit flow knows neither.
+    // Activity knows both from History; the processing screen knows neither.
     if (!transactionHash || (feeCharged && occurredAt)) {
       return;
     }
@@ -121,7 +119,7 @@ export const EarnDepositDetailsBottomSheet: React.FC<
       })
       .catch((error) => {
         logger.error(
-          "EarnDepositDetailsBottomSheet",
+          "EarnDetailsBottomSheet",
           "Failed to get the transaction's details",
           error,
         );
@@ -160,7 +158,7 @@ export const EarnDepositDetailsBottomSheet: React.FC<
     const explorerUrl = `${getStellarExpertUrl(network)}/tx/${transactionHash}`;
     openInAppBrowser(explorerUrl).catch((err) =>
       logger.error(
-        "EarnDepositDetailsBottomSheet",
+        "EarnDetailsBottomSheet",
         "Error opening transaction explorer",
         err,
       ),
@@ -286,4 +284,4 @@ export const EarnDepositDetailsBottomSheet: React.FC<
   );
 };
 
-export default EarnDepositDetailsBottomSheet;
+export default EarnDetailsBottomSheet;

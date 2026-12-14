@@ -11,7 +11,7 @@ import {
   formatAccountUsd,
   formatRate,
 } from "components/screens/EarnScreen/helpers";
-import { PositionDepositFooter } from "components/screens/PositionsScreen/components/PositionDepositFooter";
+import { PositionActionsFooter } from "components/screens/PositionsScreen/components/PositionActionsFooter";
 import {
   PositionFigures,
   PositionSection,
@@ -314,7 +314,7 @@ export const PoolPositionScreen: React.FC<PoolPositionScreenProps> = ({
       </ScrollView>
 
       {canDeposit ? (
-        <PositionDepositFooter
+        <PositionActionsFooter
           isFrozen={isFrozen}
           onFrozenNoticePress={openFrozenReason}
           onDepositPress={handleDepositPress}

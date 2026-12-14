@@ -5,7 +5,7 @@ import Spinner from "components/Spinner";
 import { TokenIcon } from "components/TokenIcon";
 import { BaseLayout } from "components/layout/BaseLayout";
 import { BlendPoolIcon } from "components/screens/EarnScreen/components/BlendPoolIcon";
-import { EarnDepositDetailsBottomSheet } from "components/screens/EarnScreen/components/EarnDepositDetailsBottomSheet";
+import { EarnDetailsBottomSheet } from "components/screens/EarnScreen/components/EarnDetailsBottomSheet";
 import { getPoolDisplayName } from "components/screens/EarnScreen/helpers/poolDisplayName";
 import { EarnTransactionStatus } from "components/screens/EarnScreen/hooks/useEarnTransaction";
 import { getPositionPoolName } from "components/screens/PositionsScreen/helpers/positionFigures";
@@ -255,12 +255,12 @@ const EarnProcessingScreen: React.FC<EarnProcessingScreenProps> = ({
 
   // "View transaction" opens the deposit's (or the withdrawal's) receipt; its
   // own CTA links out to stellar.expert.
-  const depositDetailsSheetRef = useRef<BottomSheetModal>(null);
+  const detailsSheetRef = useRef<BottomSheetModal>(null);
   const handleViewTransaction = useCallback(() => {
-    depositDetailsSheetRef.current?.present();
+    detailsSheetRef.current?.present();
   }, []);
-  const handleCloseDepositDetails = useCallback(() => {
-    depositDetailsSheetRef.current?.dismiss();
+  const handleCloseDetails = useCallback(() => {
+    detailsSheetRef.current?.dismiss();
   }, []);
 
   return (
@@ -386,10 +386,10 @@ const EarnProcessingScreen: React.FC<EarnProcessingScreenProps> = ({
       </View>
 
       <BottomSheet
-        modalRef={depositDetailsSheetRef}
+        modalRef={detailsSheetRef}
         customContent={
           withdrawal ? (
-            <EarnDepositDetailsBottomSheet
+            <EarnDetailsBottomSheet
               type="withdraw"
               tokenAmount={tokenAmount || "0"}
               tokenCode={withdrawal.tokenCode}
@@ -398,10 +398,10 @@ const EarnProcessingScreen: React.FC<EarnProcessingScreenProps> = ({
               transactionHash={transactionHash}
               // The withdrawal's envelope, as built before signing.
               transactionXdr={transactionXDR}
-              onClose={handleCloseDepositDetails}
+              onClose={handleCloseDetails}
             />
           ) : (
-            <EarnDepositDetailsBottomSheet
+            <EarnDetailsBottomSheet
               tokenAmount={tokenAmount || "0"}
               tokenCode={selectedAssetCode}
               token={depositBalance}
@@ -409,7 +409,7 @@ const EarnProcessingScreen: React.FC<EarnProcessingScreenProps> = ({
               transactionHash={transactionHash}
               // The deposit's envelope, as built before signing.
               transactionXdr={transactionXDR}
-              onClose={handleCloseDepositDetails}
+              onClose={handleCloseDetails}
             />
           )
         }

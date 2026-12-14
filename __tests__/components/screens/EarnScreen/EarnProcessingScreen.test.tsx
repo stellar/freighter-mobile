@@ -3,7 +3,7 @@ import {
   findMockSheet,
   resetMockSheets,
 } from "__tests__/support/bottomSheetMock";
-import { EarnDepositDetailsBottomSheet } from "components/screens/EarnScreen/components/EarnDepositDetailsBottomSheet";
+import { EarnDetailsBottomSheet } from "components/screens/EarnScreen/components/EarnDetailsBottomSheet";
 import EarnProcessingScreen from "components/screens/EarnScreen/screens/EarnProcessingScreen";
 import { AnalyticsEvent, buildScreenViewedProps } from "config/analyticsConfig";
 import { NETWORKS } from "config/constants";
@@ -102,7 +102,7 @@ describe("EarnProcessingScreen", () => {
 
       fireEvent.press(getByText("View transaction"));
 
-      const receipt = findMockSheet(EarnDepositDetailsBottomSheet);
+      const receipt = findMockSheet(EarnDetailsBottomSheet);
       expect(receipt?.ref.present).toHaveBeenCalledTimes(1);
       expect(
         (receipt?.props.customContent as React.ReactElement).props,
@@ -191,7 +191,7 @@ describe("EarnProcessingScreen", () => {
 
       fireEvent.press(getByText("View transaction"));
 
-      const receipt = findMockSheet(EarnDepositDetailsBottomSheet);
+      const receipt = findMockSheet(EarnDetailsBottomSheet);
       expect(receipt?.ref.present).toHaveBeenCalledTimes(1);
       expect(getByText("Deposited USDC")).toBeTruthy();
     });

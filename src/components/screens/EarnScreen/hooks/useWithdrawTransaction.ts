@@ -1,4 +1,4 @@
-import { startEarnVolume } from "components/screens/EarnScreen/hooks/useEarnTransaction";
+import { startEarnVolume } from "components/screens/EarnScreen/helpers/earnVolume";
 import {
   EarnTransactionStatus,
   useSignAndSubmitEarnTransaction,

@@ -1,5 +1,5 @@
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { hasDepositableBalance } from "components/screens/EarnScreen/helpers/depositAmount";
+import { hasDepositableBalance } from "components/screens/EarnScreen/helpers/earnAmount";
 import { PositionTokenRow } from "components/screens/PositionsScreen/helpers/positionRows";
 import { BlendCatalogPool } from "config/blendTypes";
 import {

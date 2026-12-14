@@ -8,16 +8,14 @@ import {
   PoolFrozenSheet,
   usePoolFrozenSheet,
 } from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
-import {
-  PoolFrozenNotice,
-  PositionNoticeLine,
-} from "components/screens/EarnScreen/components/PoolFrozenNotice";
+import { PoolFrozenNotice } from "components/screens/EarnScreen/components/PoolFrozenNotice";
+import { PositionNoticeLine } from "components/screens/EarnScreen/components/PositionNoticeLine";
 import {
   formatAccountUsd,
   formatRate,
 } from "components/screens/EarnScreen/helpers";
+import { PositionActionsFooter } from "components/screens/PositionsScreen/components/PositionActionsFooter";
 import { PositionActivityList } from "components/screens/PositionsScreen/components/PositionActivityList";
-import { PositionDepositFooter } from "components/screens/PositionsScreen/components/PositionDepositFooter";
 import { PositionOverview } from "components/screens/PositionsScreen/components/PositionOverview";
 import {
   PositionFigures,
@@ -536,7 +534,7 @@ export const TokenPositionScreen: React.FC<TokenPositionScreenProps> = ({
       </ScrollView>
 
       {hasFooter ? (
-        <PositionDepositFooter
+        <PositionActionsFooter
           isFrozen={isFrozen}
           onFrozenNoticePress={openFrozenSheetFromRow}
           onDepositPress={handleDepositPress}

@@ -1,28 +1,18 @@
-import BigNumber from "bignumber.js";
+import { startEarnVolume } from "components/screens/EarnScreen/helpers/earnVolume";
 import {
   EarnTransactionStatus,
   useSignAndSubmitEarnTransaction,
 } from "components/screens/EarnScreen/hooks/useSignAndSubmitEarnTransaction";
 import { buildAwaitedDeposit } from "components/screens/PositionsScreen/helpers/awaitedPositionChange";
-import { NETWORKS, mapNetworkToNetworkDetails } from "config/constants";
+import { NETWORKS } from "config/constants";
 import { logger } from "config/logger";
-import { Balance, PricedBalance, Token } from "config/types";
+import { PricedBalance } from "config/types";
 import { ActiveAccount } from "ducks/auth";
-import { useBalancesStore } from "ducks/balances";
 import { useEarnStore } from "ducks/earn";
 import { usePositionsStore } from "ducks/positions";
-import { formatTokenIdentifier, getTokenIdentifier } from "helpers/balances";
-import { startConfirmationPriceSnapshot } from "helpers/confirmationPriceSnapshot";
-import {
-  canonicalIdFromIdentity,
-  classifyAssetIdentity,
-  deriveLegUsd,
-  getFailureCategory,
-  pickReasonCode,
-} from "helpers/usdVolume";
+import { getFailureCategory, pickReasonCode } from "helpers/usdVolume";
 import { useCallback } from "react";
 import { analytics } from "services/analytics";
-import { PaymentVolume } from "services/analytics/types";
 
 export type { EarnTransactionStatus };
 
@@ -36,65 +26,6 @@ export interface EarnDepositSubmission {
    */
   balance: PricedBalance | undefined;
 }
-
-/**
- * Starts measuring an Earn transaction's USD volume the way Send measures a
- * payment's: one price fetch, begun once signing has succeeded and right
- * before the submit, falling back to the price the flow showed (a priced
- * balance's; none for a bare token). `amount` is the amount shown.
- * `resolve()` freezes the volume for the outcome event; `cancel()` drops the
- * fetch of a transaction that never reached the network.
- */
-export const startEarnVolume = (
-  {
-    amount,
-    token,
-  }: {
-    amount: string;
-    token: PricedBalance | Balance | Token;
-  },
-  network: NETWORKS,
-) => {
-  const { tokenCode, issuer } = formatTokenIdentifier(
-    getTokenIdentifier(token),
-  );
-  // The token is the one the reserve's contract wraps, so the transaction is
-  // reported under the identity a payment of that token would have.
-  const identity = classifyAssetIdentity(
-    tokenCode,
-    issuer || undefined,
-    mapNetworkToNetworkDetails(network),
-    Object.values(useBalancesStore.getState().balances),
-  );
-  const canonicalId = canonicalIdFromIdentity(identity);
-  const snapshotHandle = startConfirmationPriceSnapshot({
-    canonicalIds: [canonicalId],
-    network,
-    cachedDisplayPrices: {
-      [canonicalId]: {
-        currentPrice:
-          "currentPrice" in token ? (token.currentPrice ?? null) : null,
-      },
-    },
-  });
-
-  return {
-    resolve: (): PaymentVolume => {
-      const snapshot = snapshotHandle.resolve();
-      return {
-        identity,
-        amount: new BigNumber(amount || 0).toNumber(),
-        sourceLeg: deriveLegUsd(
-          amount,
-          snapshot.pricesById?.[canonicalId]?.currentPrice,
-        ),
-        priceSource: snapshot.source,
-        priceFreshness: snapshot.freshness,
-      };
-    },
-    cancel: () => snapshotHandle.cancel(),
-  };
-};
 
 /**
  * A deposit's USD volume (`startEarnVolume`), priced from the deposited

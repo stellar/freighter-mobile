@@ -4,7 +4,7 @@ import {
   resetMockSheets,
 } from "__tests__/support/bottomSheetMock";
 import { sacTransferTransactionXdr } from "__tests__/support/sacTransferFixtures";
-import { EarnDepositDetailsBottomSheet } from "components/screens/EarnScreen/components/EarnDepositDetailsBottomSheet";
+import { EarnDetailsBottomSheet } from "components/screens/EarnScreen/components/EarnDetailsBottomSheet";
 import SignTransactionDetailsBottomSheet from "components/screens/SignTransactionDetails/components/SignTransactionDetailsBottomSheet";
 import { AnalyticsEvent } from "config/analyticsConfig";
 import { NETWORKS } from "config/constants";
@@ -30,12 +30,10 @@ jest.mock("hooks/useInAppBrowser", () => ({
 const HASH = "b".repeat(64);
 
 const renderSheet = (
-  props: Partial<
-    React.ComponentProps<typeof EarnDepositDetailsBottomSheet>
-  > = {},
+  props: Partial<React.ComponentProps<typeof EarnDetailsBottomSheet>> = {},
 ) =>
   renderWithProviders(
-    <EarnDepositDetailsBottomSheet
+    <EarnDetailsBottomSheet
       tokenAmount="10"
       tokenCode="USDC"
       poolName="Fixed v2.1"
@@ -46,7 +44,7 @@ const renderSheet = (
     />,
   );
 
-describe("EarnDepositDetailsBottomSheet", () => {
+describe("EarnDetailsBottomSheet", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     resetMockSheets();

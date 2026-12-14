@@ -1,5 +1,5 @@
 import { fireEvent, within } from "@testing-library/react-native";
-import { PositionDepositFooter } from "components/screens/PositionsScreen/components/PositionDepositFooter";
+import { PositionActionsFooter } from "components/screens/PositionsScreen/components/PositionActionsFooter";
 import { getButtonColors } from "components/sds/Button/theme";
 import { Text } from "components/sds/Typography";
 import { renderWithProviders } from "helpers/testUtils";
@@ -7,7 +7,7 @@ import React from "react";
 
 const LIGHT_BUTTON_COLORS = getButtonColors("light");
 
-type FooterProps = React.ComponentProps<typeof PositionDepositFooter>;
+type FooterProps = React.ComponentProps<typeof PositionActionsFooter>;
 
 const withdraw = (
   overrides: Partial<NonNullable<FooterProps["withdraw"]>> = {},
@@ -25,7 +25,7 @@ const renderFooter = (props: Partial<FooterProps> = {}) => {
     onLayout: jest.fn(),
   };
   const utils = renderWithProviders(
-    <PositionDepositFooter
+    <PositionActionsFooter
       isFrozen={false}
       testIDPrefix="footer"
       {...handlers}
@@ -35,7 +35,7 @@ const renderFooter = (props: Partial<FooterProps> = {}) => {
   return { ...utils, ...handlers };
 };
 
-describe("PositionDepositFooter", () => {
+describe("PositionActionsFooter", () => {
   describe("without Withdraw", () => {
     it("is Deposit alone", () => {
       const { getByTestId, queryByTestId, onDepositPress } = renderFooter();
@@ -107,7 +107,7 @@ describe("PositionDepositFooter", () => {
       expect(getByTestId("footer-deposit")).not.toBeDisabled();
 
       rerender(
-        <PositionDepositFooter
+        <PositionActionsFooter
           isFrozen
           onFrozenNoticePress={jest.fn()}
           onDepositPress={jest.fn()}
@@ -142,7 +142,7 @@ describe("PositionDepositFooter", () => {
       });
 
       rerender(
-        <PositionDepositFooter
+        <PositionActionsFooter
           isFrozen={false}
           onFrozenNoticePress={jest.fn()}
           onDepositPress={jest.fn()}

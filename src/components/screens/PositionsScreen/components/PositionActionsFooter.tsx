@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
  */
 const FADE_HEIGHT = 48;
 
-interface PositionDepositFooterProps {
+interface PositionActionsFooterProps {
   /** The pool takes no deposits: Deposit is disabled, under a line saying why. */
   isFrozen: boolean;
   /** The frozen line, which opens the reason. */
@@ -59,7 +59,7 @@ interface PositionDepositFooterProps {
  * them. While the pool is frozen, Deposit stays in view, disabled, under a
  * line saying why, unless the screen gives a line of its own.
  */
-export const PositionDepositFooter: React.FC<PositionDepositFooterProps> = ({
+export const PositionActionsFooter: React.FC<PositionActionsFooterProps> = ({
   isFrozen,
   onFrozenNoticePress,
   onDepositPress,

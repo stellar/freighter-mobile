@@ -11,7 +11,7 @@ import { BaseLayout } from "components/layout/BaseLayout";
 import { EarnWithdrawReviewBottomSheet } from "components/screens/EarnScreen/components/EarnWithdrawReviewBottomSheet";
 import { NotEnoughTokenBottomSheet } from "components/screens/EarnScreen/components/NotEnoughTokenBottomSheet";
 import { PoolCard } from "components/screens/EarnScreen/components/PoolCard";
-import { PositionNoticeLine } from "components/screens/EarnScreen/components/PoolFrozenNotice";
+import { PositionNoticeLine } from "components/screens/EarnScreen/components/PositionNoticeLine";
 import { ReceiveFundsBottomSheet } from "components/screens/EarnScreen/components/ReceiveFundsBottomSheet";
 import {
   EARN_PERCENTAGES,
