@@ -1,4 +1,4 @@
-import { useIsFocused } from "@react-navigation/native";
+import { CommonActions, useIsFocused } from "@react-navigation/native";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { BannerPageView } from "components/promoBanner/BannerPageView";
 import { BannerScrollInfo } from "components/promoBanner/scrollInfo";
@@ -7,6 +7,7 @@ import {
   PROMO_BANNER_PAGE_FADE_MS,
 } from "components/promoBanner/useHeroEntrance";
 import { ROOT_NAVIGATOR_ROUTES, RootStackParamList } from "config/routes";
+import { usePromoBannerDismissalStore } from "ducks/promoBannerDismissal";
 import { BannerAction } from "helpers/promoBanner";
 import { useBannerActionAvailability } from "hooks/useBannerActionAvailability";
 import { useBannerActionRunner } from "hooks/useBannerActionRunner";
@@ -125,6 +126,36 @@ export const PromoBannerScreen: React.FC<PromoBannerScreenProps> = ({
   const handleClose = useCallback(() => navigation.goBack(), [navigation]);
   const runBannerAction = useBannerActionRunner();
   const { runWhenMet, sheets: requirementSheets } = useBannerRequirementGate();
+  // A spotlight page is one step: its button is where the banner leads. Once
+  // that action runs the banner has done its job, so the card is retired
+  // and the page leaves the stack, and closing the action's screen shows
+  // Home without the banner. The card is retired through the dismissal
+  // store. It is not reported as dismissed, since the user did not close it.
+  //
+  // A showcase page has several buttons, so it stays: the user comes back
+  // to it from a button's screen and can use the others.
+  const isSingleStep = banner?.page?.type === "spotlight";
+  const pageKey = route.key;
+  const finishBanner = useCallback(() => {
+    usePromoBannerDismissalStore
+      .getState()
+      .dismiss(bannerId)
+      // The card is already hidden. A dismissal that was not saved shows
+      // it again on the next launch.
+      .catch(() => {});
+    // The action's screen, if it opened one, is already on top. The page
+    // is taken out from under it. With nothing on top, this closes it.
+    navigation.dispatch((state) => {
+      const routes = state.routes.filter((item) => item.key !== pageKey);
+
+      return CommonActions.reset({
+        ...state,
+        routes,
+        index: routes.length - 1,
+      });
+    });
+  }, [navigation, bannerId, pageKey]);
+
   const handleAction = useCallback(
     (action: BannerAction, ctaId: string) => {
       if (action.type === "close") {
@@ -139,10 +170,20 @@ export const PromoBannerScreen: React.FC<PromoBannerScreenProps> = ({
       runWhenMet(action, bannerId, () => {
         if (runBannerAction(action, { bannerId, ctaId })) {
           trackPromoBannerCtaTapped({ bannerId, ctaId, action });
+          if (isSingleStep) {
+            finishBanner();
+          }
         }
       });
     },
-    [runBannerAction, runWhenMet, bannerId, handleClose],
+    [
+      runBannerAction,
+      runWhenMet,
+      bannerId,
+      handleClose,
+      isSingleStep,
+      finishBanner,
+    ],
   );
 
   const getActionAvailability = useBannerActionAvailability();

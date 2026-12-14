@@ -8,6 +8,7 @@ import { NETWORKS } from "config/constants";
 import { ROOT_NAVIGATOR_ROUTES, RootStackParamList } from "config/routes";
 import { useAuthenticationStore } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
+import { usePromoBannerDismissalStore } from "ducks/promoBannerDismissal";
 import { useRemoteConfigStore } from "ducks/remoteConfig";
 import { PromoBanner } from "helpers/promoBanner";
 import { validPage, validPayload } from "helpers/promoBanner/fixtures";
@@ -34,6 +35,8 @@ jest.mock("hooks/useBannerActionRunner", () => ({
   useBannerActionRunner: () => mockRunBannerAction,
 }));
 
+const mockDismiss = jest.fn(() => Promise.resolve(true));
+
 const mockOpened = trackPromoBannerOpened as jest.Mock;
 const mockCtaTapped = trackPromoBannerCtaTapped as jest.Mock;
 const mockPageClosed = trackPromoBannerPageClosed as jest.Mock;
@@ -59,6 +62,7 @@ const makeNavigation = () => ({
   canGoBack: jest.fn(() => true),
   navigate: jest.fn(),
   popTo: jest.fn(),
+  dispatch: jest.fn(),
   setOptions: jest.fn(),
   addListener: jest.fn<
     () => void,
@@ -104,6 +108,7 @@ describe("PromoBannerScreen", () => {
     });
     mockUseIsFocused.mockReturnValue(true);
     mockRunBannerAction.mockReturnValue(true);
+    usePromoBannerDismissalStore.setState({ dismiss: mockDismiss });
   });
 
   it("draws the page of the banner the route names", () => {
@@ -382,6 +387,98 @@ describe("PromoBannerScreen", () => {
       });
       expect(navigation.goBack).toHaveBeenCalledTimes(1);
       expect(mockRunBannerAction).not.toHaveBeenCalled();
+      // Closing the page is not the banner's action: the card stays.
+      expect(mockDismiss).not.toHaveBeenCalled();
+      expect(navigation.dispatch).not.toHaveBeenCalled();
+    });
+
+    describe("a spotlight page's action", () => {
+      const spotlightBanner = () =>
+        makeBanner({
+          page: {
+            type: "spotlight",
+            hero: { title: "Receive USDC across networks" },
+            buttons: [
+              {
+                id: "start",
+                style: "primary",
+                label: "Get started",
+                action: { type: "screen", screen: "receive" },
+              },
+            ],
+          },
+        });
+
+      beforeEach(() => {
+        useRemoteConfigStore.setState({ promoBanners: [spotlightBanner()] });
+      });
+
+      it("retires the card and takes the page out of the stack", () => {
+        const navigation = renderScreen("ethena");
+
+        fireEvent.press(screen.getByTestId("promo-banner-button-start"));
+
+        expect(mockRunBannerAction).toHaveBeenCalledTimes(1);
+        expect(mockDismiss).toHaveBeenCalledWith("ethena");
+        // The screen the action opened is on top, and the page under it
+        // goes, so closing that screen shows Home.
+        const update = navigation.dispatch.mock.calls[0][0];
+        expect(
+          update({
+            index: 2,
+            routes: [
+              { key: "home" },
+              { key: "promo-banner" },
+              { key: "receive" },
+            ],
+          }),
+        ).toEqual(
+          expect.objectContaining({
+            type: "RESET",
+            payload: expect.objectContaining({
+              index: 1,
+              routes: [{ key: "home" }, { key: "receive" }],
+            }),
+          }),
+        );
+      });
+
+      it("closes the page when the action opened no screen over it", () => {
+        const navigation = renderScreen("ethena");
+
+        fireEvent.press(screen.getByTestId("promo-banner-button-start"));
+
+        const update = navigation.dispatch.mock.calls[0][0];
+        expect(
+          update({
+            index: 1,
+            routes: [{ key: "home" }, { key: "promo-banner" }],
+          }).payload,
+        ).toEqual(
+          expect.objectContaining({ index: 0, routes: [{ key: "home" }] }),
+        );
+      });
+
+      it("keeps the card and the page when the action did not run", () => {
+        mockRunBannerAction.mockReturnValue(false);
+        const navigation = renderScreen("ethena");
+
+        fireEvent.press(screen.getByTestId("promo-banner-button-start"));
+
+        expect(mockDismiss).not.toHaveBeenCalled();
+        expect(navigation.dispatch).not.toHaveBeenCalled();
+      });
+    });
+
+    it("keeps a showcase page and its card after one of its actions", () => {
+      const navigation = renderScreen("ethena");
+      const { id } = validPage.items[0].buttons[0];
+
+      fireEvent.press(screen.getByTestId(`promo-banner-button-${id}`));
+
+      expect(mockRunBannerAction).toHaveBeenCalledTimes(1);
+      expect(mockDismiss).not.toHaveBeenCalled();
+      expect(navigation.dispatch).not.toHaveBeenCalled();
     });
 
     it("reports the deepest scroll and the time open when the page closes", () => {
