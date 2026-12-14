@@ -47,11 +47,11 @@ const mockGetExperimentClient = getExperimentClient as jest.MockedFunction<
 >;
 
 describe("dev defaults", () => {
-  it("turns Earn and Positions ON in dev while the Positions improvements are in review", () => {
+  it("ships Earn and Positions OFF in dev too, until Amplitude turns them on", () => {
     // jest runs with `__DEV__` true, so the module-level store holds the dev
-    // defaults. Both go back OFF before they merge.
-    expect(useRemoteConfigStore.getState().earn_deposit).toBe(true);
-    expect(useRemoteConfigStore.getState().positions_enabled).toBe(true);
+    // defaults.
+    expect(useRemoteConfigStore.getState().earn_deposit).toBe(false);
+    expect(useRemoteConfigStore.getState().positions_enabled).toBe(false);
   });
 
   it("turns Withdraw ON in dev while the Positions withdraw is in review", () => {

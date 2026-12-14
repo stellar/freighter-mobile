@@ -232,6 +232,14 @@ interface AuthState {
   // jarring when the user just locked it themselves or stepped away. The
   // prompt still fires on cold start and on return from the background.
   suppressBiometricAutoPrompt: boolean;
+  // True while logout(true) wipes the wallet. The wipe moves the app to
+  // onboarding (NOT_AUTHENTICATED) first and clears the old wallet's account
+  // list, temporary store and LOCKED marker afterwards. An auth status read in
+  // between would find that wallet locked and send the app back to the lock
+  // screen, so getAuthStatus keeps NOT_AUTHENTICATED until the wipe ends.
+  // Welcome holds Create and Import meanwhile: a wallet set up before the
+  // wipe ends would be erased by the rest of it.
+  isWalletWipeInProgress: boolean;
   allAccounts: Account[];
 
   // Active account state
@@ -369,6 +377,7 @@ const initialState: Omit<AuthState, "network"> = {
   authStatus: AUTH_STATUS.NOT_AUTHENTICATED,
   isSoftLocked: false,
   suppressBiometricAutoPrompt: false,
+  isWalletWipeInProgress: false,
   allAccounts: [],
   // Active account initial state
   account: null,
@@ -1057,15 +1066,6 @@ const storeAccount = async ({
   });
 
   await Promise.all([
-    shouldSetActiveAccount
-      ? dataStorage.setItem(STORAGE_KEYS.ACTIVE_ACCOUNT_ID, keyStore.id)
-      : Promise.resolve(),
-    appendAccount({
-      id: keyStore.id,
-      name: accountName,
-      publicKey,
-      importedFromSecretKey,
-    }),
     createTemporaryStore({
       password,
       mnemonicPhrase,
@@ -1082,6 +1082,24 @@ const storeAccount = async ({
       password,
     ),
   ]);
+
+  // List the account only once the hash key and temporary store are stored.
+  // A listed account is what tells getAuthStatus a wallet exists, and
+  // useAuthCheck calls it every few seconds, during onboarding too. Listed
+  // sooner, a new wallet would read as expired before its hash key landed,
+  // opening the lock screen, or as signed in before its temporary store did,
+  // so Home would open and fail to load the account. The active account is
+  // set first, so a read that finds the wallet also finds which account to
+  // load.
+  if (shouldSetActiveAccount) {
+    await dataStorage.setItem(STORAGE_KEYS.ACTIVE_ACCOUNT_ID, keyStore.id);
+  }
+  await appendAccount({
+    id: keyStore.id,
+    name: accountName,
+    publicKey,
+    importedFromSecretKey,
+  });
 };
 
 /**
@@ -1990,6 +2008,16 @@ const importSecretKeyLocal = async (
     const publicKey = keypair.publicKey();
     const privateKey = keypair.secret();
 
+    // The imported key is stored under this password, which also becomes the
+    // biometric password, and the imported account becomes the active one,
+    // whose key unlocking checks. So check it the same way unlocking does,
+    // against the active account's key, before storing anything: a different
+    // password would otherwise become the one that unlocks the wallet.
+    const activeAccountId = await dataStorage.getItem(
+      STORAGE_KEYS.ACTIVE_ACCOUNT_ID,
+    );
+    await getKeyFromKeyManager(password, activeAccountId);
+
     const existingAccounts = await getAllAccounts();
     const accountExists = hasAccountInAccountList(existingAccounts, {
       publicKey,
@@ -2245,6 +2273,7 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
               ...initialState,
               authStatus: AUTH_STATUS.NOT_AUTHENTICATED,
               isLoading: true,
+              isWalletWipeInProgress: true,
             });
 
             if (navRef && navRef.isReady()) {
@@ -2297,6 +2326,8 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
             error: getUserFacingError(error, "authStore.error.failedToLogout"),
             isLoading: false,
           });
+        } finally {
+          set({ isWalletWipeInProgress: false });
         }
       })();
     }, 0);
@@ -2876,6 +2907,16 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
     // Re-validate from storage; cached status may be stale after app updates
     const previousAuthStatus = get().authStatus;
     const authStatus = await getAuthStatus();
+
+    // Mid-wipe, the disk still holds the wallet being wiped. Only while the
+    // app is still in the wipe's NOT_AUTHENTICATED state: a wipe that never
+    // settles mustn't stop the next wallet from locking.
+    if (
+      get().isWalletWipeInProgress &&
+      get().authStatus === AUTH_STATUS.NOT_AUTHENTICATED
+    ) {
+      return AUTH_STATUS.NOT_AUTHENTICATED;
+    }
 
     if (
       authStatus === AUTH_STATUS.LOCKED &&

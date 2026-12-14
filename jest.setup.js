@@ -279,6 +279,7 @@ jest.mock("services/analytics", () => ({
     identifyUser: jest.fn(),
     trackReAuthSuccess: jest.fn(),
     trackReAuthFail: jest.fn(),
+    trackAccountScreenImportAccountFail: jest.fn(),
     trackSignedTransaction: jest.fn(),
     trackSignedTransactionError: jest.fn(),
     trackInternalSignedTransaction: jest.fn(),

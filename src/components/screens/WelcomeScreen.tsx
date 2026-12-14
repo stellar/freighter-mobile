@@ -6,6 +6,7 @@ import { Button } from "components/sds/Button";
 import { Text } from "components/sds/Typography";
 import { FREIGHTER_TERMS_URL, FREIGHTER_PRIVACY_URL } from "config/constants";
 import { AUTH_STACK_ROUTES, AuthStackParamList } from "config/routes";
+import { useAuthenticationStore } from "ducks/auth";
 import { useLoginDataStore } from "ducks/loginData";
 import useAppTranslation from "hooks/useAppTranslation";
 import React, { useCallback } from "react";
@@ -29,6 +30,8 @@ const styles = StyleSheet.create({
 /**
  * The Create/Import entry screen, shown whenever there is no wallet on the
  * device: on a fresh install, and after a wipe such as Forgot password.
+ * A wipe shows it before the old wallet is cleared, so Create and Import
+ * spin until the wipe ends: a wallet set up sooner would be erased with it.
  *
  * Design: https://www.figma.com/design/lcdj2ucnJ2BfvRvsLboBNC/Varial?node-id=650-6360
  * (light) and ?node-id=760-37023 (dark).
@@ -37,6 +40,9 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ navigation }) => {
   const { t } = useAppTranslation();
 
   const clearLoginData = useLoginDataStore((state) => state.clearLoginData);
+  const isWalletWipeInProgress = useAuthenticationStore(
+    (state) => state.isWalletWipeInProgress,
+  );
 
   // Whenever Welcome shows, no onboarding flow is under way: clear what an
   // abandoned one left in memory, and anything a wipe left behind.
@@ -70,6 +76,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ navigation }) => {
             secondary
             xl
             testID="create-wallet-button"
+            isLoading={isWalletWipeInProgress}
             onPress={startCreating}
           >
             {t("welcomeScreen.createNewWallet")}
@@ -78,6 +85,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ navigation }) => {
             tertiary
             xl
             testID="import-wallet-button"
+            isLoading={isWalletWipeInProgress}
             onPress={startImporting}
           >
             {t("welcomeScreen.importWallet")}
