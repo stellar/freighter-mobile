@@ -38,8 +38,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     )
     NotificationCenter.default.addObserver(
       self,
-      selector: #selector(handleBiometricPromptChange(_:)),
-      name: Notification.Name("FreighterBiometricPromptChange"),
+      selector: #selector(handleSystemPromptChange(_:)),
+      name: Notification.Name("FreighterSystemPromptChange"),
       object: nil
     )
 
@@ -56,10 +56,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
   // Posted on the main thread by the PrivacyShield module before it resolves,
   // so the flag is set before JS starts the prompt.
-  @objc private func handleBiometricPromptChange(_ notification: Notification) {
+  @objc private func handleSystemPromptChange(_ notification: Notification) {
     let active = notification.userInfo?["active"] as? Bool ?? false
-    biometricPromptActiveUntil =
-      active ? Date().addingTimeInterval(Self.biometricPromptMaxDuration) : nil
+    systemPromptActiveUntil =
+      active ? Date().addingTimeInterval(Self.systemPromptMaxDuration) : nil
   }
 
   // Privacy shield: cover wallet content with the Varial lockup when the app is
@@ -67,8 +67,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
   // raises it from sceneWillResignActive: the app switcher shows the app's live
   // view while it is only inactive, before didEnterBackground ever fires.
   //
-  // Exception: the app's own Face ID prompt also makes it inactive, so JS flags
-  // the prompt and the inactive raise is skipped while it's open.
+  // Exception: system prompts the app opens itself (Face ID, the paste
+  // permission alert) also make it inactive, so JS flags them and the inactive
+  // raise is skipped while one is open.
   //
   // If the app returns to active without having backgrounded (Control Center,
   // a switcher peek), the shield drops at once: JS doesn't record a background
@@ -87,10 +88,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
   // True once the app has backgrounded since the shield went up; cleared when
   // the shield is hidden.
   private var privacyShieldNeedsLockDecision = false
-  // Set while the app's own Face ID prompt is open. Expires on its own so a
+  // Set while a system prompt the app opened is up. Expires on its own so a
   // missed clear from JS can't disable the inactive shield for long.
-  private var biometricPromptActiveUntil: Date?
-  private static let biometricPromptMaxDuration: TimeInterval = 30
+  private var systemPromptActiveUntil: Date?
+  private static let systemPromptMaxDuration: TimeInterval = 30
 
   /// The shield's own view: the Varial lockup on the page colour, built in
   /// code rather than reusing BootSplash.storyboard. That storyboard is a
@@ -126,8 +127,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
   func showPrivacyShield(in windowScene: UIWindowScene, backgrounded: Bool) {
     if backgrounded {
       privacyShieldNeedsLockDecision = true
-      biometricPromptActiveUntil = nil
-    } else if let until = biometricPromptActiveUntil, Date() < until {
+      systemPromptActiveUntil = nil
+    } else if let until = systemPromptActiveUntil, Date() < until {
       return
     }
     // Cancel any fallback timer pending from a previous resume so it can't fire
