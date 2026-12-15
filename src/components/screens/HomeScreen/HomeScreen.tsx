@@ -26,6 +26,7 @@ import {
 } from "components/screens/PositionsScreen/hooks/useEarnAvailability";
 import { useEarnEntry } from "components/screens/PositionsScreen/hooks/useEarnEntry";
 import { useHomeRestrictedPool } from "components/screens/PositionsScreen/hooks/useHomeRestrictedPool";
+import { usePositionTokenIcons } from "components/screens/PositionsScreen/hooks/usePositionTokenIcons";
 import {
   useAwaitedPositionChangeFollow,
   useBlendCatalogs,
@@ -213,6 +214,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     // deposits, not only with Positions on.
     const areBlendCatalogsNeeded = earnEnabled || arePositionsAvailable;
     useBlendCatalogs({ network, isNeeded: areBlendCatalogsNeeded });
+    // Positions can hold tokens the account doesn't, whose icons nothing
+    // else looks up.
+    usePositionTokenIcons(network);
 
     // While Earn's pool is frozen, Home's ways into Earn say so in a sheet
     // instead of opening a picker with nothing to deposit into. Until its
