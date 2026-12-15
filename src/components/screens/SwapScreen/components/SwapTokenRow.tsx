@@ -26,6 +26,7 @@ import {
   formatBalanceAmount,
   formatFiatAmount,
   formatPercentageAmount,
+  formatTokenPrice,
 } from "helpers/formatAmount";
 import { truncateAddress } from "helpers/stellar";
 import useAppTranslation from "hooks/useAppTranslation";
@@ -246,7 +247,7 @@ const SwapTokenRowComponent: React.FC<SwapTokenRowProps> = ({
         <View className="flex-col items-end">
           {price !== undefined ? (
             <Text medium numberOfLines={1}>
-              {formatFiatAmount(price)}
+              {formatTokenPrice(price)}
             </Text>
           ) : (
             <Text sm medium secondary>

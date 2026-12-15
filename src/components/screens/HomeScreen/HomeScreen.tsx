@@ -27,7 +27,7 @@ import {
 import { useEarnEntry } from "components/screens/PositionsScreen/hooks/useEarnEntry";
 import {
   useAwaitedDepositFollow,
-  usePoolsCatalog,
+  useBlendCatalogs,
   usePositionsRefresh,
 } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
 import Icon from "components/sds/Icon";
@@ -197,6 +197,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     const setActiveTab = useHomeTabsStore((state) => state.setActiveTab);
     const fetchPositions = usePositionsStore((state) => state.fetchPositions);
     const fetchPools = usePositionsStore((state) => state.fetchPools);
+    const fetchEarnOptions = usePositionsStore(
+      (state) => state.fetchEarnOptions,
+    );
     const { openEarn } = useEarnEntry(navigation);
 
     usePositionsRefresh({
@@ -204,10 +207,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
       network,
       isAvailable: arePositionsAvailable,
     });
-    // The pool catalog says whether Earn's pool is frozen, so Home reads it
-    // wherever Earn takes deposits, not only with Positions on.
-    const isPoolsCatalogNeeded = earnEnabled || arePositionsAvailable;
-    usePoolsCatalog({ network, isNeeded: isPoolsCatalogNeeded });
+    // The pool catalog says whether Earn's pool is frozen, and Earn's token
+    // picker opens on both catalogs, so Home keeps them wherever Earn takes
+    // deposits, not only with Positions on.
+    const areBlendCatalogsNeeded = earnEnabled || arePositionsAvailable;
+    useBlendCatalogs({ network, isNeeded: areBlendCatalogsNeeded });
 
     // While Earn's pool is frozen, Home's ways into Earn say so in a sheet
     // instead of opening a picker with nothing to deposit into. Until its
@@ -344,7 +348,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     // Home's ways into Earn, each tagged with where it began: the frozen
     // sheet's report and the Earn session carry the same source.
     const openEarnUnlessFrozen = useCallback(
-      (source: Exclude<EarnSource, "position_row">) => {
+      (source: Exclude<EarnSource, "position_row" | "pool_card">) => {
         if (isEarnPoolFrozen) {
           openFrozenSheet(source);
           return;
@@ -440,8 +444,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
           arePositionsAvailable
             ? fetchPositions({ publicKey: account.publicKey, network })
             : Promise.resolve(),
-          // Again on a refresh, for a pool frozen or unfrozen since.
-          isPoolsCatalogNeeded ? fetchPools(network) : Promise.resolve(),
+          // Again on a refresh, for a pool frozen or unfrozen since, and
+          // Earn's latest rates.
+          areBlendCatalogsNeeded ? fetchPools(network) : Promise.resolve(),
+          areBlendCatalogsNeeded
+            ? fetchEarnOptions(network)
+            : Promise.resolve(),
           Promise.resolve(fetchActiveSessions(account.publicKey, network)),
           // Refresh the manage-accounts sheet's per-account USD totals too,
           // so a pull-to-refresh reflects transfers between own accounts.
@@ -468,8 +476,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
       fetchCollectibles,
       arePositionsAvailable,
       fetchPositions,
-      isPoolsCatalogNeeded,
+      areBlendCatalogsNeeded,
       fetchPools,
+      fetchEarnOptions,
       fetchActiveSessions,
       fetchAccountsFiatTotals,
       allAccounts,

@@ -3,9 +3,12 @@ import { projectEarnings } from "components/screens/EarnScreen/helpers/projectEa
 import {
   getSupplyRowIdentity,
   toDisplayTokens,
+  toPositionTokenRows,
 } from "components/screens/PositionsScreen/helpers/positionRows";
+import { isEarnSupportedPool } from "config/blend";
 import { BlendPoolPosition, BlendSupplyPosition } from "config/blendTypes";
 import { NetworkDetails } from "config/constants";
+import { ItemValue, compareByValueDesc } from "helpers/compareByValue";
 
 export interface PoolPositionSummary {
   /** The pool's total value to this account. Null when unpriced. */
@@ -71,6 +74,45 @@ export const getPoolPositionSummary = (
     gainPercent: getGainPercent(totalUsd, interestUsd),
     apy: position.netApy,
   };
+};
+
+/**
+ * A pool's worth for ordering: the USD total its card shows, else the sum of
+ * its tokens' amounts. That sum adds up different tokens, so it only ranks
+ * pools that have no price, never against a priced one.
+ */
+const getPoolValue = (
+  position: BlendPoolPosition,
+  networkDetails: NetworkDetails,
+): ItemValue => ({
+  usd: getPoolPositionSummary(position).totalUsd,
+  amount: toPositionTokenRows({ position, networkDetails }).reduce(
+    (sum, row) => sum.plus(row.suppliedTokens ?? 0),
+    new BigNumber(0),
+  ),
+});
+
+/**
+ * The Positions tab's order: the pool Earn deposits into first, then the
+ * rest. Within each group the highest USD value comes first, then the pools
+ * with no price, by amount (see `compareByValueDesc`). Equal values keep the
+ * backend's order.
+ */
+export const sortPositionsByValue = (
+  positions: BlendPoolPosition[],
+  networkDetails: NetworkDetails,
+): BlendPoolPosition[] => {
+  const isEarnPool = (position: BlendPoolPosition) =>
+    isEarnSupportedPool(position.poolId, networkDetails);
+
+  return [...positions].sort(
+    (a, b) =>
+      Number(isEarnPool(b)) - Number(isEarnPool(a)) ||
+      compareByValueDesc(
+        getPoolValue(a, networkDetails),
+        getPoolValue(b, networkDetails),
+      ),
+  );
 };
 
 /** A token amount on the token position screen, in display units and USD. */

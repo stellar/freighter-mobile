@@ -50,12 +50,19 @@ const VerifyPasswordScreen: React.FC<VerifyPasswordScreenProps> = ({
     [createAccount, isCreatingAccount, navigation],
   );
 
+  // The error was about the password as it was; an edited one hasn't been
+  // checked yet.
+  const handlePasswordChange = useCallback(() => {
+    if (error) clearError();
+  }, [error, clearError]);
+
   return (
     <InputPasswordTemplate
       publicKey={publicKey}
       error={error}
       isLoading={isCreatingAccount}
       handleContinue={handleUnlock}
+      onPasswordChange={handlePasswordChange}
       continueButtonText={t("verifyPasswordScreen.actions.createNewWallet")}
       title={t("verifyPasswordScreen.verifyPasswordTemplateTitle")}
       description={t("verifyPasswordScreen.verifyPasswordTemplateDescription")}
