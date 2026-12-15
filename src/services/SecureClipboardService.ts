@@ -1,6 +1,7 @@
 import Clipboard from "@react-native-clipboard/clipboard";
 import { logger } from "config/logger";
 import { isAndroid, isIOS } from "helpers/device";
+import { withSystemPrompt } from "helpers/privacyShield";
 import { NativeModules } from "react-native";
 // Import local types
 import type { SecureClipboardNative } from "types/SecureClipboardNative";
@@ -81,23 +82,26 @@ export class SecureClipboardService {
   }
 
   /**
-   * Get text from clipboard
+   * Get text from clipboard. Flagged as a system prompt because iOS may show
+   * a paste permission alert, which would otherwise raise the privacy shield.
    */
-  static async getClipboardText(): Promise<string> {
-    try {
-      if (isAndroid || isIOS) {
-        return await SecureClipboardModule.getString();
+  static getClipboardText(): Promise<string> {
+    return withSystemPrompt(async () => {
+      try {
+        if (isAndroid || isIOS) {
+          return await SecureClipboardModule.getString();
+        }
+        return await Clipboard.getString();
+      } catch (error) {
+        // Fall back to the standard clipboard. Logged at warn — see
+        // class-level rationale.
+        logger.warn(
+          "SecureClipboardService.getClipboardText",
+          "Native getString failed, falling back to standard clipboard",
+          error,
+        );
+        return Clipboard.getString();
       }
-      return await Clipboard.getString();
-    } catch (error) {
-      // Fall back to the standard clipboard. Logged at warn — see
-      // class-level rationale.
-      logger.warn(
-        "SecureClipboardService.getClipboardText",
-        "Native getString failed, falling back to standard clipboard",
-        error,
-      );
-      return Clipboard.getString();
-    }
+    });
   }
 }
