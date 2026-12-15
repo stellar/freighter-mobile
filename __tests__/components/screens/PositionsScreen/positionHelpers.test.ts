@@ -52,6 +52,27 @@ describe("getSupplyRowIdentity", () => {
     });
   });
 
+  // Any contract can name itself after a classic token; only that token's own
+  // SAC takes its issuer, and with it the token's icon.
+  it("keeps a lookalike's own contract as issuer, whatever it calls itself", () => {
+    expect(
+      getSupplyRowIdentity(
+        supplyRow({
+          assetId: FOO_CONTRACT,
+          symbol: "USDC",
+          name: `USDC:${USDC_ISSUER}`,
+          decimals: 7,
+        }),
+        networkDetails,
+      ),
+    ).toEqual({
+      code: "USDC",
+      issuer: FOO_CONTRACT,
+      decimals: 7,
+      isNative: false,
+    });
+  });
+
   it("scales a SAC with no reported decimals by 7, as every SAC is", () => {
     expect(
       getSupplyRowIdentity(supplyRow({ decimals: null }), networkDetails)
@@ -86,6 +107,66 @@ describe("getSupplyRowIdentity", () => {
         networkDetails,
       ).decimals,
     ).toBeNull();
+  });
+
+  // A pool reports each token's decimals itself, so the value is only as
+  // sound as the pool. Scaling an amount by an absurd one builds a string as
+  // long as the value, which the amount formatters take very long to trim.
+  it.each([100000, -100000, 71, 7.5, Number.NaN])(
+    "leaves a Soroban-only token's scale unknown when the pool reports %p",
+    (decimals) => {
+      expect(
+        getSupplyRowIdentity(
+          supplyRow({
+            assetId: FOO_CONTRACT,
+            symbol: "FOO",
+            name: "Foo Token",
+            decimals,
+          }),
+          networkDetails,
+        ).decimals,
+      ).toBeNull();
+    },
+  );
+
+  it.each([0, 18, 70])("keeps a reported scale of %p", (decimals) => {
+    expect(
+      getSupplyRowIdentity(
+        supplyRow({
+          assetId: FOO_CONTRACT,
+          symbol: "FOO",
+          name: "Foo Token",
+          decimals,
+        }),
+        networkDetails,
+      ).decimals,
+    ).toBe(decimals);
+  });
+
+  it("scales a SAC by 7 whatever the pool reports, as every SAC is", () => {
+    expect(
+      getSupplyRowIdentity(supplyRow({ decimals: 100000 }), networkDetails)
+        .decimals,
+    ).toBe(7);
+  });
+
+  it("shows no amount for a token whose reported scale is unusable", () => {
+    const [row] = toPositionTokenRows({
+      position: poolPosition({
+        supply: [
+          supplyRow({
+            assetId: FOO_CONTRACT,
+            symbol: "FOO",
+            name: "Foo Token",
+            decimals: 100000,
+            totalTokens: "1",
+          }),
+        ],
+      }),
+      networkDetails,
+    });
+
+    expect(row.suppliedTokens).toBeNull();
   });
 
   it("reads an unnamed token as its contract's first characters", () => {
@@ -124,6 +205,38 @@ describe("toPositionTokenRows", () => {
       // Interest only: emissions are left out, as everywhere in Earn.
       apy: 0.1694,
     });
+  });
+
+  it("lists the tokens by USD value, then the unpriced ones by amount", () => {
+    const BIG_UNPRICED = "CBIGUNPRICED";
+    const unpriced = (assetId: string, totalTokens: string) =>
+      supplyRow({
+        assetId,
+        symbol: "FOO",
+        name: null,
+        totalTokens,
+        usdValue: null,
+      });
+
+    const rows = toPositionTokenRows({
+      position: poolPosition({
+        supply: [
+          // 1 token, and 1,000 below: with 7 decimals.
+          unpriced(FOO_CONTRACT, "10000000"),
+          supplyRow({ usdValue: 500.12 }),
+          unpriced(BIG_UNPRICED, "10000000000"),
+          supplyRow({ assetId: NATIVE_SAC, usdValue: 900 }),
+        ],
+      }),
+      networkDetails,
+    });
+
+    expect(rows.map((row) => row.assetId)).toEqual([
+      NATIVE_SAC,
+      USDC_SAC,
+      BIG_UNPRICED,
+      FOO_CONTRACT,
+    ]);
   });
 
   it("lists nothing for a pool whose detail is unknown", () => {
@@ -279,9 +392,7 @@ describe("position figures", () => {
 
   // Blend's rounding can leave a fresh deposit a unit or two short.
   it("writes a loss too small to show as none, not -$0.00", () => {
-    expect(formatPositionGain(-0.00000002, -0.00000004)).toBe(
-      "+$0.00 (0.00%)",
-    );
+    expect(formatPositionGain(-0.00000002, -0.00000004)).toBe("+$0.00 (0.00%)");
     expect(formatPositionGain(-0.00000002, null)).toBe("+$0.00");
     expect(formatGainBadge(-0.00000004)).toBe("+0.00%");
   });

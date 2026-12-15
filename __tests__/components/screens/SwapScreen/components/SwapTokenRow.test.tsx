@@ -365,14 +365,18 @@ describe("SwapTokenRow", () => {
       <SwapTokenRow
         variant="trending"
         record={mockSearchRecord}
-        priceInfo={{ currentPrice: new BigNumber("0") }}
+        priceInfo={{
+          currentPrice: new BigNumber("0"),
+          percentagePriceChange24h: new BigNumber("0"),
+        }}
         network={NETWORKS.PUBLIC}
         onPress={onPress}
       />,
     );
 
-    // Initially: price is $0.00 — rendered via formatFiatAmount(BigNumber(0))
-    expect(getByText(/\$0/)).toBeTruthy();
+    // A zero price shows "--", the same as no price. The 24h% slot shows a
+    // zero change as "0.00%", so it makes the re-render visible.
+    expect(getByText(/0\.00%/)).toBeTruthy();
 
     rerender(
       <SwapTokenRow
@@ -384,11 +388,10 @@ describe("SwapTokenRow", () => {
       />,
     );
 
-    // After re-render: currentPrice is undefined → component should render "--"
-    // and the "$0" text should no longer be present. Both the price and the
-    // 24h% slots render "--" when their respective values are missing.
-    expect(queryByText(/\$0/)).toBeNull();
-    expect(getAllByText("--").length).toBeGreaterThanOrEqual(1);
+    // After re-render: both values are undefined, so the price and the 24h%
+    // slots render "--", and the "0.00%" text is gone.
+    expect(queryByText(/0\.00%/)).toBeNull();
+    expect(getAllByText("--").length).toBe(2);
   });
 
   describe("rowStyle", () => {
