@@ -76,11 +76,6 @@ export interface AddTokenParams {
   decimals?: number;
   tokenCode: string;
   tokenType?: TokenTypeWithCustomToken;
-  /**
-   * A trustline's fee in XLM, for a caller that showed it to the user; the
-   * build reads the network's recommended fee without one.
-   */
-  fee?: string;
 }
 
 /**
@@ -213,7 +208,6 @@ export const useManageTokens = ({
           tokenIdentifier: `${tokenCode}:${issuer}`,
           network,
           publicKey,
-          fee: token.fee,
         });
 
         // Re-check auth after the async build: an auto-lock may have engaged

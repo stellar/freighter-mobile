@@ -43,6 +43,7 @@
     "tokenId": "Token ID",
     "message": "Message",
     "linkOpenError": "Unable to open link",
+    "learnMore": "Learn more",
     "authEntry": "Auth Entry",
     "stellarNetwork": "Stellar Network"
   },
@@ -948,15 +949,8 @@
     "trustlinePrompt": {
       "title": "Add {{code}} to withdraw it",
       "body": "You need to add {{code}} to your wallet before you can withdraw it. This requires a 0.5 XLM reserve.",
-      "link": "What is a trustline?",
       "button": "Add {{code}}"
     }
-  },
-  "addTrustlineSheet": {
-    "createTrustline": "Create trustline {{code}}",
-    "reserve": "0.5 XLM is required as a reserve",
-    "account": "Account",
-    "fee": "Fee"
   },
   "earnPoolDetails": {
     "byBlend": "by Blend",

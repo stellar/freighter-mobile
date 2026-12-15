@@ -197,6 +197,9 @@ export const CREATE_ACCOUNT_TUTORIAL_URL =
 export const UNFUNDED_ACCOUNT_HELP_URL =
   "https://help.varialwallet.com/article/xjlva9dxov-how-much-xlm-do-i-need-in-my-wallet";
 
+export const ADD_TOKEN_HELP_URL =
+  "https://help.varialwallet.com/article/p3fdg4vwkd-add-a-token";
+
 export enum FRIENDBOT_URLS {
   TESTNET = "https://friendbot.stellar.org",
   FUTURENET = "https://friendbot-futurenet.stellar.org",

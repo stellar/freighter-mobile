@@ -2,9 +2,10 @@ import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { act, fireEvent, waitFor } from "@testing-library/react-native";
 import { USDC_ISSUER, USDC_SAC } from "__tests__/support/positionFixtures";
 import { AddTrustlineSheets } from "components/AddTrustlineSheets";
-import { TrustlineInfoBottomSheet } from "components/screens/SwapScreen/components/TrustlineInfoBottomSheet";
-import { NETWORKS } from "config/constants";
-import { ActiveAccount } from "ducks/auth";
+import AddTokenBottomSheetContent from "components/screens/AddTokenScreen/AddTokenBottomSheetContent";
+import { ADD_TOKEN_HELP_URL, NETWORKS } from "config/constants";
+import { TokenTypeWithCustomToken } from "config/types";
+import { ActiveAccount, useAuthenticationStore } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
 import { truncateAddress } from "helpers/stellar";
 import { renderWithProviders } from "helpers/testUtils";
@@ -12,7 +13,6 @@ import { useManageToken } from "hooks/useManageToken";
 import React from "react";
 import { analytics } from "services/analytics";
 import { scanToken } from "services/blockaid/api";
-import { getNetworkFees } from "services/stellar";
 
 // A sheet shows its content only while presented, as gorhom's modals do.
 // Presenting reports index 0 and dismissing an open sheet reports -1 and
@@ -100,16 +100,16 @@ jest.mock("services/blockaid/api", () => ({
   scanToken: jest.fn(),
 }));
 
-jest.mock("services/stellar", () => ({
-  ...jest.requireActual("services/stellar"),
-  getNetworkFees: jest.fn(),
+const mockOpenInAppBrowser = jest.fn().mockResolvedValue(undefined);
+jest.mock("hooks/useInAppBrowser", () => ({
+  useInAppBrowser: () => ({
+    open: mockOpenInAppBrowser,
+    isAvailable: jest.fn(),
+  }),
 }));
 
 const mockScanToken = scanToken as jest.Mock;
-const mockGetNetworkFees = getNetworkFees as jest.Mock;
 const mockUseManageToken = useManageToken as jest.Mock;
-
-const FEE_XLM = "0.00025";
 
 const ACCOUNT: ActiveAccount = {
   publicKey: "GAZAJVMMEWVIQRP6RXQYTVAITE7SC2CBHALQTVW2N4DYBYPWZUH5VJGG",
@@ -149,10 +149,10 @@ const renderSheets = (network = NETWORKS.PUBLIC) => {
   return { ...screen, promptRef, onAdded };
 };
 
-/** Lets pending promises settle: scans, fee reads, biometric checks. */
+/** Lets pending promises settle: scans, biometric checks. */
 const flush = () => act(async () => {});
 
-/** Opens the prompt and lets its scan and fee read land. */
+/** Opens the prompt and lets its scan land. */
 const openPrompt = async (
   promptRef: React.RefObject<BottomSheetModal | null>,
 ) => {
@@ -177,13 +177,14 @@ describe("AddTrustlineSheets", () => {
     jest.clearAllMocks();
     mockModalProps.clear();
     mockScanToken.mockResolvedValue(tokenScan("Benign"));
-    mockGetNetworkFees.mockResolvedValue({ recommendedFee: FEE_XLM });
+    // Add Token's sheet reads the active network, which the flow runs on.
+    useAuthenticationStore.setState({ network: NETWORKS.PUBLIC });
     useBalancesStore.setState({
       fetchAccountBalances: mockFetchAccountBalances,
     });
   });
 
-  it("shows the prompt, scanning the token and reading the fee as it opens", async () => {
+  it("shows the prompt, scanning the token as it opens", async () => {
     const { promptRef, getByText, queryByText } = renderSheets();
 
     expect(queryByText("Add USDC to withdraw it")).toBeNull();
@@ -194,21 +195,21 @@ describe("AddTrustlineSheets", () => {
     expect(
       getByText(/You need to add USDC to your wallet before you can withdraw/),
     ).toBeTruthy();
-    expect(getByText("What is a trustline?")).toBeTruthy();
+    expect(getByText("Learn more")).toBeTruthy();
+    expect(queryByText("What is a trustline?")).toBeNull();
     expect(getByText("Add USDC")).toBeTruthy();
     expect(mockScanToken).toHaveBeenCalledWith({
       tokenCode: "USDC",
       tokenIssuer: USDC_ISSUER,
       network: NETWORKS.PUBLIC,
     });
-    expect(mockGetNetworkFees).toHaveBeenCalledTimes(1);
   });
 
   it("scans once per opening, again after the prompt closes", async () => {
     const { promptRef, getByTestId } = renderSheets();
 
     await openPrompt(promptRef);
-    // Back from the trustline sheet, the prompt opens again under it.
+    // Presented again while it's open, the prompt reads nothing new.
     await openPrompt(promptRef);
     expect(mockScanToken).toHaveBeenCalledTimes(1);
 
@@ -216,77 +217,68 @@ describe("AddTrustlineSheets", () => {
     await openPrompt(promptRef);
 
     expect(mockScanToken).toHaveBeenCalledTimes(2);
-    expect(mockGetNetworkFees).toHaveBeenCalledTimes(2);
   });
 
-  it("explains trustlines from its link", async () => {
-    const { promptRef, getByText } = renderSheets();
+  it("opens the help center's add-a-token article from Learn more", async () => {
+    const { promptRef, getByTestId } = renderSheets();
     await openPrompt(promptRef);
 
-    await pressAndSettle(getByText("What is a trustline?"));
+    await pressAndSettle(getByTestId("add-token-prompt-learn-more"));
 
-    expect(getByText("This will add a trustline to USDC")).toBeTruthy();
-  });
-
-  // gorhom makes a sheet one accessibility element unless it's told
-  // otherwise, which hides its buttons from VoiceOver on iOS.
-  it("lets VoiceOver reach the trustline sheet's buttons", async () => {
-    const { promptRef, getByText } = renderSheets();
-    await openPrompt(promptRef);
-
-    await pressAndSettle(getByText("What is a trustline?"));
-
-    expect(mockModalProps.get(TrustlineInfoBottomSheet)?.accessible).toBe(
-      false,
+    expect(mockOpenInAppBrowser).toHaveBeenCalledWith(ADD_TOKEN_HELP_URL);
+    expect(ADD_TOKEN_HELP_URL).toBe(
+      "https://help.varialwallet.com/article/p3fdg4vwkd-add-a-token",
     );
   });
 
-  it("opens the add sheet with the token, the reserve, the account, the fee and the token's address", async () => {
-    const { promptRef, getByText, getByTestId, queryByText } = renderSheets();
+  it("opens Add Token's own sheet with the token, the wallet, the network and the token's address", async () => {
+    const { promptRef, getByText, queryByText } = renderSheets();
     await openPrompt(promptRef);
 
     await pressAndSettle(getByText("Add USDC"));
 
     expect(queryByText("Add USDC to withdraw it")).toBeNull();
     expect(getByText("Add token")).toBeTruthy();
-    expect(getByText("Create trustline USDC")).toBeTruthy();
-    expect(getByText("0.5 XLM is required as a reserve")).toBeTruthy();
-    expect(getByText("Account")).toBeTruthy();
+    expect(getByText("USDC")).toBeTruthy();
     expect(getByText("Account 1")).toBeTruthy();
-    expect(getByText("Fee")).toBeTruthy();
-    expect(getByTestId("add-trustline-fee")).toHaveTextContent("0.00025 XLM");
+    expect(getByText("Main Net")).toBeTruthy();
     expect(getByText("Token Address")).toBeTruthy();
-    expect(getByTestId("add-trustline-token-address")).toHaveTextContent(
-      truncateAddress(USDC_SAC),
-    );
+    expect(getByText(truncateAddress(USDC_SAC))).toBeTruthy();
+    expect(getByText("Only confirm if you trust this token")).toBeTruthy();
     expect(getByText("Cancel")).toBeTruthy();
-    expect(getByText("Confirm")).toBeTruthy();
+    expect(getByText("Approve")).toBeTruthy();
     expect(queryByText(/flagged as/)).toBeNull();
   });
 
-  it("explains the reserve from the add sheet", async () => {
+  // gorhom makes a sheet one accessibility element unless it's told
+  // otherwise, which hides its buttons from VoiceOver on iOS.
+  it("lets VoiceOver reach the add sheet's buttons", async () => {
     const { promptRef, getByText } = renderSheets();
     await openPrompt(promptRef);
+
     await pressAndSettle(getByText("Add USDC"));
 
-    await pressAndSettle(getByText("0.5 XLM is required as a reserve"));
-
-    expect(getByText("This will add a trustline to USDC")).toBeTruthy();
+    expect(mockModalProps.get(AddTokenBottomSheetContent)?.accessible).toBe(
+      false,
+    );
   });
 
-  it("adds the token with the fee it showed, then refreshes balances and reports it added", async () => {
+  it("adds the token, then refreshes balances and reports it added", async () => {
     const { promptRef, getByText, onAdded } = renderSheets();
     await openPrompt(promptRef);
     await pressAndSettle(getByText("Add USDC"));
 
-    await pressAndSettle(getByText("Confirm"));
+    await pressAndSettle(getByText("Approve"));
 
     await waitFor(() => expect(mockAddToken).toHaveBeenCalledTimes(1));
     expect(lastManageTokenProps()).toMatchObject({
       account: ACCOUNT,
       network: NETWORKS.PUBLIC,
-      token: { code: "USDC", issuer: USDC_ISSUER },
-      fee: FEE_XLM,
+      token: {
+        code: "USDC",
+        issuer: USDC_ISSUER,
+        type: TokenTypeWithCustomToken.CREDIT_ALPHANUM4,
+      },
     });
     expect(onAdded).not.toHaveBeenCalled();
 
@@ -361,7 +353,7 @@ describe("AddTrustlineSheets", () => {
       await pressAndSettle(getByText("Add USDC"));
 
       expect(getByText("This token was flagged as malicious")).toBeTruthy();
-      expect(queryByText("Confirm")).toBeNull();
+      expect(queryByText("Approve")).toBeNull();
 
       await pressAndSettle(getByText("Approve anyway"));
 
@@ -432,7 +424,7 @@ describe("AddTrustlineSheets", () => {
 
       expect(getByText("Add token")).toBeTruthy();
       expect(getByText("Proceed with caution")).toBeTruthy();
-      expect(queryByText("Confirm")).toBeNull();
+      expect(queryByText("Approve")).toBeNull();
       expect(
         analytics.trackInternalSignedTransactionRejected,
       ).not.toHaveBeenCalled();
@@ -445,6 +437,7 @@ describe("AddTrustlineSheets", () => {
 
   describe("off mainnet", () => {
     it("adds without a Blockaid scan, as Add Token does", async () => {
+      useAuthenticationStore.setState({ network: NETWORKS.TESTNET });
       // Blockaid scans mainnet only: the real scan throws everywhere else.
       mockScanToken.mockRejectedValue(new Error("NETWORK_NOT_SUPPORTED"));
       const { promptRef, getByText, queryByText } = renderSheets(
@@ -460,12 +453,11 @@ describe("AddTrustlineSheets", () => {
       expect(queryByText("Proceed with caution")).toBeNull();
       expect(queryByText(/flagged as/)).toBeNull();
 
-      await pressAndSettle(getByText("Confirm"));
+      await pressAndSettle(getByText("Approve"));
 
       await waitFor(() => expect(mockAddToken).toHaveBeenCalledTimes(1));
       expect(lastManageTokenProps()).toMatchObject({
         network: NETWORKS.TESTNET,
-        fee: FEE_XLM,
       });
     });
   });

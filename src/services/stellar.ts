@@ -66,11 +66,6 @@ export type BuildChangeTrustTxParams = {
   // composed by tokenCode:tokenIssuer
   tokenIdentifier: string;
   isRemove?: boolean;
-  /**
-   * The fee to sign with, in XLM, for a caller that showed it to the user.
-   * Without one, the build reads the network's recommended fee.
-   */
-  fee?: string;
 };
 
 export type SignTxParams = {
@@ -271,16 +266,16 @@ export const buildChangeTrustOperation = ({
   });
 
 export const buildChangeTrustTx = async (input: BuildChangeTrustTxParams) => {
-  const { network, publicKey, tokenIdentifier, isRemove = false, fee } = input;
+  const { network, publicKey, tokenIdentifier, isRemove = false } = input;
   const { tokenCode, issuer } = formatTokenIdentifier(tokenIdentifier);
   const { networkUrl, networkPassphrase } = mapNetworkToNetworkDetails(network);
 
   const server = stellarSdkServer(networkUrl);
   const account = await server.loadAccount(publicKey);
-  const signingFee = fee ?? (await getNetworkFees(server)).recommendedFee;
+  const { recommendedFee } = await getNetworkFees(server);
 
   const txBuilder = new TransactionBuilder(account, {
-    fee: xlmToStroop(signingFee).toFixed(),
+    fee: xlmToStroop(recommendedFee).toFixed(),
     networkPassphrase,
   });
 

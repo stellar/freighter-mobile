@@ -43,6 +43,7 @@
     "collection": "Coleção",
     "tokenId": "ID do Token",
     "linkOpenError": "Não foi possível abrir o link",
+    "learnMore": "Saiba mais",
     "authEntry": "Entrada de Autorização",
     "stellarNetwork": "Rede Stellar"
   },
@@ -913,15 +914,8 @@
     "trustlinePrompt": {
       "title": "Adicione {{code}} para sacá-lo",
       "body": "Você precisa adicionar {{code}} à sua carteira antes de poder sacá-lo. Isso requer uma reserva de 0,5 XLM.",
-      "link": "O que é uma trustline?",
       "button": "Adicionar {{code}}"
     }
-  },
-  "addTrustlineSheet": {
-    "createTrustline": "Criar trustline {{code}}",
-    "reserve": "São necessários 0,5 XLM como reserva",
-    "account": "Conta",
-    "fee": "Taxa"
   },
   "earnPoolDetails": {
     "byBlend": "por Blend",
