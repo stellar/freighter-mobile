@@ -18,7 +18,12 @@ import {
   formatBalanceAmount,
   getPerOperationBaseFeeStroops,
   getBalanceInWholeUnits,
+  formatFiatOrUnknown,
+  formatTokenOrUnknown,
+  formatTokenPrice,
+  toWholeUnits,
 } from "helpers/formatAmount";
+import { getNumberFormatSettings } from "react-native-localize";
 
 // Mock react-native-localize for consistent test behavior
 jest.mock("react-native-localize", () => ({
@@ -896,6 +901,37 @@ describe("formatAmount helpers", () => {
   });
 });
 
+describe("toWholeUnits", () => {
+  it("scales an amount in a token's smallest unit to whole tokens", () => {
+    expect(toWholeUnits("5001223000", 7).toFixed()).toBe("500.1223");
+    expect(toWholeUnits(BigInt(227), 8).toFixed()).toBe("0.00000227");
+    expect(toWholeUnits("5", 0).toFixed()).toBe("5");
+  });
+});
+
+// An unknown figure reads "--", never as a zero.
+describe("formatFiatOrUnknown", () => {
+  it("formats a known figure as fiat, from a number, string or BigNumber", () => {
+    expect(formatFiatOrUnknown(800.12)).toBe("$800.12");
+    expect(formatFiatOrUnknown("120")).toBe("$120.00");
+    expect(formatFiatOrUnknown(new BigNumber("0.5"))).toBe("$0.50");
+  });
+
+  it("reads an unknown figure as --", () => {
+    expect(formatFiatOrUnknown(null)).toBe("--");
+  });
+});
+
+describe("formatTokenOrUnknown", () => {
+  it("formats a known amount with its code", () => {
+    expect(formatTokenOrUnknown("500.1223", "USDC")).toBe("500.1223 USDC");
+  });
+
+  it("reads an unknown amount as --", () => {
+    expect(formatTokenOrUnknown(null, "FOO")).toBe("--");
+  });
+});
+
 describe("getBalanceInWholeUnits", () => {
   const contractToken = {
     code: "SolvBTC",
@@ -943,5 +979,65 @@ describe("getBalanceInWholeUnits", () => {
       sellingLiabilities: "0",
     } as ClassicBalance;
     expect(getBalanceInWholeUnits(classic).toString()).toBe("6.7590296");
+  });
+});
+
+/**
+ * The shared test values from
+ * wallet-eng-monorepo/design-docs/token-price-display/requirements.md (§4).
+ * The extension tests the same rows. Keep the two lists the same.
+ */
+describe("formatTokenPrice", () => {
+  it.each([
+    ["68432.1789", "$68,432.17"],
+    ["1234.5678", "$1,234.56"],
+    ["67100", "$67,100.00"],
+    ["12.3456", "$12.34"],
+    ["12.0034", "$12.00"],
+    ["1.23456", "$1.2345"],
+    ["1.0022", "$1.0022"],
+    ["1.9999", "$1.9999"],
+    ["1.0002", "$1.0002"],
+    ["1.00015", "$1.0001"],
+    ["1.00005", "$1.00"],
+    ["1.5", "$1.50"],
+    ["1", "$1.00"],
+    ["0.99999", "$0.9999"],
+    ["0.889234", "$0.8892"],
+    ["0.176421", "$0.1764"],
+    ["0.100023", "$0.10"],
+    ["0.17", "$0.17"],
+    ["0.0123456", "$0.01234"],
+    ["0.0100002", "$0.01"],
+    ["0.000012345", "$0.00001234"],
+    ["0.0000118", "$0.0000118"],
+    ["0", "--"],
+  ])("formats %s as %s", (input, expected) => {
+    expect(formatTokenPrice(input)).toBe(expected);
+  });
+
+  it("truncates and does not round", () => {
+    expect(formatTokenPrice("9.99999")).toBe("$9.9999");
+    expect(formatTokenPrice("0.99999999")).toBe("$0.9999");
+  });
+
+  it("shows -- for a negative or non-numeric price", () => {
+    expect(formatTokenPrice("-1.5")).toBe("--");
+    expect(formatTokenPrice("abc")).toBe("--");
+    expect(formatTokenPrice("")).toBe("--");
+    expect(formatTokenPrice(undefined)).toBe("--");
+    expect(formatTokenPrice(null)).toBe("--");
+  });
+
+  it("accepts a BigNumber", () => {
+    expect(formatTokenPrice(new BigNumber("0.176421"))).toBe("$0.1764");
+  });
+
+  it("uses the device locale separators", () => {
+    (getNumberFormatSettings as jest.Mock).mockReturnValueOnce({
+      decimalSeparator: ",",
+      groupingSeparator: ".",
+    });
+    expect(formatTokenPrice("68432.1789")).toBe("$68.432,17");
   });
 });

@@ -2,6 +2,11 @@ import { NavigationContainerRef } from "@react-navigation/native";
 import { Keypair } from "@stellar/stellar-sdk";
 import { act, renderHook } from "@testing-library/react-hooks";
 import {
+  POOL_ID,
+  USDC_SAC,
+  poolPosition,
+} from "__tests__/support/positionFixtures";
+import {
   AUTO_LOCK_TIMER,
   DEFAULT_AUTO_LOCK_TIMER,
   NETWORKS,
@@ -25,8 +30,11 @@ import {
 import { useBalancesStore } from "ducks/balances";
 import { useCollectiblesStore } from "ducks/collectibles";
 import { useHistoryStore } from "ducks/history";
+import { TabType, useHomeTabsStore } from "ducks/homeTabs";
+import { positionsKeyFor, usePositionsStore } from "ducks/positions";
 import { usePreferencesStore } from "ducks/preferences";
 import { usePricesStore } from "ducks/prices";
+import { clearAllWebViewData } from "helpers/browser";
 import {
   encryptDataWithPassword,
   decryptDataWithPassword,
@@ -687,6 +695,99 @@ describe("auth duck", () => {
       await expect(
         result.current.signIn({ password: "wrong_password" }),
       ).rejects.toThrow("Invalid password");
+    });
+  });
+
+  describe("importSecretKey", () => {
+    // The store holds the key manager its module created on import
+    const { __mockKeyManager: moduleKeyManager } = jest.requireMock<{
+      __mockKeyManager: typeof mockKeyManager;
+    }>("helpers/keyManager/keyManager");
+    const activeKey = {
+      id: mockAccountId,
+      publicKey: mockPublicKey,
+      privateKey: mockPrivateKey,
+      extra: { mnemonicPhrase: mockMnemonicPhrase },
+    };
+    const importedAccountId = "imported_account_id";
+    const secretKey = Keypair.random().secret();
+
+    beforeEach(() => {
+      dataStorageMemory[STORAGE_KEYS.ACTIVE_ACCOUNT_ID] = mockAccountId;
+      dataStorageMemory[STORAGE_KEYS.ACCOUNT_LIST] = JSON.stringify([
+        { id: mockAccountId, name: mockAccountName, publicKey: mockPublicKey },
+      ]);
+      // Only the wallet's password opens the active account's key
+      moduleKeyManager.loadKey.mockImplementation(
+        (id: string, password: string) =>
+          id === mockAccountId && password === mockPassword
+            ? Promise.resolve(activeKey)
+            : Promise.reject(new Error("Decryption failed")),
+      );
+      moduleKeyManager.storeKey.mockResolvedValue({ id: importedAccountId });
+      (secureDataStorage.getItem as jest.Mock).mockImplementation(
+        (key: SENSITIVE_STORAGE_KEYS) =>
+          Promise.resolve(
+            key === SENSITIVE_STORAGE_KEYS.TEMPORARY_STORE
+              ? mockEncryptedData
+              : null,
+          ),
+      );
+      act(() => {
+        useAuthenticationStore.setState({
+          authStatus: AUTH_STATUS.AUTHENTICATED,
+        });
+      });
+    });
+
+    afterEach(() => {
+      // Back to the module mock's defaults
+      moduleKeyManager.loadKey.mockReset();
+      moduleKeyManager.loadKey.mockResolvedValue(activeKey);
+      moduleKeyManager.storeKey.mockReset();
+      moduleKeyManager.storeKey.mockResolvedValue(undefined);
+    });
+
+    it("rejects a password that doesn't unlock the wallet, and stores nothing", async () => {
+      await act(async () => {
+        await expect(
+          useAuthenticationStore.getState().importSecretKey({
+            secretKey,
+            password: "not the wallet password",
+          }),
+        ).rejects.toThrow("authStore.error.invalidPassword");
+      });
+
+      expect(useAuthenticationStore.getState().error).toBe(
+        "authStore.error.invalidPassword",
+      );
+      expect(moduleKeyManager.storeKey).not.toHaveBeenCalled();
+      expect(dataStorageMemory[STORAGE_KEYS.ACTIVE_ACCOUNT_ID]).toBe(
+        mockAccountId,
+      );
+      expect(
+        JSON.parse(dataStorageMemory[STORAGE_KEYS.ACCOUNT_LIST]),
+      ).toHaveLength(1);
+      expect(biometricDataStorage.setItem).not.toHaveBeenCalled();
+    });
+
+    it("imports the key when the password unlocks the active account", async () => {
+      await act(async () => {
+        await useAuthenticationStore.getState().importSecretKey({
+          secretKey,
+          password: mockPassword,
+        });
+      });
+
+      expect(moduleKeyManager.loadKey).toHaveBeenCalledWith(
+        mockAccountId,
+        mockPassword,
+      );
+      expect(moduleKeyManager.storeKey).toHaveBeenCalledTimes(1);
+      expect(dataStorageMemory[STORAGE_KEYS.ACTIVE_ACCOUNT_ID]).toBe(
+        importedAccountId,
+      );
+      expect(useAuthenticationStore.getState().error).toBeNull();
     });
   });
 
@@ -1733,6 +1834,224 @@ describe("auth duck", () => {
         );
       });
 
+      it("doesn't send a wipe back to the lock screen while it runs", async () => {
+        // The wipe clears the old wallet's account list, temporary store and
+        // LOCKED marker only after it has moved the app to onboarding. An auth
+        // check in between (useAuthCheck runs one after every status change)
+        // still reads that wallet from disk.
+        dataStorageMemory[STORAGE_KEYS.ACCOUNT_LIST] = JSON.stringify([
+          mockAccount,
+        ]);
+        secureMemory[SENSITIVE_STORAGE_KEYS.TEMPORARY_STORE] =
+          mockEncryptedData;
+
+        // Hold the wipe partway, as slow WebView data clearing does
+        let finishClearingWebViewData = () => {};
+        (clearAllWebViewData as jest.Mock).mockReturnValueOnce(
+          new Promise<void>((resolve) => {
+            finishClearingWebViewData = resolve;
+          }),
+        );
+
+        act(() => {
+          useAuthenticationStore.setState({
+            authStatus: AUTH_STATUS.LOCKED,
+            logout: originalStoreMethods.logout,
+            getAuthStatus: originalStoreMethods.getAuthStatus,
+          });
+        });
+
+        await act(async () => {
+          useAuthenticationStore.getState().logout(true);
+          await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+          });
+        });
+        expect(useAuthenticationStore.getState().authStatus).toBe(
+          AUTH_STATUS.NOT_AUTHENTICATED,
+        );
+
+        await act(async () => {
+          await useAuthenticationStore.getState().getAuthStatus();
+        });
+
+        expect(useAuthenticationStore.getState().authStatus).toBe(
+          AUTH_STATUS.NOT_AUTHENTICATED,
+        );
+
+        await act(async () => {
+          finishClearingWebViewData();
+          await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+          });
+        });
+      });
+
+      it("still auto-locks a wallet set up while a wipe hangs", async () => {
+        // A wipe stuck on a step that never settles must not switch off the
+        // auto-lock of the wallet the user creates or imports next.
+        dataStorageMemory[STORAGE_KEYS.ACCOUNT_LIST] = JSON.stringify([
+          mockAccount,
+        ]);
+        secureMemory[SENSITIVE_STORAGE_KEYS.TEMPORARY_STORE] =
+          mockEncryptedData;
+        let finishClearingWebViewData = () => {};
+        (clearAllWebViewData as jest.Mock).mockReturnValueOnce(
+          new Promise<void>((resolve) => {
+            finishClearingWebViewData = resolve;
+          }),
+        );
+
+        act(() => {
+          useAuthenticationStore.setState({
+            authStatus: AUTH_STATUS.LOCKED,
+            logout: originalStoreMethods.logout,
+            getAuthStatus: originalStoreMethods.getAuthStatus,
+            softLock: originalStoreMethods.softLock,
+          });
+        });
+
+        await act(async () => {
+          useAuthenticationStore.getState().logout(true);
+          await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+          });
+        });
+
+        // The next wallet is set up, then its auto-lock timer runs out
+        act(() => {
+          useAuthenticationStore.setState({
+            authStatus: AUTH_STATUS.AUTHENTICATED,
+          });
+        });
+        await act(async () => {
+          await useAuthenticationStore.getState().getAuthStatus();
+        });
+
+        expect(useAuthenticationStore.getState()).toMatchObject({
+          authStatus: AUTH_STATUS.LOCKED,
+          isSoftLocked: true,
+        });
+
+        // Let the wipe end so it doesn't leak into later tests
+        await act(async () => {
+          finishClearingWebViewData();
+          await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+          });
+        });
+      });
+
+      it("locks the wallet again when its wipe fails", async () => {
+        // The failed wipe leaves the wallet and its LOCKED marker on disk, so
+        // the next auth check must put it back behind the lock screen.
+        dataStorageMemory[STORAGE_KEYS.ACCOUNT_LIST] = JSON.stringify([
+          mockAccount,
+        ]);
+        secureMemory[SENSITIVE_STORAGE_KEYS.TEMPORARY_STORE] =
+          mockEncryptedData;
+        (clearAllWebViewData as jest.Mock).mockRejectedValueOnce(
+          new Error("Couldn't clear WebView data"),
+        );
+
+        act(() => {
+          useAuthenticationStore.setState({
+            authStatus: AUTH_STATUS.LOCKED,
+            logout: originalStoreMethods.logout,
+            getAuthStatus: originalStoreMethods.getAuthStatus,
+          });
+        });
+
+        await act(async () => {
+          useAuthenticationStore.getState().logout(true);
+          await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+          });
+        });
+
+        await act(async () => {
+          await useAuthenticationStore.getState().getAuthStatus();
+        });
+
+        expect(useAuthenticationStore.getState().authStatus).toBe(
+          AUTH_STATUS.LOCKED,
+        );
+      });
+
+      it("shows the wipe as running until it ends", async () => {
+        // Welcome holds Create and Import while this is set: a wallet set up
+        // before the wipe ends would be erased by the rest of it.
+        dataStorageMemory[STORAGE_KEYS.ACCOUNT_LIST] = JSON.stringify([
+          mockAccount,
+        ]);
+        secureMemory[SENSITIVE_STORAGE_KEYS.TEMPORARY_STORE] =
+          mockEncryptedData;
+        let finishClearingWebViewData = () => {};
+        (clearAllWebViewData as jest.Mock).mockReturnValueOnce(
+          new Promise<void>((resolve) => {
+            finishClearingWebViewData = resolve;
+          }),
+        );
+
+        act(() => {
+          useAuthenticationStore.setState({
+            authStatus: AUTH_STATUS.LOCKED,
+            logout: originalStoreMethods.logout,
+          });
+        });
+
+        await act(async () => {
+          useAuthenticationStore.getState().logout(true);
+          await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+          });
+        });
+        expect(useAuthenticationStore.getState().isWalletWipeInProgress).toBe(
+          true,
+        );
+
+        await act(async () => {
+          finishClearingWebViewData();
+          await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+          });
+        });
+        expect(useAuthenticationStore.getState().isWalletWipeInProgress).toBe(
+          false,
+        );
+      });
+
+      it("stops showing the wipe as running when it fails", async () => {
+        // Otherwise Welcome would keep Create and Import spinning for good
+        dataStorageMemory[STORAGE_KEYS.ACCOUNT_LIST] = JSON.stringify([
+          mockAccount,
+        ]);
+        secureMemory[SENSITIVE_STORAGE_KEYS.TEMPORARY_STORE] =
+          mockEncryptedData;
+        (clearAllWebViewData as jest.Mock).mockRejectedValueOnce(
+          new Error("Couldn't clear WebView data"),
+        );
+
+        act(() => {
+          useAuthenticationStore.setState({
+            authStatus: AUTH_STATUS.LOCKED,
+            logout: originalStoreMethods.logout,
+          });
+        });
+
+        await act(async () => {
+          useAuthenticationStore.getState().logout(true);
+          await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+          });
+        });
+
+        expect(useAuthenticationStore.getState()).toMatchObject({
+          authStatus: AUTH_STATUS.NOT_AUTHENTICATED,
+          isWalletWipeInProgress: false,
+        });
+      });
+
       it("doesn't lock a wallet created after it", async () => {
         act(() => {
           useAuthenticationStore.setState({
@@ -1793,6 +2112,158 @@ describe("auth duck", () => {
         expect(useAuthenticationStore.getState()).toMatchObject({
           authStatus: AUTH_STATUS.AUTHENTICATED,
           isSoftLocked: false,
+        });
+      });
+    });
+
+    describe("a wallet being stored", () => {
+      // Creating or importing a wallet stores it in several steps, and
+      // useAuthCheck reads the auth status from storage every few seconds,
+      // during onboarding too. A read between two of those steps must leave
+      // the app in onboarding: one that found the wallet half stored would
+      // open the lock screen, or a Home whose account can't load yet.
+      let secureMemory: Record<string, string>;
+      let finishStoringHeldKey = () => {};
+
+      /** Holds the first write of `heldKey` until finishStoringHeldKey(). */
+      const holdSecureWrite = (heldKey: string) => {
+        let isHeld = false;
+        (secureDataStorage.setItem as jest.Mock).mockImplementation(
+          (key: string, value: string) => {
+            if (key !== heldKey || isHeld) {
+              secureMemory[key] = value;
+              return Promise.resolve();
+            }
+            isHeld = true;
+            return new Promise<void>((resolve) => {
+              finishStoringHeldKey = () => {
+                secureMemory[key] = value;
+                resolve();
+              };
+            });
+          },
+        );
+      };
+
+      beforeEach(() => {
+        secureMemory = {};
+        (secureDataStorage.getItem as jest.Mock).mockImplementation(
+          (key: string) => Promise.resolve(secureMemory[key] ?? null),
+        );
+        (secureDataStorage.remove as jest.Mock).mockImplementation(
+          (key: string) => {
+            delete secureMemory[key];
+            return Promise.resolve();
+          },
+        );
+        (getHashKey as jest.Mock).mockImplementation(() => {
+          const hashKey = secureMemory[SENSITIVE_STORAGE_KEYS.HASH_KEY];
+          return Promise.resolve(hashKey ? JSON.parse(hashKey) : null);
+        });
+
+        // The store holds the key manager its module created on import, so
+        // stub that instance to store the new wallet's key
+        const { __mockKeyManager: moduleKeyManager } = jest.requireMock<{
+          __mockKeyManager: typeof mockKeyManager;
+        }>("helpers/keyManager/keyManager");
+        moduleKeyManager.storeKey.mockResolvedValue({ id: mockAccountId });
+
+        act(() => {
+          useAuthenticationStore.setState({
+            signUp: originalStoreMethods.signUp,
+            importWallet: originalStoreMethods.importWallet,
+            fetchActiveAccount: originalStoreMethods.fetchActiveAccount,
+            getAuthStatus: originalStoreMethods.getAuthStatus,
+          });
+        });
+      });
+
+      it.each([
+        ["hash key", SENSITIVE_STORAGE_KEYS.HASH_KEY],
+        ["temporary store", SENSITIVE_STORAGE_KEYS.TEMPORARY_STORE],
+      ])(
+        "keeps the app in onboarding while sign-up stores the %s",
+        async (_, heldKey) => {
+          holdSecureWrite(heldKey);
+
+          let signUpResult = Promise.resolve(false);
+          await act(async () => {
+            signUpResult = useAuthenticationStore.getState().signUp({
+              mnemonicPhrase: mockMnemonicPhrase,
+              password: mockPassword,
+            });
+            await new Promise((resolve) => {
+              setTimeout(resolve, 50);
+            });
+          });
+
+          // useAuthCheck's periodic read
+          await act(async () => {
+            await useAuthenticationStore.getState().getAuthStatus();
+          });
+          expect(useAuthenticationStore.getState().authStatus).toBe(
+            AUTH_STATUS.NOT_AUTHENTICATED,
+          );
+
+          let signedUp = false;
+          await act(async () => {
+            finishStoringHeldKey();
+            signedUp = await signUpResult;
+          });
+          expect(signedUp).toBe(true);
+          expect(useAuthenticationStore.getState()).toMatchObject({
+            authStatus: AUTH_STATUS.AUTHENTICATED,
+            account: expect.objectContaining({ id: mockAccountId }),
+            accountError: null,
+          });
+        },
+      );
+
+      it("keeps the app in onboarding while an import stores the temporary store", async () => {
+        // Import checks the recovery phrase's accounts against the network.
+        // With real keys already in the session it finds them all stored
+        // locally and skips the network.
+        const keypair = Keypair.random();
+        (StellarHDWallet.fromMnemonic as jest.Mock).mockReturnValue({
+          getPublicKey: jest.fn().mockReturnValue(keypair.publicKey()),
+          getSecret: jest.fn().mockReturnValue(keypair.secret()),
+        });
+        (decryptDataWithDerivedKey as jest.Mock).mockReturnValue(
+          JSON.stringify({
+            privateKeys: { [mockAccountId]: keypair.secret() },
+            mnemonicPhrase: mockMnemonicPhrase,
+          }),
+        );
+        holdSecureWrite(SENSITIVE_STORAGE_KEYS.TEMPORARY_STORE);
+
+        let importResult = Promise.resolve(false);
+        await act(async () => {
+          importResult = useAuthenticationStore.getState().importWallet({
+            mnemonicPhrase: mockMnemonicPhrase,
+            password: mockPassword,
+          });
+          await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+          });
+        });
+
+        // useAuthCheck's periodic read
+        await act(async () => {
+          await useAuthenticationStore.getState().getAuthStatus();
+        });
+        expect(useAuthenticationStore.getState().authStatus).toBe(
+          AUTH_STATUS.NOT_AUTHENTICATED,
+        );
+
+        let imported = false;
+        await act(async () => {
+          finishStoringHeldKey();
+          imported = await importResult;
+        });
+        expect(imported).toBe(true);
+        expect(useAuthenticationStore.getState()).toMatchObject({
+          authStatus: AUTH_STATUS.AUTHENTICATED,
+          accountError: null,
         });
       });
     });
@@ -2470,6 +2941,63 @@ describe("auth duck", () => {
       expect(mockResetAccountsFiatTotals).not.toHaveBeenCalled();
       // The account-scoped stores still reset as usual.
       expect(useBalancesStore.setState).toHaveBeenCalledTimes(1);
+    });
+
+    /** A wallet's Positions on Home: read, with a deposit awaited. */
+    const holdPositions = () => {
+      usePositionsStore.setState({
+        fetchedKey: positionsKeyFor("GA", NETWORKS.PUBLIC),
+        positions: [poolPosition()],
+        hasLoaded: true,
+        pools: [],
+        poolsNetwork: NETWORKS.PUBLIC,
+        awaitedDeposit: {
+          publicKey: "GA",
+          network: NETWORKS.PUBLIC,
+          poolId: POOL_ID,
+          assetId: USDC_SAC,
+          minTokens: "1",
+          expiresAt: Date.now() + 30_000,
+        },
+      });
+      useHomeTabsStore.setState({ activeTab: TabType.POSITIONS });
+    };
+
+    it("should clear Positions and Home's open tab when a wallet ends or begins", () => {
+      // Wipe, sign-up and import: nothing of the last wallet stays in memory,
+      // and the next one's Home opens on Tokens.
+      holdPositions();
+
+      clearAccountData();
+
+      expect(usePositionsStore.getState()).toMatchObject({
+        fetchedKey: null,
+        positions: [],
+        hasLoaded: false,
+        pools: null,
+        poolsNetwork: null,
+        awaitedDeposit: null,
+      });
+      expect(useHomeTabsStore.getState().activeTab).toBe(TabType.TOKENS);
+    });
+
+    it("should keep Positions and Home's open tab when keepAccountsFiatTotals is set", () => {
+      // Same-wallet transitions keep them: positions are kept per account and
+      // network, and Home stays open through an account switch, so dropping
+      // the pool catalog would leave a pool's frozen status unknown until
+      // Home's next visit.
+      holdPositions();
+
+      clearAccountData({ keepAccountsFiatTotals: true });
+
+      expect(usePositionsStore.getState()).toMatchObject({
+        fetchedKey: positionsKeyFor("GA", NETWORKS.PUBLIC),
+        hasLoaded: true,
+        pools: [],
+        poolsNetwork: NETWORKS.PUBLIC,
+      });
+      expect(usePositionsStore.getState().awaitedDeposit).not.toBeNull();
+      expect(useHomeTabsStore.getState().activeTab).toBe(TabType.POSITIONS);
     });
 
     it("should clear every account-scoped store in a single call", () => {

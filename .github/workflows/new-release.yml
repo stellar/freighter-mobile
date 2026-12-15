@@ -22,6 +22,10 @@ permissions:
   contents: write
   pull-requests: write
 
+# This workflow does not use the Actions cache. Block all cache access to
+# prevent cache poisoning.
+cache-mode: none
+
 jobs:
   create_release_branch:
     name: Prepare Release Branch
@@ -419,7 +423,6 @@ jobs:
                 workflow_id: "ios.yml",
                 name: "iOS Release",
                 inputs: {
-                  ref_name: versionBranch,
                   buildEnv: "dev",
                   upload_to_testflight: "yes",
                   release_notes: releaseNotes
@@ -429,7 +432,6 @@ jobs:
                 workflow_id: "android.yml",
                 name: "Android Release",
                 inputs: {
-                  ref_name: versionBranch,
                   buildEnv: "dev",
                   upload_to_google_play: "yes",
                   release_notes: releaseNotes
@@ -437,6 +439,8 @@ jobs:
               }
             ];
 
+            // `ref` selects the branch to build. ios.yml and android.yml have
+            // no input to pick another commit, so do not pass one.
             for (const workflow of workflows) {
               await github.rest.actions.createWorkflowDispatch({
                 owner,

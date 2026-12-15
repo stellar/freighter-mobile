@@ -1,27 +1,26 @@
+import { useFocusEffect } from "@react-navigation/native";
+import { getCatalogTokenCode } from "components/screens/EarnScreen/helpers/catalogTokenCode";
+import { hasDepositableBalance } from "components/screens/EarnScreen/helpers/depositAmount";
 import { parseCanonicalAsset } from "components/screens/EarnScreen/helpers/earnSwapDestination";
-import { isPoolFrozen } from "components/screens/EarnScreen/helpers/poolStatus";
 import { getBlendPoolId } from "config/blend";
-import { BlendCatalogPool, BlendEarnAssetOption } from "config/blendTypes";
+import { BlendEarnAssetOption } from "config/blendTypes";
 import {
   DEFAULT_DECIMALS,
   mapNetworkToNetworkDetails,
   NetworkDetails,
 } from "config/constants";
-import { logger } from "config/logger";
 import { PricedBalance, PricedBalanceMap } from "config/types";
 import { useAuthenticationStore } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
 import { useEarnStore } from "ducks/earn";
+import { usePositionsStore } from "ducks/positions";
 import { useTransactionSettingsStore } from "ducks/transactionSettings";
-import {
-  calculateSpendableAmount,
-  getBalanceByContractId,
-} from "helpers/balances";
+import { isNativeContract } from "helpers/assetIdentity";
+import { getBalanceByContractId } from "helpers/balances";
+import { compareByValueDesc } from "helpers/compareByValue";
 import { getBalanceInWholeUnits } from "helpers/formatAmount";
-import { getNativeContractDetails } from "helpers/soroban";
 import useGetActiveAccount from "hooks/useGetActiveAccount";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getBlendEarnOptions, getBlendPools } from "services/blend";
 
 /** One row in the picker. */
 export interface EarnTokenOption {
@@ -69,45 +68,6 @@ export interface EarnTokenOption {
 }
 
 /**
- * The options the picker lists for the pool.
- *
- * earn-options leaves out a pool that takes no deposits, so a frozen pool's
- * come from its enabled reserves in the pools catalog instead, at their own
- * rates, for the picker to list without offering them, as in the extension.
- */
-export const getEarnPoolOptions = ({
-  options,
-  pool,
-  poolId,
-}: {
-  options: BlendEarnAssetOption[];
-  pool: BlendCatalogPool | null;
-  poolId: string;
-}): BlendEarnAssetOption[] => {
-  if (!pool || !isPoolFrozen(pool)) {
-    return options;
-  }
-
-  return pool.reserves
-    .filter((reserve) => reserve.enabled)
-    .map((reserve) => ({
-      assetId: reserve.assetId,
-      symbol: reserve.symbol,
-      name: reserve.name,
-      decimals: reserve.decimals,
-      pools: [
-        {
-          id: poolId,
-          name: pool.name,
-          supplyApy: reserve.supplyApy,
-          emissionsSupplyApr: reserve.emissionsSupplyApr,
-          suppliedUsd: reserve.suppliedUsd,
-        },
-      ],
-    }));
-};
-
-/**
  * Partitions the catalog into held rows, the ones with something to deposit,
  * and the rest.
  *
@@ -140,10 +100,6 @@ export const buildEarnTokenRows = ({
   const held: EarnTokenOption[] = [];
   const supported: EarnTokenOption[] = [];
 
-  const nativeContractId = getNativeContractDetails(
-    networkDetails.network,
-  ).contract;
-
   options.forEach((option) => {
     const offer = option.pools.find((pool) => pool.id === poolId);
     if (!offer) {
@@ -153,17 +109,20 @@ export const buildEarnTokenRows = ({
     const balance = findBalance(option.assetId, balances, networkDetails);
     const total = balance?.total ? getBalanceInWholeUnits(balance) : null;
 
-    // `symbol` is null for native XLM on the live catalog, so it cannot be the
-    // only source of the display code — taking it alone renders the row with no
-    // token code at all. `name` is never shown as is: for classic assets the
-    // catalog returns the canonical there ("USDC:GA5ZSEJY…"), not a friendly
-    // name, so only its code half is a candidate, as in the extension.
-    const balanceCode = balance && "token" in balance ? balance.token.code : "";
-    const code =
-      option.symbol ||
-      balanceCode ||
-      parseCanonicalAsset(option.name)?.code ||
-      `${option.assetId.slice(0, 4)}…`;
+    const isNative = isNativeContract(
+      option.assetId,
+      networkDetails.networkPassphrase,
+    );
+
+    // An unfunded account has no XLM balance to read the code from, so the
+    // native contract names it (see `getCatalogTokenCode`).
+    const code = getCatalogTokenCode({
+      assetId: option.assetId,
+      symbol: option.symbol,
+      heldCode: balance && "token" in balance ? balance.token.code : undefined,
+      canonicalCode: parseCanonicalAsset(option.name)?.code,
+      isNative,
+    });
 
     const row: EarnTokenOption = {
       assetId: option.assetId,
@@ -178,7 +137,7 @@ export const buildEarnTokenRows = ({
       apy: offer.supplyApy,
       poolId: offer.id,
       canonicalId: option.name,
-      isNative: option.assetId === nativeContractId,
+      isNative,
       balance,
     };
 
@@ -186,26 +145,36 @@ export const buildEarnTokenRows = ({
     // XLM counts as held only when some of it is spendable: the amount its
     // row shows and the amount screen offers. Held only as the reserve, it
     // is listed with the tokens the account doesn't hold, whose tap offers
-    // ways to get more.
-    const isHeld =
-      row.isNative && balance
-        ? calculateSpendableAmount({
-            balance,
-            subentryCount,
-            transactionFee,
-          }).gt(0)
-        : !!total && total.gt(0);
-
-    if (isHeld) {
+    // ways to get more. A position's Deposit counts by the same rule.
+    if (hasDepositableBalance({ balance, subentryCount, transactionFee })) {
       held.push(row);
     } else {
       supported.push(row);
     }
   });
 
+  // The wallet's tokens list the highest USD value first, then the ones
+  // with no price, by amount (see `compareByValueDesc`). The other section
+  // holds nothing to deposit, so it keeps the catalog's order.
+  held.sort((a, b) =>
+    compareByValueDesc(
+      { usd: a.balance?.fiatTotal, amount: a.total },
+      { usd: b.balance?.fiatTotal, amount: b.total },
+    ),
+  );
+
   return { held, supported };
 };
 
+/**
+ * The picker's rows, built from the Blend catalogs Home keeps (see
+ * `useBlendCatalogs`), so the list shows at once on opening. Both catalogs
+ * are read again each time the picker comes into focus, and the rows update
+ * in place when they land, so the rates are the latest.
+ *
+ * `isLoading` and `error` are this hook's own reads. The picker shows them
+ * only while it has no rows: a refresh keeps the rows it has.
+ */
 export const useEarnTokens = () => {
   const { account } = useGetActiveAccount();
   const { network } = useAuthenticationStore();
@@ -214,85 +183,93 @@ export const useEarnTokens = () => {
     (state) => state.transactionFee,
   );
   const setPool = useEarnStore((state) => state.setPool);
+  // Another network's catalogs never show.
+  const pools = usePositionsStore((state) =>
+    state.poolsNetwork === network ? state.pools : null,
+  );
+  const earnOptions = usePositionsStore((state) =>
+    state.earnOptionsNetwork === network ? state.earnOptions : null,
+  );
+  const fetchPools = usePositionsStore((state) => state.fetchPools);
+  const fetchEarnOptions = usePositionsStore((state) => state.fetchEarnOptions);
 
   const networkDetails = useMemo(
     () => mapNetworkToNetworkDetails(network),
     [network],
   );
 
-  /**
-   * The fetched catalog, kept RAW.
-   *
-   * Rows are derived from it separately (below) rather than being built here,
-   * because they also depend on `pricedBalances` -- which the balances store
-   * repolls every 30s. Folding that into the fetch made `fetchData` a new
-   * callback on every poll, re-running the effect, flipping `isLoading` back
-   * to true, and unmounting this screen (and every bottom sheet mounted under
-   * it) on a 30-second cadence. Deriving instead keeps the network call tied
-   * to the account/network only.
-   */
-  const [catalog, setCatalog] = useState<{
-    options: BlendEarnAssetOption[];
-    poolId: string;
-    pool: BlendCatalogPool | null;
-  } | null>(null);
+  // The Blend clients already keep only the supported pool, but pick it by
+  // its id here too: the flow only ever deposits into this one pool.
+  const poolId = getBlendPoolId(networkDetails);
+  const pool = useMemo(
+    () => pools?.find((candidate) => candidate.id === poolId) ?? null,
+    [pools, poolId],
+  );
+
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchData = useCallback(async () => {
+  const refetch = useCallback(async () => {
     setIsLoading(true);
     setError(null);
 
-    try {
-      const [earnOptions, pools] = await Promise.all([
-        getBlendEarnOptions({ networkDetails }),
-        getBlendPools({ networkDetails }),
-      ]);
-
-      // The backend's allowlist should already have narrowed this to the Fixed
-      // pool, but pin it to our own constant too: a drifted allowlist would
-      // otherwise silently offer deposits into a pool the flow never vetted.
-      const poolId = getBlendPoolId(networkDetails);
-      if (!poolId) {
-        // Defensive only: Home gates the Earn entry point on
-        // isEarnSupportedNetwork, so this should be unreachable in practice.
-        throw new Error("Earn is not supported on this network");
-      }
-
-      const resolvedPool = pools.find((p) => p.id === poolId) || null;
-
-      setCatalog({ options: earnOptions, poolId, pool: resolvedPool });
-      setPool(resolvedPool);
-    } catch (err) {
-      logger.error("useEarnTokens", "Failed to fetch earn tokens", err);
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
+    if (!poolId) {
+      // Defensive only: every way into Earn is gated on
+      // isEarnSupportedNetwork, so this should be unreachable in practice.
+      setError("Earn is not supported on this network");
       setIsLoading(false);
+      return;
     }
-  }, [networkDetails, setPool]);
 
+    // The store logs its own failures.
+    const reads = await Promise.all([
+      fetchPools(network),
+      fetchEarnOptions(network),
+    ]);
+    if (reads.includes(false)) {
+      setError("Failed to fetch earn tokens");
+    }
+    setIsLoading(false);
+  }, [poolId, network, fetchPools, fetchEarnOptions]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (account?.publicKey && network) {
+        refetch();
+      }
+    }, [account?.publicKey, network, refetch]),
+  );
+
+  // The rest of Earn reads the pool from its own store. It's set only once
+  // the pool catalog is read: a token's Deposit sets it before opening Earn,
+  // with the picker under the amount screen.
   useEffect(() => {
-    if (account?.publicKey && network) {
-      fetchData();
+    if (pools) {
+      setPool(pool);
     }
-  }, [account?.publicKey, network, fetchData]);
+  }, [pools, pool, setPool]);
 
-  // Re-derived whenever balances change, so a deposit or swap moves a row
-  // between sections immediately -- with no refetch and no remount.
+  // Built from the stored catalogs rather than by the reads, since the rows
+  // also depend on `pricedBalances`, which the balances store repolls every
+  // 30s: a deposit or swap moves a row between sections at once, with no
+  // read and no remount. They wait for the pool catalog too, which a row's
+  // tap hands on to the amount screen.
   const { held, supported } = useMemo(() => {
-    if (!catalog) {
+    if (!earnOptions || !pools || !poolId) {
       return { held: [], supported: [] };
     }
     return buildEarnTokenRows({
-      options: getEarnPoolOptions(catalog),
-      poolId: catalog.poolId,
+      options: earnOptions,
+      poolId,
       balances: pricedBalances,
       networkDetails,
       subentryCount: account?.subentryCount ?? 0,
       transactionFee,
     });
   }, [
-    catalog,
+    earnOptions,
+    pools,
+    poolId,
     pricedBalances,
     networkDetails,
     account?.subentryCount,
@@ -304,7 +281,7 @@ export const useEarnTokens = () => {
     error,
     held,
     supported,
-    pool: catalog?.pool ?? null,
-    refetch: fetchData,
+    pool,
+    refetch,
   };
 };

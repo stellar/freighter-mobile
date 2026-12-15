@@ -534,6 +534,9 @@ const subDollarDecimalPlaces = (abs: BigNumber): number => {
  * Standard fiat formatting at a dollar and above; below it the decimals adapt.
  * A fixed 2-to-4-decimal pipeline rendered every micro-priced token as
  * "$0.00" and collapsed a chart's high and low onto one label.
+ *
+ * Only the range delta uses it. A token price (header and high/low labels)
+ * uses `formatTokenPrice`.
  */
 export const formatPriceHistoryLabel = (price: string | BigNumber): string => {
   const bn = new BigNumber(price);
@@ -554,9 +557,8 @@ export const formatPriceHistoryLabel = (price: string | BigNumber): string => {
 };
 
 /**
- * `change.absolute` verbatim — never reconstructed from the percentage (the
- * `now × pct/100` derivation in TrendingTokenDetailBottomSheet is wrong by a
- * factor of (1 + pct/100); do not copy it). The sign is always in the text.
+ * `change.absolute` verbatim — never reconstructed as `now × pct/100`, which
+ * is wrong by a factor of (1 + pct/100). The sign is always in the text.
  */
 export const formatPriceHistoryDelta = (absolute: string): string => {
   const bn = new BigNumber(absolute);

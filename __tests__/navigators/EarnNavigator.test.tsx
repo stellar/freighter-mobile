@@ -117,7 +117,7 @@ describe("EarnStackNavigator teardown", () => {
     const state = useEarnStore.getState();
     expect(state.pool).toBeNull();
     expect(state.selectedAssetId).toBe("");
-    expect(state.currentPositionTokens).toBe("0");
+    expect(state.currentPositionTokens).toBeNull();
   });
 
   // The Earn swap shares the swap store and its settings with main Swap.

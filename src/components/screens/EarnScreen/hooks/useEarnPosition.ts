@@ -13,8 +13,8 @@ export interface UseEarnPositionParams {
 
 export interface UseEarnPositionResult {
   /** Raw integer string, in the asset's own base units — the "before" side
-   * of Review's before -> after row. */
-  currentPositionTokens: string;
+   * of Review's before -> after row. Null until read, or if the read failed. */
+  currentPositionTokens: string | null;
 }
 
 /**
@@ -27,8 +27,8 @@ export interface UseEarnPositionResult {
  * all four.
  *
  * A failed fetch is deliberately non-fatal: it is logged and swallowed,
- * leaving `currentPositionTokens` at whatever the duck already held (its "0"
- * default on a fresh flow) rather than blocking the deposit. A stale or
+ * leaving `currentPositionTokens` at whatever the duck already held (null,
+ * unknown, on a fresh flow) rather than blocking the deposit. A stale or
  * missing before-value must never gate Review — that is explicit in the
  * spec, since the "after" value alone is still a usable review.
  */

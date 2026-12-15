@@ -13,7 +13,7 @@ workflow, pull request requirements, and how to use LLMs responsibly here — se
 | -------------- | ------------- | ------------------------------------------------------------------------------------------- |
 | Node.js        | >= 22         | [nodejs.org](https://nodejs.org) or `nvm install 22` — team runs v22 locally                |
 | Yarn           | 4.10.0        | `corepack enable && corepack prepare yarn@4.10.0 --activate`                                |
-| Ruby           | 3.1.4         | [rbenv](https://github.com/rbenv/rbenv) or [rvm](https://rvm.io/) — team runs 3.1.4 locally |
+| Ruby           | 3.1.7         | [rbenv](https://github.com/rbenv/rbenv) or [rvm](https://rvm.io/) — the version CI runs     |
 | CocoaPods      | 1.15.2        | `gem install cocoapods -v 1.15.2` — must match `Podfile.lock` version                       |
 | Watchman       | Latest        | `brew install watchman`                                                                     |
 | JDK            | 17            | [Adoptium](https://adoptium.net/) or Android Studio                                         |

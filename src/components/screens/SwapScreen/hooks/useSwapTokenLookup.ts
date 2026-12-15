@@ -281,17 +281,14 @@ export const useSwapTokenLookup = ({
       ),
     [hiddenTokenIds],
   );
-  // Off mainnet, LI.FI can't quote a Soroban token, so only held ones list.
+  // Soroban tokens list on every network: whether one can be swapped is the
+  // quote's answer, so a route the backend adds needs no client change.
   const visibleRecords = useCallback(
     (tokens: FormattedSearchTokenRecord[]) =>
       tokens.filter(
-        (t) =>
-          !hiddenIdsSet.has(canonicalId(t.tokenCode, t.issuer)) &&
-          (isMainnet(network) ||
-            t.tokenType !== TokenTypeWithCustomToken.CUSTOM_TOKEN ||
-            hasExistingTrustline(t.tokenCode, t.issuer)),
+        (t) => !hiddenIdsSet.has(canonicalId(t.tokenCode, t.issuer)),
       ),
-    [hiddenIdsSet, network, hasExistingTrustline],
+    [hiddenIdsSet],
   );
 
   // -- Idle surface ---------------------------------------------------------

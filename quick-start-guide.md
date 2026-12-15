@@ -116,8 +116,8 @@ summary.
   `corepack enable && corepack prepare yarn@4.10.0 --activate`
 - **Watchman**: `brew install watchman` (macOS) or build from source on Linux
 - **rbenv + Ruby**:
-  `brew install rbenv && rbenv install 3.1.4 && rbenv global 3.1.4` (macOS) or
-  use system package manager on Linux. **3.1.4 is the CI-validated version.**
+  `brew install rbenv && rbenv install 3.1.7 && rbenv global 3.1.7` (macOS) or
+  use system package manager on Linux. **3.1.7 is the CI-validated version.**
 - **Bundler**: `gem install bundler`
 - **JDK 17**: `brew install openjdk@17` (macOS) or
   `sudo apt install openjdk-17-jdk` (Linux)

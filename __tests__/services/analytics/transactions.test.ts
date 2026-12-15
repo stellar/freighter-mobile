@@ -481,6 +481,53 @@ describe("trackSwapSuccess entry source (design §7.5)", () => {
     });
   });
 
+  it("names a code-less contract token by its full contract id", () => {
+    const codeless = "CBI7UCH5KGSVQRO5H4SUCZUTZABCITZLRHQQZTWL2TK4RZ72TAR6IHRV";
+    trackSwapSuccess({
+      sourceToken: "XLM",
+      destToken: "CBI7...IHRV",
+      isSwap: true,
+      volume: {
+        identity: nativeIdentity(),
+        toIdentity: {
+          code: "CBI7...IHRV",
+          issuer: codeless,
+          type: AssetKind.SOROBAN,
+        },
+        amount: 10,
+        sourceLeg: pricedLeg(),
+        ...snapshotMeta,
+        toAmountUsdStatus: LegUsdStatus.ERROR,
+      },
+    });
+
+    expect(track.mock.calls[0][1]).toMatchObject({
+      from_asset_code: "XLM",
+      to_asset_code: codeless,
+    });
+  });
+
+  it("leaves payment events' asset_code as the identity's code", () => {
+    const codeless = "CBI7UCH5KGSVQRO5H4SUCZUTZABCITZLRHQQZTWL2TK4RZ72TAR6IHRV";
+    trackSendPaymentSuccess({
+      sourceToken: "CBI7...IHRV",
+      volume: {
+        identity: {
+          code: "CBI7...IHRV",
+          issuer: codeless,
+          type: AssetKind.SOROBAN,
+        },
+        amount: 10,
+        sourceLeg: pricedLeg(),
+        ...snapshotMeta,
+      },
+    } as never);
+
+    expect(track.mock.calls[0][1]).toMatchObject({
+      asset_code: "CBI7...IHRV",
+    });
+  });
+
   it("omits source entirely for other entries (historical payload unchanged)", () => {
     trackSwapSuccess({
       sourceToken: "XLM",

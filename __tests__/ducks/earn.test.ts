@@ -8,12 +8,12 @@ const USDC_SAC = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
 beforeEach(() => useEarnStore.getState().resetEarn());
 
 describe("earn duck", () => {
-  it("starts with no selection and a zero position", () => {
+  it("starts with no selection and the position not read yet", () => {
     const state = useEarnStore.getState();
     expect(state.pool).toBeNull();
     expect(state.selectedAssetId).toBe("");
     expect(state.selectedAssetApy).toBeNull();
-    expect(state.currentPositionTokens).toBe("0");
+    expect(state.currentPositionTokens).toBeNull();
   });
 
   it("captures the asset and its rate together at pick time", () => {
@@ -47,7 +47,7 @@ describe("earn duck", () => {
       decimals: 7,
     });
 
-    expect(useEarnStore.getState().currentPositionTokens).toBe("0");
+    expect(useEarnStore.getState().currentPositionTokens).toBeNull();
   });
 
   it("remembers a swap in the flow until the flow resets, whichever token is picked", () => {
@@ -77,12 +77,17 @@ describe("earn duck", () => {
       .getState()
       .selectAsset({ assetId: USDC_SAC, apy: 0.1, code: "USDC", decimals: 7 });
     useEarnStore.getState().setCurrentPositionTokens("5000000000");
+    useEarnStore.getState().setSource("position_row");
+    useEarnStore.getState().setIsPrefilledEntry(true);
 
     useEarnStore.getState().resetEarn();
 
     const state = useEarnStore.getState();
     expect(state.pool).toBeNull();
     expect(state.selectedAssetId).toBe("");
-    expect(state.currentPositionTokens).toBe("0");
+    expect(state.currentPositionTokens).toBeNull();
+    // The next visit starts from Home's Earn button unless told otherwise.
+    expect(state.source).toBe("home");
+    expect(state.isPrefilledEntry).toBe(false);
   });
 });

@@ -21,8 +21,8 @@ export const formatSearchRecord = (
     const formatted = formatSorobanSearchRecord(record, hasTrustline);
     return {
       ...formatted,
-      // The picker row (and asset_code) shows a no-code token by its
-      // shortened ID, as the extension does; Add token keeps the full ID.
+      // The picker row shows a no-code token by its shortened ID, as the
+      // extension does; analytics reports the full ID (metricAssetCode).
       tokenCode:
         record.code || record.tomlInfo?.code || truncateAddress(record.asset),
       iconUrl: record.tomlInfo?.image,

@@ -316,11 +316,14 @@ export const getAccount = async (
 };
 
 /**
- * Retrieves transaction details from the Horizon API including swap data parsing
+ * Retrieves transaction details from the Horizon API including swap data parsing.
+ * A caller that needs no swap details passes `withSwapDetails: false`, which
+ * skips the second request, for the transaction's operations.
  */
 export const getTransactionDetails = async (
   transactionHash: string,
   network: NETWORKS,
+  { withSwapDetails = true }: { withSwapDetails?: boolean } = {},
 ): Promise<TransactionDetail | null> => {
   if (!transactionHash) {
     return null;
@@ -339,12 +342,12 @@ export const getTransactionDetails = async (
       return null;
     }
 
-    const operations = await server
-      .operations()
-      .forTransaction(transactionHash)
-      .call();
+    const operationRecords = withSwapDetails
+      ? (await server.operations().forTransaction(transactionHash).call())
+          .records
+      : [];
 
-    const swapOperation = operations.records.find((operation) =>
+    const swapOperation = operationRecords.find((operation) =>
       getIsSwap(operation),
     );
 

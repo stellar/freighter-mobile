@@ -8,7 +8,6 @@ import {
   EarnDetailsRow,
 } from "components/screens/EarnScreen/components/EarnDetailsCard";
 import {
-  formatProjection,
   formatRate,
   projectEarnings,
 } from "components/screens/EarnScreen/helpers";
@@ -34,9 +33,9 @@ import { useTransactionBuilderStore } from "ducks/transactionBuilder";
 import { getBalanceByContractId } from "helpers/balances";
 import { pxValue } from "helpers/dimensions";
 import {
-  NO_FIAT_VALUE,
-  formatFiatAmount,
+  formatFiatOrUnknown,
   formatTokenForDisplay,
+  toWholeUnits,
 } from "helpers/formatAmount";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
@@ -176,11 +175,11 @@ export const EarnReviewBottomSheet: React.FC<EarnReviewBottomSheetProps> = ({
   }, [depositBalance, tokenAmount]);
 
   // `currentPositionTokens` is `total_tokens`, not `supplied_tokens` — see
-  // `getBlendSuppliedTokens`'s docs. Deposits use SupplyCollateral, so the
-  // plain-supply bucket never reflects a top-up.
+  // `BlendSupplyPosition.totalTokens`. Deposits use SupplyCollateral, so the
+  // plain-supply bucket never reflects a top-up. A balance not read (yet)
+  // shows as 0, as on the extension.
   const beforeTokens = useMemo(
-    () =>
-      new BigNumber(currentPositionTokens).shiftedBy(-selectedAssetDecimals),
+    () => toWholeUnits(currentPositionTokens ?? "0", selectedAssetDecimals),
     [currentPositionTokens, selectedAssetDecimals],
   );
   const afterTokens = useMemo(
@@ -208,7 +207,7 @@ export const EarnReviewBottomSheet: React.FC<EarnReviewBottomSheetProps> = ({
   const formatEstimate = (value: string | null) =>
     value === null
       ? "--"
-      : t("earnReview.estimatedValue", { value: formatProjection(value) });
+      : t("earnReview.estimatedValue", { value: formatFiatOrUnknown(value) });
 
   // Swap's banner copy, from the transaction scan alone: a deposit has no
   // token on either side for Blockaid to scan, only the pool call.
@@ -295,11 +294,7 @@ export const EarnReviewBottomSheet: React.FC<EarnReviewBottomSheetProps> = ({
                 token={depositBalance}
                 amount={tokenAmount || "0"}
                 symbol={selectedAssetCode}
-                fiatString={
-                  depositUsd !== null
-                    ? formatFiatAmount(depositUsd)
-                    : NO_FIAT_VALUE
-                }
+                fiatString={formatFiatOrUnknown(depositUsd)}
               />
 
               <View className="w-[40px] items-center">

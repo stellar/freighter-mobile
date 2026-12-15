@@ -2,16 +2,15 @@ import { BigNumber } from "bignumber.js";
 import { AnalyticsEvent } from "config/analyticsConfig";
 import { NETWORKS } from "config/constants";
 import { logger } from "config/logger";
-import { BalanceMap, PricedBalanceMap, TokenPricesMap } from "config/types";
+import { PricedBalanceMap } from "config/types";
 import { useAuthenticationStore } from "ducks/auth";
-import { isNativeAssetId, isNativeBalance } from "helpers/assetIdentity";
-import { getTokenIdentifier, sumVisibleFiatTotals } from "helpers/balances";
+import { isNativeAssetId } from "helpers/assetIdentity";
+import { sumVisibleFiatTotals } from "helpers/balances";
 import { getBalanceInWholeUnits } from "helpers/formatAmount";
 import { DEBUG_CONFIG } from "services/analytics/constants";
 import {
   canSendAnalytics,
   getAccountIdHash,
-  syncIdentifyTraits,
   track,
 } from "services/analytics/core";
 import {
@@ -22,7 +21,7 @@ import {
 } from "services/analytics/fundingRecords";
 
 /**
- * `account.funded` detection and the `funded_account_count` user property.
+ * `account.funded` detection.
  *
  * Funded means that the USD value of the account is greater than zero. It is
  * not the backend `isFunded` flag, which only means that the account exists on
@@ -80,15 +79,6 @@ const isActiveAccount = (publicKey: string, network: NETWORKS): boolean => {
   return account?.publicKey === publicKey && activeNetwork === network;
 };
 
-const isOwnAccount = (publicKey: string): boolean =>
-  useAuthenticationStore
-    .getState()
-    .allAccounts.some((account) => account.publicKey === publicKey);
-
-const syncFundedAccountCount = () => {
-  syncIdentifyTraits(useAuthenticationStore.getState().allAccounts);
-};
-
 /**
  * Emits `account.funded` when analytics can send it.
  *
@@ -135,8 +125,6 @@ export const applyActiveAccountFundedState = async ({
 
     const previousStatus = record.status;
 
-    record.funded = funded;
-
     if (previousStatus === undefined) {
       // First result for this account: no event. An imported account that is
       // already funded never emits for that funding.
@@ -150,46 +138,6 @@ export const applyActiveAccountFundedState = async ({
 
     await saveFundingRecord(network, accountIdHash, record);
   });
-
-  syncFundedAccountCount();
-};
-
-/**
- * Applies a definite result from the all-accounts fetch. It changes only
- * `funded`, never `status`, so it cannot create or consume an event.
- */
-export const applyListAccountFundedState = async ({
-  publicKey,
-  network,
-  funded,
-}: {
-  publicKey: string;
-  network: NETWORKS;
-  funded: boolean;
-}): Promise<void> => {
-  if (network !== NETWORKS.PUBLIC || !isOwnAccount(publicKey)) return;
-
-  const accountIdHash = getAccountIdHash(publicKey);
-  if (!accountIdHash) return;
-
-  const changed = await withFundingRecordLock(
-    network,
-    accountIdHash,
-    async () => {
-      const record: FundingRecord =
-        (await loadFundingRecord(network, accountIdHash)) ?? {};
-
-      if (record.funded === funded) return false;
-
-      record.funded = funded;
-      await saveFundingRecord(network, accountIdHash, record);
-      return true;
-    },
-  );
-
-  if (changed) {
-    syncFundedAccountCount();
-  }
 };
 
 const logFundingError = (error: unknown) => {
@@ -253,68 +201,6 @@ export const reportActiveAccountBalances = async ({
     if (funded === null) return;
 
     await applyActiveAccountFundedState({ publicKey, network, funded });
-  } catch (error) {
-    logFundingError(error);
-  }
-};
-
-/**
- * Reports one account result of the all-accounts fetch
- * (`fetchAccountsFiatTotals`).
- *
- * @param balances - The balances without hidden tokens, or null when the
- *   fetch for this account failed
- * @param isFunded - The raw backend flag, not `isFunded ?? false`
- * @param pricesOk - False when the price fetch for the batch failed
- * @param totalUsd - The total that the fetch cycle already computed
- * @param balancesError - The Horizon and Soroban errors of the response
- * @param mayOmitTokens - True when the fetch can leave out balances that the
- *   active-account fetch includes. Then an unfunded result is not definite,
- *   but a funded result is, because the missing balances can only add value.
- */
-export const reportListAccountBalances = async ({
-  publicKey,
-  network,
-  balances,
-  isFunded,
-  prices,
-  pricesOk,
-  totalUsd,
-  balancesError,
-  mayOmitTokens = false,
-}: {
-  publicKey: string;
-  network: NETWORKS;
-  balances: BalanceMap | null;
-  isFunded: boolean | null | undefined;
-  prices: TokenPricesMap;
-  pricesOk: boolean;
-  totalUsd: BigNumber;
-  balancesError?: BalancesResponseError;
-  mayOmitTokens?: boolean;
-}): Promise<void> => {
-  try {
-    if (network !== NETWORKS.PUBLIC) return;
-
-    const nativeBalance = balances
-      ? Object.values(balances).find((balance) => isNativeBalance(balance))
-      : undefined;
-
-    const funded = getFundedState({
-      isFunded,
-      hasBalanceError: balances === null || hasResponseError(balancesError),
-      hasPriceError: !pricesOk,
-      hasUnpricedXlm:
-        !!nativeBalance &&
-        getBalanceInWholeUnits(nativeBalance).isGreaterThan(0) &&
-        !prices[getTokenIdentifier(nativeBalance)]?.currentPrice,
-      totalUsd,
-    });
-
-    if (funded === null) return;
-    if (!funded && mayOmitTokens) return;
-
-    await applyListAccountFundedState({ publicKey, network, funded });
   } catch (error) {
     logFundingError(error);
   }

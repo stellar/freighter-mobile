@@ -1,7 +1,38 @@
 import BigNumber from "bignumber.js";
 import { DEFAULT_DECIMALS } from "config/constants";
 import { PricedBalance } from "config/types";
+import { isNativeBalance } from "helpers/assetIdentity";
+import { calculateSpendableAmount } from "helpers/balances";
 import { hasDecimals } from "helpers/formatAmount";
+
+/**
+ * Whether the wallet has some of a token to deposit, as the extension decides
+ * it: XLM counts what is spendable once the minimum balance and the fee are
+ * set aside; any other token counts its whole balance, even what open offers
+ * hold. The token picker lists such a token as held, and a position's Deposit
+ * opens on the amount screen for it.
+ */
+export const hasDepositableBalance = ({
+  balance,
+  subentryCount,
+  transactionFee,
+}: {
+  balance: PricedBalance | undefined;
+  subentryCount?: number;
+  transactionFee?: string;
+}): boolean => {
+  if (!balance) {
+    return false;
+  }
+  if (isNativeBalance(balance)) {
+    return calculateSpendableAmount({
+      balance,
+      subentryCount,
+      transactionFee,
+    }).gt(0);
+  }
+  return new BigNumber(balance.total).gt(0);
+};
 
 /**
  * The amount a percentage button commits, on the deposit screen and in the

@@ -15,6 +15,8 @@ class PrivacyShield: NSObject {
 
   // Must match the name AppDelegate observes.
   static let hideNotificationName = Notification.Name("FreighterPrivacyShieldHide")
+  static let systemPromptNotificationName =
+    Notification.Name("FreighterSystemPromptChange")
 
   @objc
   static func requiresMainQueueSetup() -> Bool {
@@ -31,5 +33,25 @@ class PrivacyShield: NSObject {
       object: nil
     )
     resolver(nil)
+  }
+
+  // Tells AppDelegate a system prompt the app opened (Face ID, the paste
+  // permission alert) is opening or closing, so the inactive-state shield
+  // isn't raised behind it. Posts on main before
+  // resolving so the flag is in place before JS starts the prompt.
+  @objc
+  func setSystemPromptActive(
+    _ active: Bool,
+    resolver: @escaping RCTPromiseResolveBlock,
+    rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    DispatchQueue.main.async {
+      NotificationCenter.default.post(
+        name: PrivacyShield.systemPromptNotificationName,
+        object: nil,
+        userInfo: ["active": active]
+      )
+      resolver(nil)
+    }
   }
 }

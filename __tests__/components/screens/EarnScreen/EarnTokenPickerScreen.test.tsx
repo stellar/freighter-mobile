@@ -8,12 +8,12 @@ import { SecurityDetailBottomSheet } from "components/blockaid/SecurityDetailBot
 import { EarnSwapBottomSheet } from "components/screens/EarnScreen/components/EarnSwapBottomSheet";
 import { EarnSwapFromBottomSheet } from "components/screens/EarnScreen/components/EarnSwapFromBottomSheet";
 import { NotEnoughTokenBottomSheet } from "components/screens/EarnScreen/components/NotEnoughTokenBottomSheet";
-import { PoolFrozenBottomSheet } from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
 import { ReceiveFundsBottomSheet } from "components/screens/EarnScreen/components/ReceiveFundsBottomSheet";
 import EarnTokenPickerScreen from "components/screens/EarnScreen/screens/EarnTokenPickerScreen";
 import { SwapDetailsBottomSheet } from "components/screens/SwapScreen/components";
 import { NETWORKS } from "config/constants";
 import { EARN_ROUTES, EarnStackParamList } from "config/routes";
+import { useEarnStore } from "ducks/earn";
 import { usePreferencesStore } from "ducks/preferences";
 import { usePricesStore } from "ducks/prices";
 import { useRemoteConfigStore } from "ducks/remoteConfig";
@@ -316,6 +316,26 @@ describe("EarnTokenPickerScreen", () => {
       expect(mockTrack.mock.calls.filter(isPickerView)).toEqual([
         ["screen.viewed", { screen_name: "earn_select_token", flow: "earn" }],
       ]);
+    });
+
+    // A token's Deposit on its position opens Earn on the amount screen,
+    // with the picker mounted under it for Back. The intro there would report
+    // a view nobody saw, and Back would land on it, so that visit skips it,
+    // as the extension's does. It isn't marked as seen.
+    it("skips the intro for a visit prefilled from a position", () => {
+      const { track: mockTrack } = jest.requireMock("services/analytics/core");
+      usePreferencesStore.getState().setHasSeenEarnIntro(false);
+      useEarnStore.getState().setIsPrefilledEntry(true);
+
+      const { queryByTestId } = renderScreen();
+
+      expect(queryByTestId("earn-intro-screen")).toBeNull();
+      expect(mockTrack).not.toHaveBeenCalledWith(
+        "screen.viewed",
+        expect.objectContaining({ screen_name: "earn_intro" }),
+      );
+      expect(usePreferencesStore.getState().hasSeenEarnIntro).toBe(false);
+      useEarnStore.getState().resetEarn();
     });
 
     it("reports earn_select_token when it opens on the picker", () => {
@@ -880,103 +900,6 @@ describe("EarnTokenPickerScreen", () => {
     });
   });
 
-  // A frozen pool takes no deposits. Its picker says so above everything
-  // else, and lists its tokens as always, without letting any be picked.
-  describe("a frozen pool", () => {
-    const { track: mockTrack } = jest.requireMock("services/analytics/core");
-
-    const frozenSheet = () =>
-      // eslint-disable-next-line no-underscore-dangle
-      globalThis.__earnTokenPickerMockSheets.find(
-        ({ props }) =>
-          (props.customContent as React.ReactElement | undefined)?.type ===
-          PoolFrozenBottomSheet,
-      );
-
-    beforeEach(() => {
-      usePreferencesStore.getState().setHasSeenEarnIntro(true);
-      mockUseEarnTokens.pool = {
-        id: "CPOOLFAKE",
-        name: "Fixed v2.1",
-        status: "FROZEN",
-        reserves: [],
-      };
-      mockUseEarnTokens.held = [makeOption("USDC", "50")];
-      mockUseEarnTokens.supported = [makeOption("EURC")];
-    });
-
-    it("puts the warning above the title", () => {
-      const { getAllByText } = renderScreen();
-
-      expect(
-        getAllByText(
-          /^(earnPoolFrozen\.banner\.title|earnTokenPicker\.heading)$/,
-        ).map((node) => node.props.children),
-      ).toEqual(["earnPoolFrozen.banner.title", "earnTokenPicker.heading"]);
-    });
-
-    it("lists the pool's tokens, at their rates, without letting any be picked", () => {
-      const { getByTestId, getAllByText } = renderScreen();
-
-      fireEvent.press(getByTestId("earn-token-option-USDC"));
-      fireEvent.press(getByTestId("earn-token-option-EURC"));
-
-      expect(getAllByText("earnTokenPicker.apyPill")).toHaveLength(2);
-      expect(getByTestId("earn-token-picker-apy-disclaimer")).toBeTruthy();
-      expect(mockTrack).not.toHaveBeenCalledWith(
-        "earn.token_selected",
-        expect.anything(),
-      );
-      expect(mockTrack).not.toHaveBeenCalledWith(
-        "earn.balance_insufficient_shown",
-        expect.anything(),
-      );
-      expect(mockNavigation.navigate).not.toHaveBeenCalled();
-    });
-
-    it("explains why in a sheet, and reports it", () => {
-      const { getByTestId } = renderScreen();
-
-      fireEvent.press(getByTestId("earn-pool-frozen-banner"));
-
-      expect(frozenSheet()?.ref.present).toHaveBeenCalledTimes(1);
-      expect(mockTrack).toHaveBeenCalledWith("earn.pool_frozen_info_opened", {
-        protocol: "blend",
-        pool_id: "CPOOLFAKE",
-        pool_status: "FROZEN",
-        source: "earn_select_token",
-      });
-    });
-
-    it("leaves Earn from the sheet's Back to home, as the picker's X does", () => {
-      renderScreen();
-
-      act(() => {
-        (
-          frozenSheet()?.props.customContent as React.ReactElement<{
-            onBackToHome: () => void;
-          }>
-        ).props.onBackToHome();
-      });
-
-      expect(frozenSheet()?.ref.dismiss).toHaveBeenCalledTimes(1);
-      expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
-    });
-
-    it("shows no warning while the pool takes deposits", () => {
-      mockUseEarnTokens.pool = {
-        id: "CPOOLFAKE",
-        name: "Fixed v2.1",
-        status: "ACTIVE",
-        reserves: [],
-      };
-
-      const { queryByTestId } = renderScreen();
-
-      expect(queryByTestId("earn-pool-frozen-banner")).toBeNull();
-    });
-  });
-
   // XLM's total includes the minimum balance the account can't spend, so the
   // row shows what the deposit screen will offer instead.
   describe("the XLM row in your wallet", () => {
@@ -1032,6 +955,17 @@ describe("EarnTokenPickerScreen", () => {
 
       expect(getByText("0 XLM")).toBeTruthy();
       expect(queryByText(formatTokenForDisplay("1.5", "XLM"))).toBeNull();
+    });
+
+    // An unfunded account has no XLM balance to read the name from, but its
+    // row reads as the held one does.
+    it("names XLM Stellar Lumens when the account holds none", () => {
+      mockUseEarnTokens.supported = [{ ...makeOption("XLM"), isNative: true }];
+
+      const { getByText } = renderScreen();
+
+      expect(getByText("Stellar Lumens")).toBeTruthy();
+      expect(getByText("0 XLM")).toBeTruthy();
     });
   });
 

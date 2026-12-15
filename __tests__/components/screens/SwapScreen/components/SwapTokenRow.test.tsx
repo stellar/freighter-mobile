@@ -125,6 +125,58 @@ describe("SwapTokenRow", () => {
     expect(getByText("aqua.network")).toBeTruthy();
   });
 
+  it("renders the info button instead of the menu on a non-held row given onViewDetails", () => {
+    mockMenuProps.mockClear();
+    const onViewDetails = jest.fn();
+    const onPress = jest.fn();
+    render(
+      <SwapTokenRow
+        variant="non-held"
+        record={mockSearchRecord}
+        network={NETWORKS.PUBLIC}
+        onPress={onPress}
+        onViewDetails={onViewDetails}
+        testID="token-option-AQUA"
+      />,
+    );
+    expect(mockMenuProps).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByTestId("token-option-AQUA-view-details"));
+    expect(onViewDetails).toHaveBeenCalledTimes(1);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it("renders the info button after a held row's fiat column given onViewDetails", () => {
+    const onViewDetails = jest.fn();
+    const onPress = jest.fn();
+    render(
+      <SwapTokenRow
+        variant="held"
+        balance={mockHeldBalance}
+        network={NETWORKS.PUBLIC}
+        onPress={onPress}
+        onViewDetails={onViewDetails}
+        testID="token-option-USDC"
+      />,
+    );
+    expect(screen.getByText("$100.00")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("token-option-USDC-view-details"));
+    expect(onViewDetails).toHaveBeenCalledTimes(1);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it("renders no info button without onViewDetails", () => {
+    render(
+      <SwapTokenRow
+        variant="held"
+        balance={mockHeldBalance}
+        network={NETWORKS.PUBLIC}
+        onPress={jest.fn()}
+        testID="token-option-USDC"
+      />,
+    );
+    expect(screen.queryByTestId("token-option-USDC-view-details")).toBeNull();
+  });
+
   describe("non-held / trending subtitle fallback chain (domain → name → tokenCode)", () => {
     it("falls back to record.name when domain is empty", () => {
       const { getByText, queryByText } = render(
@@ -313,14 +365,18 @@ describe("SwapTokenRow", () => {
       <SwapTokenRow
         variant="trending"
         record={mockSearchRecord}
-        priceInfo={{ currentPrice: new BigNumber("0") }}
+        priceInfo={{
+          currentPrice: new BigNumber("0"),
+          percentagePriceChange24h: new BigNumber("0"),
+        }}
         network={NETWORKS.PUBLIC}
         onPress={onPress}
       />,
     );
 
-    // Initially: price is $0.00 — rendered via formatFiatAmount(BigNumber(0))
-    expect(getByText(/\$0/)).toBeTruthy();
+    // A zero price shows "--", the same as no price. The 24h% slot shows a
+    // zero change as "0.00%", so it makes the re-render visible.
+    expect(getByText(/0\.00%/)).toBeTruthy();
 
     rerender(
       <SwapTokenRow
@@ -332,11 +388,10 @@ describe("SwapTokenRow", () => {
       />,
     );
 
-    // After re-render: currentPrice is undefined → component should render "--"
-    // and the "$0" text should no longer be present. Both the price and the
-    // 24h% slots render "--" when their respective values are missing.
-    expect(queryByText(/\$0/)).toBeNull();
-    expect(getAllByText("--").length).toBeGreaterThanOrEqual(1);
+    // After re-render: both values are undefined, so the price and the 24h%
+    // slots render "--", and the "0.00%" text is gone.
+    expect(queryByText(/0\.00%/)).toBeNull();
+    expect(getAllByText("--").length).toBe(2);
   });
 
   describe("rowStyle", () => {

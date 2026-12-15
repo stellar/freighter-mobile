@@ -8,17 +8,14 @@ on:
     branches: [main, release, emergency-release, "v*.*.*"]
   push:
     branches: [main, release, emergency-release]
+  # Run manually from the "Use workflow from" menu. Do not add an input that
+  # picks another commit: the job would run that code with this branch's
+  # secrets and cache scope.
   workflow_dispatch:
-    inputs:
-      ref:
-        description:
-          "Commit hash to run tests on (leave empty for default workflow branch)"
-        required: false
-        type: string
 
 env:
   NODE_VERSION: "22"
-  RUBY_VERSION: 3.1.4
+  RUBY_VERSION: 3.1.7
   APP_ID: "org.stellar.freighterdev"
   APPLE_CONNECT_KEY_ID: "skip-android-16kb-setup"
 
@@ -77,13 +74,11 @@ jobs:
     if: >-
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: macos-26-xlarge
+    runs-on: xcode-27-xlarge
     timeout-minutes: 120
     steps:
       - name: Checkout repo
         uses: actions/checkout@v5
-        with:
-          ref: ${{ github.event.inputs.ref || github.ref }}
 
       - name: Make scripts executable
         run: find scripts -type f -exec chmod +x {} \;
@@ -170,7 +165,7 @@ jobs:
             -scheme freighter-mobile-dev \
             -configuration Release \
             -sdk iphonesimulator \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.2' \
+            -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' \
             -derivedDataPath ./build \
             CODE_SIGNING_ALLOWED=YES \
             CODE_SIGN_IDENTITY="-" \
@@ -220,7 +215,7 @@ jobs:
   test:
     name: E2E ${{ matrix.flow-name }}
     needs: build
-    runs-on: macos-26-xlarge
+    runs-on: xcode-27-xlarge
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -293,8 +288,6 @@ jobs:
     steps:
       - name: Checkout repo
         uses: actions/checkout@v5
-        with:
-          ref: ${{ github.event.inputs.ref || github.ref }}
 
       - name: Make scripts executable
         run: find scripts -type f -exec chmod +x {} \;
@@ -400,12 +393,17 @@ jobs:
             exit 1
           fi
 
+      # The runner image defaults to an older Xcode 27 than the build job
+      # selects; use the same one to drive the simulator.
+      - name: Set latest stable Xcode version
+        run: ./scripts/setup-xcode-latest-stable
+
       - name: Boot iOS Simulator
         id: simulator
         uses: futureware-tech/simulator-action@v4
         with:
-          model: "iPhone 16e"
-          os_version: "26.2"
+          model: "iPhone 17e"
+          os_version: "27.2"
           wait_for_boot: false
           erase_before_boot: false
           shutdown_after_job: false
@@ -431,9 +429,6 @@ jobs:
 
           # Disable background app refresh
           xcrun simctl spawn "$DEVICE_UDID" defaults write com.apple.BackgroundTaskManagement BackgroundAppRefreshEnabled -bool false 2>/dev/null || true
-
-          # Reduce window scale for better performance
-          defaults write com.apple.iphonesimulator SimulatorWindowLastScale "0.75" 2>/dev/null || true
 
           echo "✅ Simulator performance optimizations applied"
 
@@ -486,6 +481,16 @@ jobs:
             exit 1
           }
           echo "✅ App installed successfully: $APP_PATH_ABS"
+
+      # iOS 27 simulators can't show the "Allow Paste" prompt, so the flows'
+      # recovery-phrase paste would come back empty. Allow it up front, then
+      # keep re-allowing it in the background for the rest of the job: the
+      # flows' clearState launches reset the app's privacy permissions, and
+      # iOS checks the permission on every paste.
+      - name: Allow paste from other apps
+        run: |
+          node scripts/allow-ios-simulator-paste
+          nohup bash -c 'while sleep 1; do node scripts/allow-ios-simulator-paste; done' > /dev/null 2>&1 &
 
       - name: Set recovery phrase in simulator clipboard
         run: |

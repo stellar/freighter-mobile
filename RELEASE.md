@@ -97,7 +97,7 @@ The release process requires manual intervention after PRs are merged.
 1. **Tag the release**: Once the release PR is merged into `release` (or
    `emergency-release`), create a git tag `v{version}` on that merge commit.
 2. **Trigger production builds**: Manually run `ios.yml` and `android.yml`.
-   - Set `ref_name` to the release branch or tag.
+   - In **Use workflow from**, pick the release branch or the `v{version}` tag.
    - Set `buildEnv` to `prod`.
 3. **App Store / Play Store submission**:
    - iOS builds auto-upload to TestFlight.

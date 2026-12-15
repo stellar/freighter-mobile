@@ -1,10 +1,15 @@
 import { NavigatorScreenParams } from "@react-navigation/native";
+import type {
+  SwapSelectionSource,
+  TokenChartSource,
+} from "config/analyticsConfig";
 import {
   BiometricsSource,
   NETWORKS,
   QRCodeSource,
   SWAP_SELECTION_TYPES,
 } from "config/constants";
+import { FormattedSearchTokenRecord } from "config/types";
 
 // Section refs (§N) below are to the token-price-graphs design doc:
 // wallet-eng-monorepo/design-docs/token-price-graphs/token-price-graphs-design.md
@@ -68,6 +73,9 @@ export const ROOT_NAVIGATOR_ROUTES = {
   COLLECTIBLE_DETAILS_SCREEN: "CollectibleDetailsScreen",
   ADD_COLLECTIBLE_SCREEN: "AddCollectibleScreen",
   ETHENA_LAUNCH_SCREEN: "EthenaLaunchScreen",
+  // Home's Positions tab: a pool's position, and one supplied token's in it.
+  POOL_POSITION_SCREEN: "PoolPositionScreen",
+  TOKEN_POSITION_SCREEN: "TokenPositionScreen",
 } as const;
 
 export const AUTH_STACK_ROUTES = {
@@ -182,6 +190,12 @@ export type RootStackParamList = {
   [ROOT_NAVIGATOR_ROUTES.TOKEN_DETAILS_SCREEN]: {
     tokenId: string;
     tokenSymbol: string;
+    record?: FormattedSearchTokenRecord;
+    source?: TokenChartSource;
+    /** Which picker section the row came from; tags the Swap To pick. */
+    swapSelectionSource?: SwapSelectionSource;
+    /** Which swap side the picker fills; "source" shows Swap from instead of Swap To. */
+    swapSelectionType?: SWAP_SELECTION_TYPES;
   };
   [ROOT_NAVIGATOR_ROUTES.COLLECTIBLE_DETAILS_SCREEN]: {
     collectionAddress: string;
@@ -190,6 +204,17 @@ export type RootStackParamList = {
   [ROOT_NAVIGATOR_ROUTES.ADD_COLLECTIBLE_SCREEN]: undefined;
   [ROOT_NAVIGATOR_ROUTES.ETHENA_LAUNCH_SCREEN]: {
     source: EthenaLaunchPromoSource;
+  };
+  [ROOT_NAVIGATOR_ROUTES.POOL_POSITION_SCREEN]: {
+    /** The pool's contract. */
+    poolId: string;
+  };
+  [ROOT_NAVIGATOR_ROUTES.TOKEN_POSITION_SCREEN]: {
+    poolId: string;
+    /** The supplied token's contract. */
+    assetId: string;
+    /** For the title, before the positions resolve the row. */
+    tokenCode: string;
   };
 };
 

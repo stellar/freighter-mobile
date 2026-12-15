@@ -1,3 +1,4 @@
+export * from "components/screens/EarnScreen/helpers/catalogTokenCode";
 export * from "components/screens/EarnScreen/helpers/depositAmount";
 export * from "components/screens/EarnScreen/helpers/earnCtaState";
 export * from "components/screens/EarnScreen/helpers/earnSwapDestination";

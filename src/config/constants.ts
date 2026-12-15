@@ -40,6 +40,8 @@ export const HISTORY_FETCH_POLLING_INTERVAL = 30000;
 
 // Transaction fee constants
 export const NATIVE_TOKEN_CODE = "XLM";
+/** Native XLM's name, wherever a token is named rather than coded. */
+export const NATIVE_TOKEN_NAME = "Stellar Lumens";
 /**
  * Horizon's wire string for the native (XLM) asset's `asset_type` / `id`.
  * Distinct from `NATIVE_TOKEN_CODE` ("XLM"): raw Horizon responses use

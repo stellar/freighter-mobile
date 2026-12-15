@@ -431,6 +431,32 @@ describe("LockScreen", () => {
       fireEvent.press(getByLabelText("Hide password"));
       expect(getByTestId("password-input").props.secureTextEntry).toBe(true);
     });
+
+    it("clears a wrong password's error once the password is edited", async () => {
+      useAuthenticationStore.setState({
+        error: "Invalid password. Please try again.",
+      });
+      const { getByTestId, queryByText } = await renderLockScreen();
+
+      expect(queryByText("Invalid password. Please try again.")).toBeTruthy();
+
+      fireEvent.changeText(getByTestId("password-input"), "retyped");
+
+      expect(queryByText("Invalid password. Please try again.")).toBeNull();
+      expect(useAuthenticationStore.getState().error).toBeNull();
+    });
+
+    // Those are the app-wide toast's to show and clear
+    it("leaves other errors alone while the password is edited", async () => {
+      useAuthenticationStore.setState({ error: "Failed to load account" });
+      const { getByTestId } = await renderLockScreen();
+
+      fireEvent.changeText(getByTestId("password-input"), "retyped");
+
+      expect(useAuthenticationStore.getState().error).toBe(
+        "Failed to load account",
+      );
+    });
   });
 
   describe("unlock button", () => {

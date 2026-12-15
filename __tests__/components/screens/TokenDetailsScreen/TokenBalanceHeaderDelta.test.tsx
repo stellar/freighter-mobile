@@ -7,6 +7,7 @@ import TokenBalanceHeader, {
   TokenBalanceDetails,
 } from "components/screens/TokenDetailsScreen/components/TokenBalanceHeader";
 import { TEXT_SIZES } from "components/sds/Typography";
+import { TokenChartSource } from "config/analyticsConfig";
 import { getThemeColors } from "config/colors";
 import { NETWORKS } from "config/constants";
 import { PricedBalance, TokenPriceHistory } from "config/types";
@@ -17,11 +18,8 @@ import {
 } from "ducks/priceHistory";
 import { useRemoteConfigStore } from "ducks/remoteConfig";
 import { fsValue, pxValue } from "helpers/dimensions";
-import { formatFiatAmount } from "helpers/formatAmount";
-import {
-  formatPriceHistoryLabel,
-  formatPriceHistoryRangeDelta,
-} from "helpers/priceHistoryChart";
+import { formatTokenPrice } from "helpers/formatAmount";
+import { formatPriceHistoryRangeDelta } from "helpers/priceHistoryChart";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
 import {
@@ -110,7 +108,11 @@ const renderDetailView = (network: NETWORKS = NETWORKS.PUBLIC) =>
         tokenSymbol="XLM"
         network={network}
       />
-      <TokenPriceHistorySection tokenId="native" network={network} />
+      <TokenPriceHistorySection
+        tokenId="native"
+        network={network}
+        source={TokenChartSource.BALANCES}
+      />
     </View>,
   );
 
@@ -689,11 +691,11 @@ describe("TokenBalanceHeader range delta", () => {
       });
 
       expect(getByTestId("token-price-header-price")).toHaveTextContent(
-        formatFiatAmount("0.22"),
+        formatTokenPrice("0.22"),
       );
     });
 
-    it("while inspecting a sub-dollar point, the header price uses the chart's precision", async () => {
+    it("while inspecting a sub-dollar point, the header price uses the token price rule", async () => {
       const subDollarPoints = [
         { t: densePoints[0].t, p: "0.2196" },
         { t: densePoints[1].t, p: "0.2213" },
@@ -735,7 +737,7 @@ describe("TokenBalanceHeader range delta", () => {
       });
 
       expect(getByTestId("token-price-header-price")).toHaveTextContent(
-        formatPriceHistoryLabel("0.2213"),
+        formatTokenPrice("0.2213"),
       );
 
       act(() => {
@@ -745,7 +747,7 @@ describe("TokenBalanceHeader range delta", () => {
       });
 
       expect(getByTestId("token-price-header-price")).toHaveTextContent(
-        formatFiatAmount("0.2813"),
+        "$0.2813",
       );
     });
 
@@ -778,7 +780,7 @@ describe("TokenBalanceHeader range delta", () => {
       });
 
       expect(getByTestId("token-price-header-price")).toHaveTextContent(
-        formatPriceHistoryLabel("0.00001234"),
+        "$0.00001234",
       );
     });
 
@@ -815,7 +817,7 @@ describe("TokenBalanceHeader range delta", () => {
         formatPriceHistoryRangeDelta({ absolute: "0.06", percent: "30.00" }),
       );
       expect(getByTestId("token-price-header-price")).toHaveTextContent(
-        formatFiatAmount(nativeBalance.currentPrice ?? "0"),
+        formatTokenPrice(nativeBalance.currentPrice ?? "0"),
       );
     });
 
@@ -910,7 +912,7 @@ describe("TokenBalanceHeader range delta", () => {
       });
 
       expect(getByTestId("token-price-header-price")).toHaveTextContent(
-        formatFiatAmount(nativeBalance.currentPrice ?? "0"),
+        formatTokenPrice(nativeBalance.currentPrice ?? "0"),
       );
 
       act(() => {
@@ -925,7 +927,7 @@ describe("TokenBalanceHeader range delta", () => {
       // The selected range (1W) still shows spot — the stale 1D inspection
       // is never mistaken for one on the visible range.
       expect(getByTestId("token-price-header-price")).toHaveTextContent(
-        formatFiatAmount(nativeBalance.currentPrice ?? "0"),
+        formatTokenPrice(nativeBalance.currentPrice ?? "0"),
       );
 
       jest.useRealTimers();
@@ -965,7 +967,7 @@ describe("TokenBalanceHeader range delta", () => {
       );
 
       expect(getByTestId("token-price-header-price")).toHaveTextContent(
-        formatFiatAmount("0.22"),
+        formatTokenPrice("0.22"),
       );
 
       act(() => {
@@ -976,7 +978,7 @@ describe("TokenBalanceHeader range delta", () => {
       });
 
       expect(getByTestId("token-price-header-price")).toHaveTextContent(
-        formatFiatAmount(nativeBalance.currentPrice ?? "0"),
+        formatTokenPrice(nativeBalance.currentPrice ?? "0"),
       );
     });
 
@@ -1024,7 +1026,7 @@ describe("TokenBalanceHeader range delta", () => {
       );
 
       expect(getByTestId("token-price-header-price")).toHaveTextContent(
-        formatPriceHistoryLabel("0.22"),
+        formatTokenPrice("0.22"),
       );
       expect(getByTestId("token-price-delta")).toBeTruthy();
 
