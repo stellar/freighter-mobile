@@ -55,7 +55,8 @@ type RootNavigation = Pick<
  * The ways Earn opens from Home and Positions, each tagging the session with
  * where it began (the deposit events' `source`):
  * - `openEarn`: the token picker, from Home's Earn button, the Positions
- *   tab's Deposit button or its empty state's Start Earning;
+ *   tab's Deposit button, its empty state's Start Earning, or a pool's
+ *   Deposit on its position screen;
  * - `depositFromPosition`: a token's Deposit, prefilled with the token and
  *   its pool so it opens on the amount screen, with the picker under it for
  *   Back, as in the extension. A token the wallet holds none of opens on the

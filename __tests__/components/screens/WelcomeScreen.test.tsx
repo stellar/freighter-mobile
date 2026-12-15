@@ -1,7 +1,8 @@
-import { fireEvent, within } from "@testing-library/react-native";
+import { act, fireEvent, within } from "@testing-library/react-native";
 import { WelcomeScreen } from "components/screens/WelcomeScreen";
 import { FREIGHTER_PRIVACY_URL, FREIGHTER_TERMS_URL } from "config/constants";
 import { AUTH_STACK_ROUTES } from "config/routes";
+import { useAuthenticationStore } from "ducks/auth";
 import { useLoginDataStore } from "ducks/loginData";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
@@ -32,6 +33,7 @@ const renderWelcomeScreen = () =>
 describe("WelcomeScreen", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    useAuthenticationStore.setState({ isWalletWipeInProgress: false });
   });
 
   it("greets with Welcome and tells the user Freighter is now Varial", () => {
@@ -74,6 +76,45 @@ describe("WelcomeScreen", () => {
     fireEvent.press(importWalletButton);
 
     expect(mockPush).toHaveBeenCalledWith(
+      AUTH_STACK_ROUTES.IMPORT_WALLET_SCREEN,
+    );
+  });
+
+  it("holds Create and Import, spinning, while a wipe is still running", () => {
+    // Forgot password shows Welcome before the old wallet is cleared. A
+    // wallet set up before that ends would be erased with it.
+    useAuthenticationStore.setState({ isWalletWipeInProgress: true });
+    const { getByTestId } = renderWelcomeScreen();
+
+    ["create-wallet-button", "import-wallet-button"].forEach((testID) => {
+      const button = getByTestId(testID);
+
+      expect(
+        within(button).getByTestId("button-loading-indicator"),
+      ).toBeTruthy();
+      fireEvent.press(button);
+    });
+
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("frees Create and Import once the wipe ends", () => {
+    useAuthenticationStore.setState({ isWalletWipeInProgress: true });
+    const { getByTestId } = renderWelcomeScreen();
+
+    act(() => {
+      useAuthenticationStore.setState({ isWalletWipeInProgress: false });
+    });
+    fireEvent.press(getByTestId("create-wallet-button"));
+    fireEvent.press(getByTestId("import-wallet-button"));
+
+    expect(mockPush).toHaveBeenNthCalledWith(
+      1,
+      AUTH_STACK_ROUTES.CHOOSE_PASSWORD_SCREEN,
+      { isImporting: false },
+    );
+    expect(mockPush).toHaveBeenNthCalledWith(
+      2,
       AUTH_STACK_ROUTES.IMPORT_WALLET_SCREEN,
     );
   });

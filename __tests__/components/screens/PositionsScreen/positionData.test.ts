@@ -1,7 +1,10 @@
 import {
   Account,
+  Address,
   Keypair,
+  Operation,
   TransactionBuilder,
+  nativeToScVal,
   xdr,
 } from "@stellar/stellar-sdk";
 import {
@@ -254,6 +257,105 @@ describe("getBlendActivityFromHistory", () => {
       publicKey: user,
       networkDetails,
     });
+
+  // Any contract can be listed as a pool, and its calls can reach the
+  // account's History, so a "submit" call's request list can hold anything.
+  describe("a request list that isn't Blend's", () => {
+    const envelopeWithRequests = (requestsArg: xdr.ScVal) => {
+      const self = new Address(user).toScVal();
+      return new TransactionBuilder(new Account(user, "1"), {
+        fee: "100",
+        networkPassphrase: networkDetails.networkPassphrase,
+      })
+        .addOperation(
+          Operation.invokeContractFunction({
+            contract: POOL_ID,
+            function: "submit",
+            args: [self, self, self, requestsArg],
+          }),
+        )
+        .setTimeout(30)
+        .build()
+        .toEnvelope()
+        .toXDR("base64");
+    };
+
+    it.each([
+      ["nothing", xdr.ScVal.scvVoid()],
+      ["a string", nativeToScVal("requests")],
+      ["a map", nativeToScVal({ request_type: 0 })],
+      ["an empty entry", xdr.ScVal.scvVec([xdr.ScVal.scvVoid()])],
+      [
+        "a request without an amount",
+        xdr.ScVal.scvVec([
+          nativeToScVal({ address: USDC_SAC, request_type: 0 }),
+        ]),
+      ],
+    ])("skips a call whose requests are %s", (_label, requestsArg) => {
+      expect(
+        activityFrom([
+          operation({
+            transaction_attr: {
+              envelope_xdr: envelopeWithRequests(requestsArg),
+            },
+          }),
+        ]),
+      ).toEqual([]);
+    });
+
+    it("still reads a request whose type is a 64-bit number", () => {
+      const request = xdr.ScVal.scvMap([
+        new xdr.ScMapEntry({
+          key: xdr.ScVal.scvSymbol("address"),
+          val: new Address(USDC_SAC).toScVal(),
+        }),
+        new xdr.ScMapEntry({
+          key: xdr.ScVal.scvSymbol("amount"),
+          val: nativeToScVal(5000000000n, { type: "i128" }),
+        }),
+        new xdr.ScMapEntry({
+          key: xdr.ScVal.scvSymbol("request_type"),
+          val: nativeToScVal(BlendRequestType.SupplyCollateral, {
+            type: "u64",
+          }),
+        }),
+      ]);
+
+      expect(
+        activityFrom([
+          operation({
+            transaction_attr: {
+              envelope_xdr: envelopeWithRequests(xdr.ScVal.scvVec([request])),
+            },
+          }),
+        ]),
+      ).toMatchObject([
+        { type: PositionActivityType.DEPOSIT, amount: "5000000000" },
+      ]);
+    });
+
+    it("keeps the Blend requests of a list that also holds other values", () => {
+      const deposit = buildBlendRequestScVal({
+        assetId: USDC_SAC,
+        amount: "5000000000",
+        requestType: BlendRequestType.SupplyCollateral,
+      });
+
+      expect(
+        activityFrom([
+          operation({
+            transaction_attr: {
+              envelope_xdr: envelopeWithRequests(
+                xdr.ScVal.scvVec([xdr.ScVal.scvVoid(), deposit]),
+              ),
+            },
+          }),
+        ]),
+      ).toMatchObject([
+        { type: PositionActivityType.DEPOSIT, amount: "5000000000" },
+      ]);
+    });
+  });
 
   it("reads a deposit's amount off its request", () => {
     expect(activityFrom([operation()])).toEqual([

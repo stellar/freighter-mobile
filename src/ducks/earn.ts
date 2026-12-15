@@ -70,11 +70,13 @@ interface EarnState {
 
 /**
  * Where an Earn session starts: Home's Earn tile, a token's Deposit on its
- * position screen, the Positions tab's Deposit button, or its empty state.
+ * position screen, a pool's Deposit on its position screen, the Positions
+ * tab's Deposit button, or its empty state.
  */
 export type EarnSource =
   | "home"
   | "position_row"
+  | "pool_card"
   | "positions_pill"
   | "positions_empty";
 

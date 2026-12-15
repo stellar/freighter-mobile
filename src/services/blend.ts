@@ -29,8 +29,9 @@ import { freighterBackendV2 } from "services/backend";
  * are rejected with a 400 — callers should gate on `isEarnSupportedNetwork`
  * rather than relying on the error.
  *
- * Each client keeps only the pools Freighter supports (`isEarnSupportedPool`,
- * the Fixed pool today), so no caller sees a pool it can't deposit into.
+ * The earn options and the pool catalog keep only the pools Freighter
+ * supports (`isEarnSupportedPool`, the Fixed pool today), so nothing offers
+ * a deposit into another pool. The account's positions cover every Blend pool.
  */
 
 const mapEarnPool = (pool: ApiBlendEarnPool): BlendEarnPool => ({
@@ -185,22 +186,29 @@ const mapPoolPosition = (position: ApiPoolPosition): BlendPoolPosition => ({
 });
 
 /**
- * A pool the account has fully left: the backend still lists it, with
- * nothing supplied and nothing borrowed. A pool with no detail at all stays,
- * since its holdings are unknown rather than empty.
+ * A pool where the account supplies nothing: one it has fully left, which the
+ * backend still lists, or one where it only borrows. Positions show supplied
+ * tokens only, so there would be nothing to show. A pool with no detail at
+ * all stays, since its holdings are unknown rather than empty.
  */
-const isFullyLeft = (position: ApiPoolPosition) =>
-  !!position.blend &&
-  !position.blend.supply?.length &&
-  !position.blend.borrow?.length;
+const suppliesNothing = (position: ApiPoolPosition) =>
+  !!position.blend && !position.blend.supply?.length;
 
 /**
- * The account's position in the supported pool, with its supplied tokens,
- * left out once the account has fully left it. Positions in other pools are
- * dropped; the account-level `totalValueUsd` still covers every pool the
- * indexer tracks, and nothing reads it. An account with no position, or one
- * the indexer doesn't know, gets an empty list: the endpoint can't tell the
- * two apart.
+ * The screens show every position as Blend's, so a row from another protocol,
+ * which the endpoint's shape allows for, is left out.
+ */
+const BLEND_PROTOCOL = "blend";
+
+/**
+ * The account's positions in every Blend pool the indexer tracks, with their
+ * supplied tokens, in the order the backend lists them. Deposits are offered
+ * in the supported pool alone (`isEarnSupportedPool`), but what the account
+ * holds anywhere is its money, so it all shows. A pool it supplies nothing to
+ * is left out (see `suppliesNothing`), as are its backstop deposits, which
+ * the backend sends apart and nothing reads. An account with no position, or
+ * one the indexer doesn't know, gets an empty list: the endpoint can't tell
+ * the two apart.
  */
 export const getBlendPositions = async ({
   publicKey,
@@ -230,8 +238,7 @@ export const getBlendPositions = async ({
     positions: (account?.positions || [])
       .filter(
         (position) =>
-          isEarnSupportedPool(position.id, networkDetails) &&
-          !isFullyLeft(position),
+          position.protocol === BLEND_PROTOCOL && !suppliesNothing(position),
       )
       .map(mapPoolPosition),
   };
