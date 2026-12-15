@@ -167,8 +167,9 @@ const useAuthCheck = () => {
    */
   useEffect(() => {
     const handleAppStateChange = (nextAppState: AppStateStatus) => {
-      // Mirror the native shield: it's raised whenever the app backgrounds, so
-      // the lock screen can hold its biometric prompt until the shield drops.
+      // Mirror the native shield after a background (it also goes up on iOS
+      // "inactive", but drops on its own there), so the lock screen can hold
+      // its biometric prompt until the shield drops.
       if (nextAppState === "background") {
         markPrivacyShieldVisible();
       }
