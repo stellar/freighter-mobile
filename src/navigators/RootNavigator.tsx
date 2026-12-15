@@ -365,7 +365,7 @@ export const RootNavigator = () => {
                   options={{
                     ...getScreenBottomNavigateOptions(""),
                     // iOS only; the native stack's default is 500.
-                    animationDuration: 350,
+                    animationDuration: 250,
                   }}
                 />
                 <RootStack.Screen
