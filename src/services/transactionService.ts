@@ -14,6 +14,7 @@ import { BigNumber } from "bignumber.js";
 import {
   DEFAULT_DECIMALS,
   MINIMUM_CREATE_ACCOUNT_XLM,
+  NATIVE_TOKEN_CODE,
   NETWORKS,
   NetworkDetails,
   mapNetworkToNetworkDetails,
@@ -215,7 +216,9 @@ export const validateSendCollectibleTransactionParams = (params: {
  * Gets the appropriate token for payment
  */
 export const getTokenForPayment = (balance: PricedBalance): SdkToken => {
-  if (isNativeBalance(balance)) {
+  // Balances restored from the local cache can lose the token type, so also
+  // accept the priced token code.
+  if (isNativeBalance(balance) || balance.tokenCode === NATIVE_TOKEN_CODE) {
     return SdkToken.native();
   }
 
