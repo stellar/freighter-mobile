@@ -105,11 +105,14 @@ describe("Earn funnel events", () => {
   });
 
   it("earn.pool_details_opened", () => {
-    trackEarnPoolDetailsOpened({ poolId: POOL_ID, source: "earn_amount" });
+    trackEarnPoolDetailsOpened({
+      poolId: POOL_ID,
+      source: "earn_deposit_amount",
+    });
     expect(track).toHaveBeenCalledWith("earn.pool_details_opened", {
       protocol: "blend",
       pool_id: POOL_ID,
-      source: "earn_amount",
+      source: "earn_deposit_amount",
     });
   });
 

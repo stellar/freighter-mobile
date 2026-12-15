@@ -473,7 +473,7 @@ const EarnAmountScreen: React.FC<EarnAmountScreenProps> = ({
   const handleOpenPoolDetails = useCallback(() => {
     trackEarnPoolDetailsOpened({
       poolId: pool?.id ?? "",
-      source: "earn_amount",
+      source: "earn_deposit_amount",
     });
     presentOverDismissedKeyboard(poolDetailsBottomSheetModalRef);
   }, [presentOverDismissedKeyboard, pool?.id]);

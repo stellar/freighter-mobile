@@ -78,20 +78,21 @@ export enum AnalyticsEvent {
   VIEW_ADD_TOKEN_MANUALLY = "add_asset_manually",
 
   // Earn (Blend deposit). Values match the extension's decided funnel
-  // (earn_intro -> earn_select_token -> earn_amount -> earn_review ->
-  // earn_processing -> earn_success) so the two platforms merge into one
-  // funnel in Amplitude. VIEW_EARN_INTRO/_REVIEW/_PROCESSING/_SUCCESS are
-  // fired manually (see SCREEN_CATALOG / call sites below) since none of the
-  // four is a registered route — the intro is a first-entry bottom sheet, not
-  // a screen. VIEW_EARN_TOKEN_PICKER is fired manually too, once the intro
-  // drawn in the picker's place is out of the way.
+  // (earn_intro -> earn_deposit_select_token -> earn_deposit_amount ->
+  // earn_deposit_review -> earn_deposit_processing -> earn_deposit_success)
+  // so the two platforms merge into one funnel in Amplitude.
+  // VIEW_EARN_INTRO/_REVIEW/_PROCESSING/_SUCCESS are fired manually (see
+  // SCREEN_CATALOG / call sites below) since none of the four is a registered
+  // route — the intro is a first-entry bottom sheet, not a screen.
+  // VIEW_EARN_TOKEN_PICKER is fired manually too, once the intro drawn in the
+  // picker's place is out of the way.
   VIEW_EARN_INTRO = "earn_intro",
-  VIEW_EARN_TOKEN_PICKER = "earn_select_token",
-  VIEW_EARN_AMOUNT = "earn_amount",
-  VIEW_EARN_REVIEW = "earn_review",
-  VIEW_EARN_TRANSACTION_DETAILS = "earn_transaction_details",
-  VIEW_EARN_PROCESSING = "earn_processing",
-  VIEW_EARN_SUCCESS = "earn_success",
+  VIEW_EARN_TOKEN_PICKER = "earn_deposit_select_token",
+  VIEW_EARN_AMOUNT = "earn_deposit_amount",
+  VIEW_EARN_REVIEW = "earn_deposit_review",
+  VIEW_EARN_TRANSACTION_DETAILS = "earn_deposit_transaction_details",
+  VIEW_EARN_PROCESSING = "earn_deposit_processing",
+  VIEW_EARN_SUCCESS = "earn_deposit_success",
 
   // Earn withdraw (Blend), named as the extension names them. The amount
   // screen is a route; the rest are fired manually, as their deposit

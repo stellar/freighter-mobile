@@ -155,9 +155,9 @@ export const EarnTokenPickerScreen: React.FC<EarnTokenPickerScreenProps> = ({
 
   // The route reports no view of its own (see `analyticsConfig`): the intro
   // is drawn in the picker's place on a first visit, and the funnel's
-  // earn_select_token counts the picker being seen, as the extension's does
-  // after its intro. Reported each time the picker comes into focus, as the
-  // route's view was.
+  // earn_deposit_select_token counts the picker being seen, as the
+  // extension's does after its intro. Reported each time the picker comes
+  // into focus, as the route's view was.
   useFocusEffect(
     useCallback(() => {
       if (shouldShowIntro) {

@@ -93,7 +93,7 @@ export const trackEarnPoolDetailsOpened = ({
   source,
 }: {
   poolId: string;
-  source: "earn_amount" | "position_row";
+  source: "earn_deposit_amount" | "position_row";
 }): void => {
   trackEarn(AnalyticsEvent.EARN_POOL_DETAILS_OPENED, {
     pool_id: poolId,
