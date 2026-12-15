@@ -522,7 +522,7 @@ describe("EarnAmountScreen", () => {
       expect(feeSheet.present).toHaveBeenCalledTimes(1);
       expect(mockSimulate).not.toHaveBeenCalled();
       expect(mockTrack).toHaveBeenCalledWith(
-        "earn.xlm_fee_insufficient_shown",
+        "earn.deposit_xlm_fee_insufficient_shown",
         {
           protocol: "blend",
           asset_code: "USDC",
@@ -802,7 +802,7 @@ describe("EarnAmountScreen", () => {
       expect(feeSheet.present).toHaveBeenCalledTimes(1);
       expect(reviewSheet.present).not.toHaveBeenCalled();
       expect(mockTrack).toHaveBeenCalledWith(
-        "earn.xlm_fee_insufficient_shown",
+        "earn.deposit_xlm_fee_insufficient_shown",
         {
           protocol: "blend",
           asset_code: "USDC",
@@ -964,7 +964,7 @@ describe("EarnAmountScreen", () => {
 
       renderScreen();
 
-      expect(mockTrack).toHaveBeenCalledWith("earn.simulation_failed", {
+      expect(mockTrack).toHaveBeenCalledWith("earn.deposit_simulation_failed", {
         protocol: "blend",
         asset_code: "USDC",
         reason_code: "HostError: Error(Contract, #1206)",
@@ -980,16 +980,19 @@ describe("EarnAmountScreen", () => {
       fireEvent.press(getByTestId("percentage-25"));
       fireEvent.press(getByTestId("percentage-50"));
       expect(mockTrack).not.toHaveBeenCalledWith(
-        "earn.max_amount_selected",
+        "earn.deposit_max_amount_selected",
         expect.anything(),
       );
 
       fireEvent.press(getByTestId("percentage-100"));
-      expect(mockTrack).toHaveBeenCalledWith("earn.max_amount_selected", {
-        protocol: "blend",
-        asset_code: "USDC",
-        percent: 100,
-      });
+      expect(mockTrack).toHaveBeenCalledWith(
+        "earn.deposit_max_amount_selected",
+        {
+          protocol: "blend",
+          asset_code: "USDC",
+          percent: 100,
+        },
+      );
     });
 
     it("reports opening the pool details", () => {

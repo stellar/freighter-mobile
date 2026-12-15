@@ -1250,7 +1250,7 @@ describe("EarnWithdrawAmountScreen", () => {
             { ...SIMULATION_FAILED, reason_code: reasonCode },
           ]);
           // Never as a deposit.
-          expect(tracked("earn.simulation_failed")).toEqual([]);
+          expect(tracked("earn.deposit_simulation_failed")).toEqual([]);
         },
       );
 
@@ -1497,11 +1497,11 @@ describe("EarnWithdrawAmountScreen", () => {
 
           fireEvent.press(screen.getByTestId("percentage-100"));
 
-          expect(tracked("earn.withdraw_max_selected")).toEqual([
+          expect(tracked("earn.withdraw_max_amount_selected")).toEqual([
             { ...POOL_EVENT, limited },
           ]);
           // Never as a deposit.
-          expect(tracked("earn.max_amount_selected")).toEqual([]);
+          expect(tracked("earn.deposit_max_amount_selected")).toEqual([]);
         },
       );
 
@@ -1513,7 +1513,7 @@ describe("EarnWithdrawAmountScreen", () => {
         fireEvent.press(screen.getByTestId("percentage-100"));
         fireEvent.press(screen.getByTestId("percentage-100"));
 
-        expect(tracked("earn.withdraw_max_selected")).toEqual([]);
+        expect(tracked("earn.withdraw_max_amount_selected")).toEqual([]);
       });
 
       it("is reported again once the amount is cleared after Max", async () => {
@@ -1523,7 +1523,7 @@ describe("EarnWithdrawAmountScreen", () => {
         typeAmount(screen, "");
         fireEvent.press(screen.getByTestId("percentage-100"));
 
-        expect(tracked("earn.withdraw_max_selected")).toEqual([
+        expect(tracked("earn.withdraw_max_amount_selected")).toEqual([
           { ...POOL_EVENT, limited: false },
           { ...POOL_EVENT, limited: false },
         ]);
@@ -1536,7 +1536,7 @@ describe("EarnWithdrawAmountScreen", () => {
         typeAmount(screen, "");
         fireEvent.press(screen.getByTestId("percentage-50"));
 
-        expect(tracked("earn.withdraw_max_selected")).toEqual([]);
+        expect(tracked("earn.withdraw_max_amount_selected")).toEqual([]);
       });
     });
 
@@ -1635,7 +1635,7 @@ describe("EarnWithdrawAmountScreen", () => {
           },
         ]);
         // Never as a deposit.
-        expect(tracked("earn.simulation_failed")).toEqual([]);
+        expect(tracked("earn.deposit_simulation_failed")).toEqual([]);
       });
 
       it("is reported once for the pool's liquidity refusal, though the tap reads liquidity twice", async () => {
@@ -1750,7 +1750,7 @@ describe("EarnWithdrawAmountScreen", () => {
           { ...POOL_EVENT, reason: "no_xlm" },
         ]);
         // Never as a deposit.
-        expect(tracked("earn.xlm_fee_insufficient_shown")).toEqual([]);
+        expect(tracked("earn.deposit_xlm_fee_insufficient_shown")).toEqual([]);
       });
 
       it("is reported once when the built withdrawal's fee doesn't fit", async () => {

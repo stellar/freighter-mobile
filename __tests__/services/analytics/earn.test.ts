@@ -66,9 +66,9 @@ describe("Earn funnel events", () => {
       balanceInsufficientShown: "earn.balance_insufficient_shown",
       fundingActionSelected: "earn.funding_action_selected",
       poolDetailsOpened: "earn.pool_details_opened",
-      maxAmountSelected: "earn.max_amount_selected",
-      xlmFeeInsufficientShown: "earn.xlm_fee_insufficient_shown",
-      simulationFailed: "earn.simulation_failed",
+      maxAmountSelected: "earn.deposit_max_amount_selected",
+      xlmFeeInsufficientShown: "earn.deposit_xlm_fee_insufficient_shown",
+      simulationFailed: "earn.deposit_simulation_failed",
       depositDismissed: "earn.deposit_processing_dismissed",
     });
   });
@@ -137,42 +137,45 @@ describe("Earn funnel events", () => {
     });
   });
 
-  it("earn.max_amount_selected always reports 100 percent", () => {
+  it("earn.deposit_max_amount_selected always reports 100 percent", () => {
     trackEarnMaxAmountSelected({ assetCode: "XLM" });
-    expect(track).toHaveBeenCalledWith("earn.max_amount_selected", {
+    expect(track).toHaveBeenCalledWith("earn.deposit_max_amount_selected", {
       protocol: "blend",
       asset_code: "XLM",
       percent: 100,
     });
   });
 
-  it("earn.xlm_fee_insufficient_shown", () => {
+  it("earn.deposit_xlm_fee_insufficient_shown", () => {
     trackEarnXlmFeeInsufficientShown({
       assetCode: "USDC",
       reason: "fee_not_covered",
     });
-    expect(track).toHaveBeenCalledWith("earn.xlm_fee_insufficient_shown", {
-      protocol: "blend",
-      asset_code: "USDC",
-      reason: "fee_not_covered",
-    });
+    expect(track).toHaveBeenCalledWith(
+      "earn.deposit_xlm_fee_insufficient_shown",
+      {
+        protocol: "blend",
+        asset_code: "USDC",
+        reason: "fee_not_covered",
+      },
+    );
   });
 
-  it("earn.simulation_failed masks any address in the reason", () => {
+  it("earn.deposit_simulation_failed masks any address in the reason", () => {
     trackEarnSimulationFailed({
       assetCode: "USDC",
       message: `pool ${POOL_ID} is frozen`,
     });
-    expect(track).toHaveBeenCalledWith("earn.simulation_failed", {
+    expect(track).toHaveBeenCalledWith("earn.deposit_simulation_failed", {
       protocol: "blend",
       asset_code: "USDC",
       reason_code: "pool C*** is frozen",
     });
   });
 
-  it("earn.simulation_failed falls back to unknown without a message", () => {
+  it("earn.deposit_simulation_failed falls back to unknown without a message", () => {
     trackEarnSimulationFailed({ assetCode: "USDC", message: "" });
-    expect(track).toHaveBeenCalledWith("earn.simulation_failed", {
+    expect(track).toHaveBeenCalledWith("earn.deposit_simulation_failed", {
       protocol: "blend",
       asset_code: "USDC",
       reason_code: "unknown",
@@ -349,7 +352,7 @@ describe("Earn withdraw funnel events", () => {
       completed: "earn.withdraw_completed",
       failed: "earn.withdraw_failed",
       processingDismissed: "earn.withdraw_processing_dismissed",
-      maxSelected: "earn.withdraw_max_selected",
+      maxSelected: "earn.withdraw_max_amount_selected",
       limitedInfoOpened: "earn.withdraw_limited_info_opened",
       liquidityChangedShown: "earn.withdraw_liquidity_changed_shown",
       simulationFailed: "earn.withdraw_simulation_failed",
@@ -358,14 +361,14 @@ describe("Earn withdraw funnel events", () => {
   });
 
   it.each([true, false])(
-    "earn.withdraw_max_selected says whether the limit sized it (%s)",
+    "earn.withdraw_max_amount_selected says whether the limit sized it (%s)",
     (limited) => {
       trackEarnWithdrawMaxSelected({
         assetCode: "USDC",
         poolId: POOL_ID,
         limited,
       });
-      expect(track).toHaveBeenCalledWith("earn.withdraw_max_selected", {
+      expect(track).toHaveBeenCalledWith("earn.withdraw_max_amount_selected", {
         protocol: "blend",
         asset_code: "USDC",
         pool_id: POOL_ID,

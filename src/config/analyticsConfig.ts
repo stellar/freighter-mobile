@@ -192,9 +192,9 @@ export enum AnalyticsEvent {
   // position's notice tapped. Carries the pool's backend status and what
   // opened it.
   EARN_POOL_FROZEN_INFO_OPENED = "earn.pool_frozen_info_opened",
-  EARN_MAX_AMOUNT_SELECTED = "earn.max_amount_selected",
-  EARN_XLM_FEE_INSUFFICIENT_SHOWN = "earn.xlm_fee_insufficient_shown",
-  EARN_SIMULATION_FAILED = "earn.simulation_failed",
+  EARN_MAX_AMOUNT_SELECTED = "earn.deposit_max_amount_selected",
+  EARN_XLM_FEE_INSUFFICIENT_SHOWN = "earn.deposit_xlm_fee_insufficient_shown",
+  EARN_SIMULATION_FAILED = "earn.deposit_simulation_failed",
   // A token position's "Your position" / "Overview" tab changed.
   EARN_POOL_DETAILS_TAB_SELECTED = "earn.pool_details_tab_selected",
 
@@ -205,7 +205,7 @@ export enum AnalyticsEvent {
   // carries reason_code, failure_category and liquidity_failure
   EARN_WITHDRAW_FAILED = "earn.withdraw_failed",
   EARN_WITHDRAW_PROCESSING_DISMISSED = "earn.withdraw_processing_dismissed",
-  EARN_WITHDRAW_MAX_SELECTED = "earn.withdraw_max_selected",
+  EARN_WITHDRAW_MAX_SELECTED = "earn.withdraw_max_amount_selected",
   EARN_WITHDRAW_LIMITED_INFO_OPENED = "earn.withdraw_limited_info_opened",
   EARN_WITHDRAW_LIQUIDITY_CHANGED_SHOWN = "earn.withdraw_liquidity_changed_shown",
   EARN_WITHDRAW_SIMULATION_FAILED = "earn.withdraw_simulation_failed",
