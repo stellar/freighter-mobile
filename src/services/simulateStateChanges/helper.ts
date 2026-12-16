@@ -160,6 +160,7 @@ export const parseStateChangesResponse = (
   raw: unknown,
 ): StateChangesResponse | null => {
   if (!isRecord(raw)) return null;
+  if (typeof raw.latest_ledger !== "number") return null;
   if (!Array.isArray(raw.state_changes) || !Array.isArray(raw.tokens)) {
     return null;
   }
@@ -187,8 +188,7 @@ export const parseStateChangesResponse = (
   if (callsNotPreviewed.length !== raw.calls_not_previewed.length) return null;
 
   return {
-    latest_ledger:
-      typeof raw.latest_ledger === "number" ? raw.latest_ledger : 0,
+    latest_ledger: raw.latest_ledger,
     state_changes: stateChanges,
     tokens: raw.tokens
       .map(parseToken)
