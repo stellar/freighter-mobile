@@ -373,10 +373,21 @@ describe("EarnWithdrawAmountScreen", () => {
       });
     });
 
-    it("waits for it with -- and the chips off, then limits by the position when it fails", async () => {
+    it("shows the whole position with the chips off while it reads, then updates it in place", async () => {
       const { screen, finishRead } = renderWhileReading();
 
-      expectAvailable(screen, "-- USDC available");
+      expectAvailable(screen, "500.12 USDC available");
+      expect(screen.getByTestId("percentage-100")).toBeDisabled();
+
+      await finishRead(liquidityRead(usdc("280")));
+
+      expectAvailable(screen, "280 USDC available");
+      expect(screen.getByTestId("percentage-100")).not.toBeDisabled();
+    });
+
+    it("waits for it with the chips off, then limits by the position when it fails", async () => {
+      const { screen, finishRead } = renderWhileReading();
+
       expect(screen.getByTestId("percentage-100")).toBeDisabled();
 
       await finishRead(null);

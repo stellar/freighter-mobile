@@ -77,7 +77,6 @@ import {
   toRawAmount,
 } from "helpers/blendLiquidity";
 import {
-  NO_FIAT_VALUE,
   formatBigNumberForDisplay,
   formatFiatAmount,
   formatFiatInputDisplay,
@@ -989,11 +988,10 @@ const WithdrawAmountForm: React.FC<WithdrawAmountFormProps> = ({
     );
   }
 
+  // The whole position until the screen's read lands, then what the pool
+  // can pay out, in place. Only the chips and Review wait for the read.
   const availableBalanceText = t("earnWithdraw.amount.available", {
-    amount:
-      availableRaw === undefined
-        ? NO_FIAT_VALUE
-        : formatAmount(withdrawableRaw),
+    amount: formatAmount(withdrawableRaw),
     code: tokenCode,
   });
 
