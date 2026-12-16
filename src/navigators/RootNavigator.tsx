@@ -362,7 +362,11 @@ export const RootNavigator = () => {
                 <RootStack.Screen
                   name={ROOT_NAVIGATOR_ROUTES.TOKEN_DETAILS_SCREEN}
                   component={TokenDetailsScreen}
-                  options={getScreenBottomNavigateOptions("")}
+                  options={{
+                    ...getScreenBottomNavigateOptions(""),
+                    // iOS only; the native stack's default is 500.
+                    animationDuration: 250,
+                  }}
                 />
                 <RootStack.Screen
                   name={ROOT_NAVIGATOR_ROUTES.COLLECTIBLE_DETAILS_SCREEN}
