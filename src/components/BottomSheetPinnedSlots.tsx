@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
+import React, { useLayoutEffect, useSyncExternalStore } from "react";
 import { View } from "react-native";
 
 export type PinnedSlotName = "header" | "footer";
@@ -57,7 +57,9 @@ export const PinnedSlot: React.FC<PinnedSlotProps> = ({
     slots?.set(name, children);
   });
 
-  useEffect(() => () => slots?.set(name, null), [slots, name]);
+  // Cleared in the layout phase too, so that when one slot replaces another
+  // the old one empties the slot before the new one fills it.
+  useLayoutEffect(() => () => slots?.set(name, null), [slots, name]);
 
   return slots ? null : children;
 };

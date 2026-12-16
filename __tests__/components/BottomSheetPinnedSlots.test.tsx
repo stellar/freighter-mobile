@@ -44,6 +44,26 @@ describe("BottomSheetPinnedSlots", () => {
     expect(getByTestId("content")).toHaveTextContent("Body");
   });
 
+  it("keeps the new content when one slot replaces another", () => {
+    const slots = createPinnedSlots();
+    const renderWith = (title: string) => (
+      <>
+        <View testID="pinned">
+          <PinnedSlotOutlet slots={slots} name="footer" />
+        </View>
+        {/* A new key unmounts the old slot and mounts a new one. */}
+        <PinnedSlot key={title} slots={slots} name="footer">
+          <Text>{title}</Text>
+        </PinnedSlot>
+      </>
+    );
+    const { getByTestId, rerender } = render(renderWith("Confirm"));
+
+    rerender(renderWith("Cancel only"));
+
+    expect(getByTestId("pinned")).toHaveTextContent("Cancel only");
+  });
+
   it("follows the children as they change and empties on unmount", () => {
     const slots = createPinnedSlots();
     const renderWith = (title: string | null) => (
