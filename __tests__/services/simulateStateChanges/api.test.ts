@@ -126,6 +126,16 @@ describe("simulateStateChanges", () => {
     });
   });
 
+  it("is unavailable when the response has no latest ledger", async () => {
+    mockPost.mockResolvedValue({
+      data: responseBody({ latest_ledger: undefined }),
+    });
+
+    const result = await simulateTransaction();
+
+    expect(result.status).toBe(SimulateStateChangesStatus.UNAVAILABLE);
+  });
+
   it("does not call the backend on an unsupported network", async () => {
     const result = await simulateStateChanges({
       transactionXdr: "AAAA",
