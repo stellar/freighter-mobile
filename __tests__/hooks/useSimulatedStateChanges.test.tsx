@@ -121,6 +121,16 @@ describe("useSimulatedStateChanges", () => {
     });
   });
 
+  it("simulates nothing when given both a transaction and an auth entry", async () => {
+    mockSimulate.mockResolvedValue(ok());
+
+    const { result } = render({ transactionXdr: "AAAA", authEntryXdr: "BBBB" });
+    await flush();
+
+    expect(mockSimulate).not.toHaveBeenCalled();
+    expect(result.current.state).toBe(StateChangesViewState.UNAVAILABLE);
+  });
+
   it("sends an auth entry as an auth entry", async () => {
     mockSimulate.mockResolvedValue(ok());
 

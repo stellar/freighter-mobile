@@ -21,9 +21,9 @@ import {
 } from "services/simulateStateChanges/types";
 
 interface UseSimulatedStateChangesParams {
-  /** The transaction to response. Set this or `authEntryXdr`, not both. */
+  /** The transaction to simulate. Set this or `authEntryXdr`, not both. */
   transactionXdr?: string;
-  /** The auth entry preimage to response. */
+  /** The auth entry preimage to simulate. */
   authEntryXdr?: string;
   /** The account asked to sign. */
   accountAddress?: string;
@@ -65,7 +65,9 @@ export const useSimulatedStateChanges = ({
     result: SimulateStateChangesResult;
   } | null>(null);
 
-  const xdr = authEntryXdr || transactionXdr;
+  // Two requests at once is a caller error: neither is simulated.
+  const hasBothRequests = !!authEntryXdr && !!transactionXdr;
+  const xdr = hasBothRequests ? undefined : authEntryXdr || transactionXdr;
   const requestType = authEntryXdr ? "auth_entry" : "transaction";
   const key =
     xdr && accountAddress
