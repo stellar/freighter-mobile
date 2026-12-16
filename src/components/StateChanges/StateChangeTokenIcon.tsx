@@ -4,6 +4,7 @@ import Icon from "components/sds/Icon";
 import { NATIVE_TOKEN_CODE, NETWORKS } from "config/constants";
 import { Token, TokenTypeWithCustomToken } from "config/types";
 import { getNativeContractDetails } from "helpers/soroban";
+import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
 import React, { useMemo } from "react";
 import { View } from "react-native";
@@ -36,26 +37,33 @@ const LegitimacyBadge: React.FC<{ legitimacy: TokenLegitimacy }> = ({
   legitimacy,
 }) => {
   const { themeColors } = useColors();
+  const { t } = useAppTranslation();
 
   const badges = {
     [TokenLegitimacy.VERIFIED]: {
       Glyph: Icon.Check,
       background: themeColors.green[9],
+      label: t("swapScreen.verifiedInfo.title"),
     },
     [TokenLegitimacy.SUSPICIOUS]: {
       Glyph: Icon.AlertTriangle,
       background: themeColors.amber[9],
+      label: t("blockaid.security.token.suspicious"),
     },
     [TokenLegitimacy.MALICIOUS]: {
       Glyph: Icon.AlertCircle,
       background: themeColors.red[9],
+      label: t("blockaid.security.token.malicious"),
     },
   };
-  const { Glyph, background } = badges[legitimacy];
+  const { Glyph, background, label } = badges[legitimacy];
 
   return (
     <View
       testID={`state-change-token-${legitimacy}`}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={label}
       className="absolute bottom-[-2px] right-[-2px] w-[12px] h-[12px] rounded-full items-center justify-center z-10"
       style={{ backgroundColor: background }}
     >

@@ -3,6 +3,7 @@ import { processCallsNotPreviewed } from "components/StateChanges/helpers/proces
 import { StateChangeTone } from "components/StateChanges/types";
 import { truncateAddress } from "helpers/stellar";
 import en from "i18n/locales/en/translations.json";
+import { getNumberFormatSettings } from "react-native-localize";
 import {
   CallNotPreviewed,
   SimulatedToken,
@@ -69,6 +70,37 @@ describe("processCallsNotPreviewed", () => {
       { label: "From", text: "Account 1", tone: undefined },
       { label: "To", text: truncateAddress(OTHER), tone: undefined },
     ]);
+  });
+
+  it("groups the expiry ledger the way the device does", () => {
+    const settings = getNumberFormatSettings as jest.Mock;
+    const original = settings.getMockImplementation();
+    settings.mockImplementation(() => ({
+      decimalSeparator: ",",
+      groupingSeparator: ".",
+    }));
+
+    const [call] = build([
+      {
+        contract_id: USDC,
+        function: "approve",
+        path: [0],
+        effect: {
+          type: "APPROVE",
+          token_id: USDC,
+          from: OWN,
+          spender: SPENDER,
+          amount: "10000000",
+          expiration_ledger: 6246040,
+        },
+      },
+    ]);
+    settings.mockImplementation(original);
+
+    expect(call.rows[call.rows.length - 1]).toMatchObject({
+      label: "Expiry ledger",
+      text: "6.246.040",
+    });
   });
 
   it("lists what an approve would allow", () => {

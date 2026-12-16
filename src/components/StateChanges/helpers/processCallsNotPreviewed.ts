@@ -4,7 +4,11 @@ import {
   OwnAccount,
   StateChangeTone,
 } from "components/StateChanges/types";
-import { formatTokenForDisplay, toWholeUnits } from "helpers/formatAmount";
+import {
+  formatNumber,
+  formatTokenForDisplay,
+  toWholeUnits,
+} from "helpers/formatAmount";
 import { truncateAddress } from "helpers/stellar";
 import {
   CallEffect,
@@ -78,7 +82,7 @@ export const processCallsNotPreviewed = ({
     if (isApprove && effect.expiration_ledger !== undefined) {
       add(
         "stateChanges.notPreviewed.expiryLedger",
-        effect.expiration_ledger.toLocaleString("en-US"),
+        formatNumber(effect.expiration_ledger),
       );
     }
 

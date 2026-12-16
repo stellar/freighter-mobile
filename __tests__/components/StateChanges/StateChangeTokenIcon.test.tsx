@@ -33,7 +33,9 @@ describe("StateChangeTokenIcon", () => {
       />,
     );
 
-    expect(getByTestId(`state-change-token-${legitimacy}`)).toBeTruthy();
+    const badge = getByTestId(`state-change-token-${legitimacy}`);
+    expect(badge.props.accessibilityLabel).toBeTruthy();
+    expect(badge.props.accessible).toBe(true);
     MARKS.filter((mark) => mark !== legitimacy).forEach((mark) => {
       expect(queryByTestId(`state-change-token-${mark}`)).toBeNull();
     });
