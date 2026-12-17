@@ -6,6 +6,7 @@ import { DEFAULT_PRESS_DELAY } from "config/constants";
 import { Account } from "config/types";
 import { AccountFiatTotal } from "ducks/accountsFiatTotals";
 import { pxValue } from "helpers/dimensions";
+import { NO_FIAT_VALUE } from "helpers/formatAmount";
 import { truncateAddress } from "helpers/stellar";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
@@ -58,12 +59,15 @@ const AccountItemRow: React.FC<AccountItemRowProps> = ({
   const truncatedPublicKey = truncateAddress(account.publicKey);
   const showSelectedBadge =
     isSwitchingToThisAccount || (isSelected && !isAccountSwitching);
-  // Shimmers for a row with no entry yet, and for a failed one while it is
-  // retried. Once a cycle settles, a failed row shows "--" rather than
-  // shimmering forever, and a row that already has a total keeps showing it
-  // across refreshes.
+  // Shimmers for a row with no entry yet, and for a failed one with no figure
+  // ("--") while it is retried. Once a cycle settles, such a row shows "--"
+  // rather than shimmering forever, and a row with a figure, even one with a
+  // failed part, keeps showing it across refreshes.
   const isTotalLoading =
-    fiatTotal == null || (isLoadingFiatTotal && fiatTotal.hasError);
+    fiatTotal == null ||
+    (isLoadingFiatTotal &&
+      fiatTotal.hasError &&
+      fiatTotal.label === NO_FIAT_VALUE);
 
   // Announce what the row shows — name, imported marker and USD total (only
   // once one is actually displayed, never a placeholder $0.00 mid-load).

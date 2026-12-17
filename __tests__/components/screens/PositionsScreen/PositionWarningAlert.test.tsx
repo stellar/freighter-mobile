@@ -46,6 +46,16 @@ describe("PositionWarningAlert", () => {
     expect(getByTestId("alert-body")).toHaveTextContent(BODY);
   });
 
+  it("without onPress is one accessible element announcing title and body", () => {
+    const { getByTestId } = renderAlert({ onPress: undefined });
+
+    expect(getByTestId("alert")).toHaveProp("accessible", true);
+    expect(getByTestId("alert")).toHaveProp(
+      "accessibilityLabel",
+      `${TITLE} ${BODY}`,
+    );
+  });
+
   it("is an amber card, its title in amber after the warning icon", () => {
     const { getByTestId, getByText } = renderAlert();
 

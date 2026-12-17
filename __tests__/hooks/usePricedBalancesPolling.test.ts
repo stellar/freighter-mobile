@@ -34,7 +34,11 @@ describe("usePricedBalancesPolling", () => {
     jest.clearAllMocks();
     mockFetchCollectibles.mockResolvedValue(undefined);
     mockOnPoll = undefined;
-    useNetworkStore.setState({ isOffline: false });
+    useNetworkStore.setState({
+      isConnected: true,
+      isInternetReachable: true,
+      isOffline: false,
+    });
     useBalancesStore.setState({
       fetchAccountBalances: mockFetchAccountBalances,
     });
@@ -125,7 +129,7 @@ describe("usePricedBalancesPolling", () => {
   });
 
   it("reads neither the balances nor the collectibles while offline", () => {
-    useNetworkStore.setState({ isOffline: true });
+    useNetworkStore.setState({ isConnected: false, isOffline: true });
     useCollectiblesStore.setState({
       error: "boom",
       fetchedKey: collectiblesKeyFor(PK, NETWORKS.PUBLIC),
@@ -138,11 +142,27 @@ describe("usePricedBalancesPolling", () => {
   });
 
   it("reads again on the first poll after the connection returns", () => {
-    useNetworkStore.setState({ isOffline: true });
+    useNetworkStore.setState({ isConnected: false, isOffline: true });
     poll();
-    useNetworkStore.setState({ isOffline: false });
+    useNetworkStore.setState({
+      isConnected: true,
+      isInternetReachable: true,
+      isOffline: false,
+    });
 
     mockOnPoll?.();
+
+    expect(mockFetchAccountBalances).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps polling when the connection is up but the reachability probe fails", () => {
+    useNetworkStore.setState({
+      isConnected: true,
+      isInternetReachable: false,
+      isOffline: true,
+    });
+
+    poll();
 
     expect(mockFetchAccountBalances).toHaveBeenCalledTimes(1);
   });

@@ -2,7 +2,7 @@ import { BALANCES_FETCH_POLLING_INTERVAL, NETWORKS } from "config/constants";
 import { logger } from "config/logger";
 import { useBalancesStore } from "ducks/balances";
 import { collectiblesKeyFor, useCollectiblesStore } from "ducks/collectibles";
-import { useNetworkStore } from "ducks/networkInfo";
+import { isDeviceDisconnected } from "ducks/networkInfo";
 import { useFocusedPolling } from "hooks/useFocusedPolling";
 import { useCallback } from "react";
 
@@ -28,8 +28,8 @@ export const usePricedBalancesPolling = ({
 
   const handlePoll = useCallback(() => {
     // Nothing to fetch without a connection; the screen refreshes once when
-    // it returns.
-    if (useNetworkStore.getState().isOffline) {
+    // it returns. A failed reachability probe doesn't stop the poll.
+    if (isDeviceDisconnected()) {
       return;
     }
 

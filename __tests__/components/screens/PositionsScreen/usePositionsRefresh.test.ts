@@ -73,7 +73,11 @@ describe("usePositionsRefresh", () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
-    useNetworkStore.setState({ isOffline: false });
+    useNetworkStore.setState({
+      isConnected: true,
+      isInternetReachable: true,
+      isOffline: false,
+    });
     usePositionsStore.getState().reset();
     mockGetBlendPositions.mockResolvedValue({
       totalValueUsd: 0,
@@ -129,20 +133,40 @@ describe("usePositionsRefresh", () => {
       fetchedKey: positionsKeyFor(PUBLIC_KEY, NETWORKS.PUBLIC),
       lastReadStartedAt: Date.now() - POSITIONS_REFRESH_MS * 2,
     });
-    useNetworkStore.setState({ isOffline: true });
+    useNetworkStore.setState({ isConnected: false, isOffline: true });
     renderHook(() => usePositionsRefresh(params));
     await advance(0);
     await advance(POSITIONS_REFRESH_MS);
     expect(mockGetBlendPositions).not.toHaveBeenCalled();
 
-    useNetworkStore.setState({ isOffline: false });
+    useNetworkStore.setState({
+      isConnected: true,
+      isInternetReachable: true,
+      isOffline: false,
+    });
     await advance(POSITIONS_REFRESH_MS);
+    expect(mockGetBlendPositions).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps reading positions when the connection is up but the reachability probe fails", async () => {
+    usePositionsStore.setState({
+      fetchedKey: positionsKeyFor(PUBLIC_KEY, NETWORKS.PUBLIC),
+      lastReadStartedAt: Date.now() - POSITIONS_REFRESH_MS * 2,
+    });
+    useNetworkStore.setState({
+      isConnected: true,
+      isInternetReachable: false,
+      isOffline: true,
+    });
+    renderHook(() => usePositionsRefresh(params));
+    await advance(0);
+
     expect(mockGetBlendPositions).toHaveBeenCalledTimes(1);
   });
 
   it("reads a new account's positions while offline, then skips the next interval round", async () => {
     mockGetBlendPositions.mockRejectedValue(new Error("offline"));
-    useNetworkStore.setState({ isOffline: true });
+    useNetworkStore.setState({ isConnected: false, isOffline: true });
     renderHook(() => usePositionsRefresh(params));
     await advance(0);
     expect(mockGetBlendPositions).toHaveBeenCalledTimes(1);
@@ -210,7 +234,11 @@ describe("useBlendCatalogs", () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
-    useNetworkStore.setState({ isOffline: false });
+    useNetworkStore.setState({
+      isConnected: true,
+      isInternetReachable: true,
+      isOffline: false,
+    });
     usePositionsStore.getState().reset();
     mockGetBlendPools.mockResolvedValue([]);
     mockGetBlendEarnOptions.mockResolvedValue([]);
@@ -239,19 +267,36 @@ describe("useBlendCatalogs", () => {
 
   it("skips the round while offline, and reads both catalogs at the next interval once back online", async () => {
     readAgo(CATALOGS_REFRESH_MS * 2);
-    useNetworkStore.setState({ isOffline: true });
+    useNetworkStore.setState({ isConnected: false, isOffline: true });
     focus();
     await advance(0);
     await advance(CATALOGS_REFRESH_MS);
     expect(reads()).toEqual([0, 0]);
 
-    useNetworkStore.setState({ isOffline: false });
+    useNetworkStore.setState({
+      isConnected: true,
+      isInternetReachable: true,
+      isOffline: false,
+    });
     await advance(CATALOGS_REFRESH_MS);
     expect(reads()).toEqual([1, 1]);
   });
 
+  it("keeps reading the catalogs when the connection is up but the reachability probe fails", async () => {
+    readAgo(CATALOGS_REFRESH_MS * 2);
+    useNetworkStore.setState({
+      isConnected: true,
+      isInternetReachable: false,
+      isOffline: true,
+    });
+    focus();
+    await advance(0);
+
+    expect(reads()).toEqual([1, 1]);
+  });
+
   it("reads catalogs never read for the network while offline, then skips the next interval round", async () => {
-    useNetworkStore.setState({ isOffline: true });
+    useNetworkStore.setState({ isConnected: false, isOffline: true });
     focus();
     await advance(0);
     expect(reads()).toEqual([1, 1]);
@@ -385,7 +430,11 @@ describe("useAwaitedPositionChangeFollow", () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
-    useNetworkStore.setState({ isOffline: false });
+    useNetworkStore.setState({
+      isConnected: true,
+      isInternetReachable: true,
+      isOffline: false,
+    });
     usePositionsStore.getState().reset();
   });
 

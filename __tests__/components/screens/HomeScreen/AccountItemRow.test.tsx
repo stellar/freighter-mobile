@@ -129,6 +129,23 @@ describe("AccountItemRow", () => {
     expect(queryByText("--")).toBeNull();
   });
 
+  it("keeps a figure with a failed part visible while it is re-read", () => {
+    const { getByText, queryByTestId } = renderWithProviders(
+      <AccountItemRow
+        {...defaultProps}
+        fiatTotal={{ label: "$1,149.23", hasError: true }}
+        isLoadingFiatTotal
+      />,
+    );
+
+    expect(getByText("$1,149.23")).toBeTruthy();
+    expect(
+      queryByTestId("account-row-0-total-shimmer", {
+        includeHiddenElements: true,
+      }),
+    ).toBeNull();
+  });
+
   it("keeps a fetched total visible while other rows refresh", () => {
     const { getByText, queryByTestId } = renderWithProviders(
       <AccountItemRow

@@ -8,7 +8,7 @@ import {
   NETWORKS,
   mapNetworkToNetworkDetails,
 } from "config/constants";
-import { useNetworkStore } from "ducks/networkInfo";
+import { isDeviceDisconnected } from "ducks/networkInfo";
 import { positionsKeyFor, usePositionsStore } from "ducks/positions";
 import { useCallback, useEffect } from "react";
 import { AppState } from "react-native";
@@ -48,6 +48,9 @@ const msUntilReadDue = (readAt: number) => {
  * are also read on coming back to the foreground once stale. Home's pull to
  * refresh reads both at once.
  *
+ * With no connection the rounds are skipped, except one read for a network
+ * whose catalogs were never read, so its failure shows.
+ *
  * Call it once per screen: two on one screen fall out of step once either
  * restarts alone, as when one flag turns on, and then both read.
  */
@@ -74,13 +77,13 @@ export const useBlendCatalogs = ({
         );
       };
 
-      // Offline, only the first read for this network goes ahead, so a
+      // With no connection, only the first read for this network goes ahead, so a
       // failure shows as for any first read; the rounds after it wait.
       let triedOffline = false;
 
       // The store reports its own failures.
       const read = () => {
-        if (useNetworkStore.getState().isOffline) {
+        if (isDeviceDisconnected()) {
           if (hasBothCatalogs() || triedOffline) {
             return;
           }
@@ -131,6 +134,9 @@ export const useBlendCatalogs = ({
  * once when the last read is older than the interval (or another account's),
  * otherwise when the interval runs out, then every interval while focused.
  *
+ * With no connection the rounds after a key's first read are skipped; the
+ * first read still runs, so its failure shows.
+ *
  * The Blend catalogs are the screen's to keep, with `useBlendCatalogs`.
  */
 export const usePositionsRefresh = ({
@@ -149,10 +155,10 @@ export const usePositionsRefresh = ({
       const key = positionsKeyFor(publicKey, network);
 
       const read = () => {
-        // Offline, only the rounds after a key's first read wait: the first
+        // With no connection, only the rounds after a key's first read wait: the first
         // one runs, as the balances' does, so its failure shows.
         if (
-          useNetworkStore.getState().isOffline &&
+          isDeviceDisconnected() &&
           usePositionsStore.getState().fetchedKey === key
         ) {
           return;

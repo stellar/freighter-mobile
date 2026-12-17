@@ -50,7 +50,8 @@ export interface PositionWarningAlertProps {
  * optional link, run on from the body in blue or on a line of its own in
  * amber. The whole alert is one button, so a tap anywhere on it, not only on
  * the link, opens what the link names, e.g. the sheet that explains a
- * restricted pool. Given no `onPress` it is a plain notice instead.
+ * restricted pool. Given no `onPress` it is a plain notice instead, still one accessible
+ * element announcing its title and body.
  */
 export const PositionWarningAlert: React.FC<PositionWarningAlertProps> = ({
   title,
@@ -133,7 +134,13 @@ export const PositionWarningAlert: React.FC<PositionWarningAlertProps> = ({
 
   if (!onPress) {
     return (
-      <View className={rootClassName} style={rootStyle} testID={testID}>
+      <View
+        accessible
+        accessibilityLabel={[title, body, linkText].filter(Boolean).join(" ")}
+        className={rootClassName}
+        style={rootStyle}
+        testID={testID}
+      >
         {content}
       </View>
     );

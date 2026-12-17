@@ -472,7 +472,8 @@ export const useAccountsFiatTotalsStore = create<AccountsFiatTotalsState>(
           // Per-account and price errors are already handled above; this is a
           // safety net so isLoading can't get stuck if something unexpected
           // throws mid-cycle. Warn (not error): the wallets-list totals are a
-          // nice-to-have, and rows degrade gracefully to zero totals.
+          // nice-to-have, and a row with no entry keeps its shimmer until its batch
+          // lands.
           logger.warn(
             "fetchAccountsFiatTotals",
             "Unexpected error during totals fetch cycle",

@@ -326,13 +326,15 @@ export const useCollectiblesStore = create<CollectiblesState>((set, get) => ({
    *
    * Retrieves collectibles from local storage contracts and fetches their metadata
    * from the backend API. Filters out error collections and only includes collectibles
-   * owned by the specified public key.
+   * owned by the specified public key. Switching account or network first
+   * resets `collections`, `error` and `hasLoaded`, and a result for a key that
+   * is no longer active is dropped. A failure sets `error` only while nothing
+   * has loaded for the key; a refresh that fails keeps what it showed.
    *
    * @param {Object} params - Parameters for fetching collectibles
    * @param {string} params.publicKey - The public key of the account to fetch collectibles for
    * @param {string} params.network - The network to query (mainnet/testnet)
    * @returns {Promise<void>} Promise that resolves when fetch completes
-   * @throws {Error} When API request fails or data transformation fails
    *
    * @example
    * ```ts
