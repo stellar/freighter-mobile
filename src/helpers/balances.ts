@@ -713,8 +713,9 @@ export const getBalanceByContractId = (
 /**
  * Sums `fiatTotal` over the priced balances that the user did not hide.
  *
- * The Home header total (`useTotalBalance`) and the `account.funded`
- * detection both use this function, so the two values cannot differ.
+ * It is the tokens part of the Home total (`useTotalBalance`) and the
+ * `account.funded` detection's sum, so the two cannot differ. The Home
+ * header adds positions on top of it; `account.funded` stays tokens only.
  *
  * @param pricedBalances - The priced balances of one account
  * @param hiddenTokenIds - The balance identifiers that the user hid

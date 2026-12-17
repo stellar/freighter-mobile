@@ -1,6 +1,9 @@
 import { HeaderHeightContext } from "@react-navigation/elements";
 import { fireEvent, act, within } from "@testing-library/react-native";
-import { resetMockSheets } from "__tests__/support/bottomSheetMock";
+import {
+  findMockSheet,
+  resetMockSheets,
+} from "__tests__/support/bottomSheetMock";
 import {
   expectFrozenSheetOpened,
   findFrozenSheet,
@@ -18,17 +21,21 @@ import BigNumber from "bignumber.js";
 import { getFloatingTabBarClearance } from "components/FloatingTabBar/geometry";
 import { getNavigationHeaderHeight } from "components/layout/CustomNavigationHeader";
 import HomeScreen from "components/screens/HomeScreen";
+import { BalanceInfoBottomSheet } from "components/screens/HomeScreen/BalanceInfoBottomSheet";
 import { useBlendCatalogs } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
 import { BLEND_FIXED_POOL_IDS } from "config/blend";
+import { getThemeColors } from "config/colors";
 import { NETWORKS } from "config/constants";
 import {
   EARN_ROUTES,
   MANAGE_TOKENS_ROUTES,
   ROOT_NAVIGATOR_ROUTES,
 } from "config/routes";
+import { DEFAULT_COLOR_SCHEME } from "config/theme";
 import { useEarnStore } from "ducks/earn";
 import { TabType, useHomeTabsStore } from "ducks/homeTabs";
 import { usePositionsStore } from "ducks/positions";
+import { HomeTotal } from "helpers/homeTotal";
 import { hostParentOf, renderWithProviders } from "helpers/testUtils";
 import React from "react";
 import * as RN from "react-native";
@@ -38,6 +45,8 @@ import {
   trackPositionsEmptyCtaSelected,
   trackPositionsPoolSelected,
 } from "services/analytics/positions";
+
+const themeColors = getThemeColors(DEFAULT_COLOR_SCHEME);
 
 /** The pool Earn offers on TESTNET, Home's network in these tests. */
 const TESTNET_POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.TESTNET]!;
@@ -179,15 +188,11 @@ jest.mock("ducks/balances", () => ({
   }),
 }));
 
-// Mutable so tests can simulate the balances store's 3s price-timeout path
-// (balances settled, quotes still in flight).
-let mockIsPricesLoading = false;
-
 jest.mock("ducks/prices", () => ({
   usePricesStore: jest.fn((selector) => {
     const mockState = {
       pricesByNetwork: {},
-      isLoading: mockIsPricesLoading,
+      isLoading: false,
       error: null,
       lastUpdated: null,
       fetchPricesForBalances: jest.fn(),
@@ -346,13 +351,16 @@ jest.mock("hooks/useBalancesList", () => ({
   })),
 }));
 
-jest.mock("hooks/useTotalBalance", () => ({
-  useTotalBalance: jest.fn(() => ({
-    totalLabel: "$350.75",
-    totalBalance: "350.75",
-    hasFiatTotal: true,
-  })),
-}));
+jest.mock("hooks/useTotalBalance", () => {
+  const { BigNumber: MockBigNumber } = jest.requireActual("bignumber.js");
+  return {
+    useTotalBalance: jest.fn(() => ({
+      look: "complete",
+      totalUsd: new MockBigNumber("350.75"),
+      reasons: [],
+    })),
+  };
+});
 
 jest.mock("@react-native-async-storage/async-storage", () => ({
   getItem: jest.fn().mockResolvedValue("true"),
@@ -368,6 +376,13 @@ jest.mock("components/BottomSheet", () =>
 );
 
 jest.mock("services/analytics/positions");
+
+// The hero's shimmer reads the setting asynchronously; a settled answer keeps
+// that read out of the render.
+jest.mock("hooks/useIsReduceMotionEnabled", () => ({
+  __esModule: true,
+  default: () => false,
+}));
 
 // NativeWind doesn't turn classes into styles in tests, so a view's classes
 // are read off its `className`. They are arbitrary values on purpose: with its
@@ -391,7 +406,11 @@ describe("HomeScreen", () => {
     jest.clearAllMocks();
     jest.useFakeTimers();
     mockIsLoadingBalances = false;
-    mockIsPricesLoading = false;
+    jest.requireMock("hooks/useTotalBalance").useTotalBalance.mockReturnValue({
+      look: "complete",
+      totalUsd: new BigNumber("350.75"),
+      reasons: [],
+    } satisfies HomeTotal);
     mockNetwork = "TESTNET";
     mockIsFunded = true;
     mockCollections = [];
@@ -469,18 +488,25 @@ describe("HomeScreen", () => {
     expectTotalBox(hostParentOf(getByText("$350.75")));
   });
 
-  it("keeps the spinner in that same box, so swapping them shifts nothing", () => {
+  it("keeps the shimmer in that same box, so swapping them shifts nothing", () => {
     const { useTotalBalance } = jest.requireMock("hooks/useTotalBalance");
-    useTotalBalance.mockReturnValueOnce({
-      totalLabel: "$0.00",
-      totalBalance: "0",
-      hasFiatTotal: false,
+    useTotalBalance.mockReturnValue({
+      look: "loading",
+      totalUsd: null,
+      reasons: [],
     });
-    mockIsLoadingBalances = true;
 
-    const { getByTestId } = renderHomeScreen();
+    const { getByTestId, queryByText } = renderHomeScreen();
 
-    expectTotalBox(hostParentOf(getByTestId("home-fiat-total-spinner")));
+    const shimmer = getByTestId("home-total-shimmer", {
+      includeHiddenElements: true,
+    });
+    let box = hostParentOf(shimmer);
+    while (box && StyleSheet.flatten(box.props.style)?.height === undefined) {
+      box = hostParentOf(box);
+    }
+    expectTotalBox(box);
+    expect(queryByText("$0.00")).toBeNull();
   });
 
   it("lays the action row out with 16pt sides and 24pt above and below", () => {
@@ -607,10 +633,10 @@ describe("HomeScreen", () => {
 
   it("shows a zero fiat total when no balance is priced", () => {
     const { useTotalBalance } = jest.requireMock("hooks/useTotalBalance");
-    useTotalBalance.mockReturnValueOnce({
-      totalLabel: "$0.00",
-      totalBalance: "0",
-      hasFiatTotal: false,
+    useTotalBalance.mockReturnValue({
+      look: "complete",
+      totalUsd: new BigNumber(0),
+      reasons: [],
     });
 
     const { getByText } = renderHomeScreen();
@@ -618,60 +644,43 @@ describe("HomeScreen", () => {
     expect(getByText("$0.00")).toBeTruthy();
   });
 
-  it("shows the placeholder when a funded account's prices fail", () => {
-    // Nothing is loading anymore, so the hero commits to a label — and a
-    // confident $0.00 would misreport a funded wallet as empty.
+  it("shows $-- when a funded account's prices fail and nothing else counts", () => {
+    // A confident $0.00 would misreport a funded wallet as empty.
     const { useTotalBalance } = jest.requireMock("hooks/useTotalBalance");
-    useTotalBalance.mockReturnValueOnce({
-      totalLabel: "--",
-      totalBalance: "0",
-      hasFiatTotal: false,
+    useTotalBalance.mockReturnValue({
+      look: "unknown",
+      totalUsd: null,
+      reasons: ["prices_failed"],
     });
 
     const { getByText, queryByText, queryByTestId } = renderHomeScreen();
 
-    expect(getByText("--")).toBeTruthy();
+    expect(getByText("$--")).toBeTruthy();
     expect(queryByText("$0.00")).toBeNull();
-    expect(queryByTestId("home-fiat-total-spinner")).toBeNull();
+    expect(
+      queryByTestId("home-total-shimmer", { includeHiddenElements: true }),
+    ).toBeNull();
   });
 
-  it("shows a spinner instead of a placeholder $0.00 while balances load", () => {
+  it("mutes a partial total and opens Balance information when it is pressed", () => {
     const { useTotalBalance } = jest.requireMock("hooks/useTotalBalance");
     useTotalBalance.mockReturnValue({
-      totalLabel: "$0.00",
-      totalBalance: "0",
-      hasFiatTotal: false,
+      look: "partial",
+      totalUsd: new BigNumber("795.10"),
+      reasons: ["positions_failed"],
     });
-    mockIsLoadingBalances = true;
 
-    const { getByTestId, queryByText } = renderHomeScreen();
+    const { getByTestId, getByText } = renderHomeScreen();
 
-    expect(getByTestId("home-fiat-total-spinner")).toBeTruthy();
-    expect(queryByText("$0.00")).toBeNull();
-
-    useTotalBalance.mockReturnValue({
-      totalLabel: "$350.75",
-      totalBalance: "350.75",
-      hasFiatTotal: true,
+    expect(getByText("$795.10")).toHaveStyle({
+      color: themeColors.text.secondary,
     });
-  });
 
-  it("keeps the hero spinner through the price-timeout window", () => {
-    // Balances settled unpriced (the store's 3s timeout path) while the
-    // quotes are still in flight — the hero must not flash $0.00.
-    const { useTotalBalance } = jest.requireMock("hooks/useTotalBalance");
-    useTotalBalance.mockReturnValueOnce({
-      totalLabel: "$0.00",
-      totalBalance: "0",
-      hasFiatTotal: false,
-    });
-    mockIsLoadingBalances = false;
-    mockIsPricesLoading = true;
+    fireEvent.press(getByTestId("home-total-button"));
 
-    const { getByTestId, queryByText } = renderHomeScreen();
-
-    expect(getByTestId("home-fiat-total-spinner")).toBeTruthy();
-    expect(queryByText("$0.00")).toBeNull();
+    expect(
+      findMockSheet(BalanceInfoBottomSheet)?.ref.present,
+    ).toHaveBeenCalled();
   });
 
   it("renders action buttons correctly, without the removed copy button", () => {

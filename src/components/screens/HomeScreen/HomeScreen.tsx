@@ -16,7 +16,12 @@ import {
   PoolFrozenSheet,
   usePoolFrozenSheet,
 } from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
+import {
+  BalanceInfoSheet,
+  useBalanceInfoSheet,
+} from "components/screens/HomeScreen/BalanceInfoBottomSheet";
 import ConnectedApps from "components/screens/HomeScreen/ConnectedApps";
+import { HomeTotal } from "components/screens/HomeScreen/HomeTotal";
 import ManageAccounts from "components/screens/HomeScreen/ManageAccounts";
 import { PositionsTab } from "components/screens/PositionsScreen/components/PositionsTab";
 import { useEarnPool } from "components/screens/PositionsScreen/hooks/useCatalogPool";
@@ -33,7 +38,6 @@ import {
   usePositionsRefresh,
 } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
 import Icon from "components/sds/Icon";
-import { Display, DISPLAY_SIZES } from "components/sds/Typography";
 import { BlendPoolPosition } from "config/blendTypes";
 import { NATIVE_TOKEN_CODE } from "config/constants";
 import {
@@ -54,12 +58,10 @@ import { useCollectiblesStore } from "ducks/collectibles";
 import { EarnSource } from "ducks/earn";
 import { TabType, useHomeTabsStore } from "ducks/homeTabs";
 import { usePositionsStore } from "ducks/positions";
-import { usePricesStore } from "ducks/prices";
 import { useRemoteConfigStore } from "ducks/remoteConfig";
 import { useWalletKitStore } from "ducks/walletKit";
 import { isNativeAssetId } from "helpers/assetIdentity";
 import { getTokenType } from "helpers/balances";
-import { fsValue } from "helpers/dimensions";
 import { isContractId } from "helpers/soroban";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
@@ -78,22 +80,12 @@ import React, {
   useRef,
   useState,
 } from "react";
-import {
-  ActivityIndicator,
-  View,
-  ScrollView,
-  RefreshControl,
-} from "react-native";
+import { View, ScrollView, RefreshControl } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   trackPositionsEmptyCtaSelected,
   trackPositionsPoolSelected,
 } from "services/analytics/positions";
-
-// Figma's Display/LG/600, which the fiat hero is set in: Inter SemiBold 48/56
-// (Typography's DISPLAY_SIZES.lg) with -4% letter spacing. React Native takes
-// the spacing in points, so it is a fraction of the font size.
-const DISPLAY_LG_LETTER_SPACING = -0.04;
 
 type HomeScreenProps = BottomTabScreenProps<
   MainTabStackParamList & RootStackParamList,
@@ -138,23 +130,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
 
     const { t } = useAppTranslation();
 
-    const { totalLabel, hasFiatTotal } = useTotalBalance();
-    const {
-      balances,
-      isFunded,
-      isLoading: isLoadingBalances,
-      fetchAccountBalances,
-    } = useBalancesStore();
+    const total = useTotalBalance();
+    const { modalRef: balanceInfoRef, open: openBalanceInfo } =
+      useBalanceInfoSheet(total);
+    const { balances, isFunded, fetchAccountBalances } = useBalancesStore();
     const fetchCollectibles = useCollectiblesStore((s) => s.fetchCollectibles);
     const isCollectiblesLoading = useCollectiblesStore((s) => s.isLoading);
     const collectiblesError = useCollectiblesStore((s) => s.error);
     // Same source the grid renders from, so "empty" here means what the user
     // sees on that tab.
     const { visibleCollectibles } = useFilteredCollectibles();
-    // Covers the balances store's 3s price-timeout path: balances settle
-    // with an unpriced map while quotes are still in flight, so the hero
-    // must keep its spinner until the prices store finishes too.
-    const isPricesLoading = usePricesStore((state) => state.isLoading);
     const { fetchActiveSessions } = useWalletKitStore();
     const { swap_enabled: swapEnabled } = useRemoteConfigStore();
     const fetchAccountsFiatTotals = useAccountsFiatTotalsStore(
@@ -531,44 +516,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
             paddingBottom: tabBarClearance,
           }}
         >
-          {/* Fixed at the Display lg line height so swapping between the
-              spinner and the total never shifts the layout below. Only the
+          {/* HomeTotal keeps its box at the Display lg line height, so
+              swapping looks never shifts the layout below. Only the
               header's height pads it above: the bar's own bottom padding is
               the gap. */}
-          <View
-            className="w-full px-[16px] items-center justify-center"
-            style={{ height: fsValue(DISPLAY_SIZES.lg.lineHeight) }}
-          >
-            {(isLoadingBalances || isPricesLoading) && !hasFiatTotal ? (
-              // On a cold start the sum of an empty/unpriced map is a
-              // placeholder $0.00 — a spinner beats flashing a scary zero
-              // at the top of a funded wallet. Once a real total exists,
-              // later loads keep showing it (no spinner flicker per poll).
-              <ActivityIndicator
-                testID="home-fiat-total-spinner"
-                size="large"
-                color={themeColors.foreground.primary}
-              />
-            ) : (
-              // One line only: the box is fixed to it, so a long total that
-              // wrapped would spill onto the action tiles. It shrinks to fit
-              // instead, down to 60%.
-              <Display
-                lg
-                semiBold
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.6}
-                style={{
-                  letterSpacing:
-                    DISPLAY_LG_LETTER_SPACING *
-                    fsValue(DISPLAY_SIZES.lg.fontSize),
-                }}
-              >
-                {totalLabel}
-              </Display>
-            )}
-          </View>
+          <HomeTotal total={total} onInfoPress={openBalanceInfo} />
 
           {/* 24pt from the total above and from the tabs below (Figma
               662:9780); the tab row pads its own sides. */}
@@ -642,6 +594,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
           modalRef={frozenSheetRef}
           title={t("earnPoolFrozen.limited")}
         />
+        <BalanceInfoSheet modalRef={balanceInfoRef} reasons={total.reasons} />
 
         {/* WalletConnect E2E Helper - E2E Test Mode Only */}
         <WalletConnectE2EHelper ref={walletConnectE2EHelperRef} />

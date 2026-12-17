@@ -1,6 +1,7 @@
 import { poolPosition, supplyRow } from "__tests__/support/positionFixtures";
 import BigNumber from "bignumber.js";
 import { BlendPoolPosition } from "config/blendTypes";
+import { NETWORKS } from "config/constants";
 import {
   HOME_TOTAL_REASONS,
   HomeTotal,
@@ -10,7 +11,9 @@ import {
   HomeTotalTokensPart,
   getAccountTotalLabel,
   getHomeTotal,
+  hasFailedReason,
   isLoadingReason,
+  isPositionsOffered,
 } from "helpers/homeTotal";
 
 const TOKENS: HomeTotalTokensPart = {
@@ -448,5 +451,72 @@ describe("getAccountTotalLabel", () => {
         reasons: [],
       }),
     ).toBe("$0.00");
+  });
+});
+
+describe("isPositionsOffered", () => {
+  it("offers positions on mainnet with the flag on", () => {
+    expect(
+      isPositionsOffered({
+        network: NETWORKS.PUBLIC,
+        isInitialized: true,
+        positionsEnabled: true,
+      }),
+    ).toBe(true);
+  });
+
+  it("offers positions on mainnet while the flags are still loading", () => {
+    expect(
+      isPositionsOffered({
+        network: NETWORKS.PUBLIC,
+        isInitialized: false,
+        positionsEnabled: false,
+      }),
+    ).toBe(true);
+  });
+
+  it("does not offer positions once the flags turn them off", () => {
+    expect(
+      isPositionsOffered({
+        network: NETWORKS.PUBLIC,
+        isInitialized: true,
+        positionsEnabled: false,
+      }),
+    ).toBe(false);
+  });
+
+  it("does not offer positions without a price feed, even where Earn runs", () => {
+    expect(
+      isPositionsOffered({
+        network: NETWORKS.TESTNET,
+        isInitialized: true,
+        positionsEnabled: true,
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("hasFailedReason", () => {
+  const withReasons = (reasons: HomeTotalReason[]): HomeTotal => ({
+    look: "partial",
+    totalUsd: new BigNumber(1),
+    reasons,
+  });
+
+  it.each<HomeTotalReason>([
+    "tokens_failed",
+    "positions_failed",
+    "prices_failed",
+  ])("is true for %s", (reason) => {
+    expect(hasFailedReason(withReasons([reason]))).toBe(true);
+  });
+
+  it.each<HomeTotalReason>([
+    "positions_loading",
+    "positions_updating",
+    "tokens_loading",
+    "positions_unpriced",
+  ])("is false for %s alone", (reason) => {
+    expect(hasFailedReason(withReasons([reason]))).toBe(false);
   });
 });

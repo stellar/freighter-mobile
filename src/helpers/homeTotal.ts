@@ -1,7 +1,10 @@
 import BigNumber from "bignumber.js";
 import { getPoolPositionSummary } from "components/screens/PositionsScreen/helpers/positionSummaries";
+import { isEarnSupportedNetwork } from "config/blend";
 import { BlendPoolPosition } from "config/blendTypes";
+import { NETWORKS, mapNetworkToNetworkDetails } from "config/constants";
 import { NO_FIAT_VALUE, formatFiatAmount } from "helpers/formatAmount";
+import { isMainnet } from "helpers/networks";
 
 export type HomeTotalLook =
   | "complete"
@@ -38,6 +41,35 @@ const LOADING_REASONS: readonly HomeTotalReason[] = [
 
 export const isLoadingReason = (reason: HomeTotalReason): boolean =>
   LOADING_REASONS.includes(reason);
+
+const FAILED_REASONS: readonly HomeTotalReason[] = [
+  "positions_failed",
+  "prices_failed",
+  "tokens_failed",
+];
+
+/** A read behind the total failed, so the next trigger should retry it. */
+export const hasFailedReason = (total: HomeTotal): boolean =>
+  total.reasons.some((reason) => FAILED_REASONS.includes(reason));
+
+/**
+ * Whether the total has a Positions part: on mainnet, where Earn has a pool,
+ * unless the flags have loaded with `positions_enabled` off. Flags still
+ * loading count as offered, so a tokens-only figure never shows as complete
+ * just because the flags were slower than the balances.
+ */
+export const isPositionsOffered = ({
+  network,
+  isInitialized,
+  positionsEnabled,
+}: {
+  network: NETWORKS;
+  isInitialized: boolean;
+  positionsEnabled: boolean;
+}): boolean =>
+  isMainnet(network) &&
+  isEarnSupportedNetwork(mapNetworkToNetworkDetails(network)) &&
+  (!isInitialized || positionsEnabled);
 
 export type HomeTotalPartState = "loading" | "loaded" | "failed";
 

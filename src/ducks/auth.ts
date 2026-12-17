@@ -1414,6 +1414,8 @@ export function clearAccountData(
     // Account-scoped, so the next account must not inherit it
     hiddenTokenIds: [],
     error: null,
+    loadedKey: null,
+    errorKey: null,
   });
 
   // Clear history data

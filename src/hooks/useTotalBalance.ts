@@ -1,75 +1,150 @@
-import { BigNumber } from "bignumber.js";
+import { useAccountPositions } from "components/screens/PositionsScreen/hooks/useAccountPositions";
+import { HOME_TOTAL_PARTIAL_WAIT_MS } from "config/constants";
 import { useAuthenticationStore } from "ducks/auth";
-import { useBalancesStore } from "ducks/balances";
-import { getTotalUsdLabel, sumVisibleFiatTotals } from "helpers/balances";
+import { balancesKeyFor, useBalancesStore } from "ducks/balances";
+import { usePositionsStore } from "ducks/positions";
+import { useRemoteConfigStore } from "ducks/remoteConfig";
+import { sumVisibleFiatTotals } from "helpers/balances";
+import {
+  HomeTotal,
+  HomeTotalPartState,
+  HomeTotalPositionsPart,
+  getHomeTotal,
+  isPositionsOffered,
+} from "helpers/homeTotal";
 import { isMainnet } from "helpers/networks";
-import { useMemo } from "react";
+import useGetActiveAccount from "hooks/useGetActiveAccount";
+import { useEffect, useMemo, useState } from "react";
 
-interface TotalBalance {
-  /**
-   * What the Home header should actually show: an amount, "$0.00" or "--".
-   * Routed through {@link getTotalUsdLabel} rather than formatting the bare
-   * sum, which reads as a confident $0.00 when prices are missing. Same rule
-   * the wallets-list rows use, so the header and the active account's row
-   * always agree.
-   */
-  totalLabel: string;
-  rawBalance: BigNumber;
-  /**
-   * Whether any held asset is actually priced. False on e.g. testnet (fiat
-   * is gated off) or before prices load, where the summed total is a
-   * placeholder "$0.00" rather than a real value. The Home header shows the
-   * total either way by design; consumers that prefer hiding a placeholder
-   * can gate on this.
-   */
-  hasFiatTotal: boolean;
-}
+const isIn = (state: HomeTotalPositionsPart["state"]) =>
+  state === "loaded" || state === "failed";
 
 /**
- * Hook to calculate the total balance from pricedBalances
- * Returns formatted and raw balance values
- * Optimized to only react to fiatTotal changes using a string key
+ * The Home total for the account and network on screen: tokens plus
+ * positions, with its look and the reasons it may fall short.
  *
- * Hidden tokens are left out: hiding is how people deal with spam tokens,
- * whose made-up prices would otherwise inflate the header.
+ * On a fresh load, once one part is in, it waits up to
+ * `HOME_TOTAL_PARTIAL_WAIT_MS` for the other before showing what is in.
+ * Once anything but the shimmer has shown for this account and network, the
+ * wait counts as over, so refreshes and late flags update it in place.
+ *
+ * Returns the same object while the look, the figure and the reasons are
+ * unchanged, so a poll that changes nothing re-renders nothing.
  */
-export const useTotalBalance = (): TotalBalance => {
+export const useTotalBalance = (): HomeTotal => {
+  const { account } = useGetActiveAccount();
+  const publicKey = account?.publicKey ?? "";
+  const network = useAuthenticationStore((state) => state.network);
+  const key = balancesKeyFor(publicKey, network);
+
   const pricedBalances = useBalancesStore((state) => state.pricedBalances);
   const hiddenTokenIds = useBalancesStore((state) => state.hiddenTokenIds);
   const isFunded = useBalancesStore((state) => state.isFunded);
-  const balancesError = useBalancesStore((state) => state.error);
-  const network = useAuthenticationStore((state) => state.network);
+  const tokensState = useBalancesStore((state): HomeTotalPartState => {
+    if (state.loadedKey === key) {
+      return "loaded";
+    }
+    return state.error && state.errorKey === key ? "failed" : "loading";
+  });
 
-  const visibleBalances = Object.entries(pricedBalances)
-    .filter(([id]) => !hiddenTokenIds.includes(id))
-    .map(([, balance]) => balance);
+  const isFlagsInitialized = useRemoteConfigStore(
+    (state) => state.isInitialized,
+  );
+  const positionsEnabled = useRemoteConfigStore(
+    (state) => state.positions_enabled,
+  );
+  const accountPositions = useAccountPositions();
+  const isUpdating = usePositionsStore(
+    (state) =>
+      state.awaitedChange?.publicKey === publicKey &&
+      state.awaitedChange.network === network,
+  );
 
-  // Create a key that only changes when fiatTotal values change
-  const fiatTotalsKey = visibleBalances
-    .map((balance) => balance.fiatTotal?.toString() || "0")
-    .join(",");
+  let positionsState: HomeTotalPositionsPart["state"];
+  if (
+    !isPositionsOffered({
+      network,
+      isInitialized: isFlagsInitialized,
+      positionsEnabled,
+    })
+  ) {
+    positionsState = "not_offered";
+  } else if (!isFlagsInitialized) {
+    // Flags still loading count as positions not in yet.
+    positionsState = "loading";
+  } else if (accountPositions.hasLoaded) {
+    positionsState = "loaded";
+  } else if (accountPositions.error) {
+    positionsState = "failed";
+  } else {
+    positionsState = "loading";
+  }
 
-  return useMemo(() => {
-    // Same helper as the account.funded detection, so the two values cannot
-    // differ. A total is only "real" when at least one held asset is priced;
-    // otherwise (e.g. testnet, where fiat is gated off, or before prices
-    // load) the sum is a placeholder zero.
-    const { total: rawBalance, hasPrices: hasFiatTotal } = sumVisibleFiatTotals(
-      pricedBalances,
-      hiddenTokenIds,
-    );
+  // The tokens part, and the account.funded detection's sum.
+  const visibleSum = useMemo(
+    () => sumVisibleFiatTotals(pricedBalances, hiddenTokenIds),
+    [pricedBalances, hiddenTokenIds],
+  );
 
-    return {
-      totalLabel: getTotalUsdLabel({
-        hasError: balancesError != null,
+  const [pastWaitKey, setPastWaitKey] = useState<string | null>(null);
+  const isPastWait = pastWaitKey === key;
+
+  const total = useMemo(
+    () =>
+      getHomeTotal({
         hasPriceFeed: isMainnet(network),
-        isFunded,
-        hasPrices: hasFiatTotal,
-        totalUsd: rawBalance,
+        tokens: {
+          state: tokensState,
+          isFunded,
+          totalUsd: visibleSum.total,
+          hasPrices: visibleSum.hasPrices,
+        },
+        positions: {
+          state: positionsState,
+          positions: accountPositions.positions,
+          isUpdating,
+        },
+        isPastWait,
       }),
-      rawBalance,
-      hasFiatTotal,
-    };
+    [
+      network,
+      tokensState,
+      isFunded,
+      visibleSum,
+      positionsState,
+      accountPositions.positions,
+      isUpdating,
+      isPastWait,
+    ],
+  );
+
+  const isWaiting =
+    !isPastWait &&
+    ((isIn(tokensState) && positionsState === "loading") ||
+      (isIn(positionsState) && tokensState === "loading"));
+
+  useEffect(() => {
+    if (!isWaiting) {
+      return undefined;
+    }
+    const timer = setTimeout(
+      () => setPastWaitKey(key),
+      HOME_TOTAL_PARTIAL_WAIT_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [isWaiting, key]);
+
+  // Once a figure has shown, the wait is over for this account and network.
+  useEffect(() => {
+    if (total.look !== "loading" && !isPastWait) {
+      setPastWaitKey(key);
+    }
+  }, [total.look, isPastWait, key]);
+
+  return useMemo(
+    () => total,
+    // Keyed on what shows, so an equal recomputation keeps the object.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fiatTotalsKey, isFunded, balancesError, network]);
+    [total.look, total.totalUsd?.toFixed() ?? "", total.reasons.join(",")],
+  );
 };

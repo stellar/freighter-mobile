@@ -2897,6 +2897,8 @@ describe("auth duck", () => {
         subentryCount: 0,
         hiddenTokenIds: [],
         error: null,
+        loadedKey: null,
+        errorKey: null,
       });
     });
 
