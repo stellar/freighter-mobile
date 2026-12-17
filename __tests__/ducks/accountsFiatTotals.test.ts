@@ -756,6 +756,20 @@ describe("accountsFiatTotals duck", () => {
       });
     });
 
+    it("shows the placeholder when the balances failed and there are no positions", async () => {
+      mockFetchBalances.mockRejectedValue(new Error("offline"));
+
+      await useAccountsFiatTotalsStore.getState().fetchAccountsFiatTotals({
+        publicKeys: [PK_1],
+        network: NETWORKS.PUBLIC,
+      });
+
+      expect(useAccountsFiatTotalsStore.getState().fiatTotals[PK_1]).toEqual({
+        label: "--",
+        hasError: true,
+      });
+    });
+
     it("shows the positions alone when the balances failed", async () => {
       mockFetchBalances.mockRejectedValue(new Error("offline"));
       mockGetPositions.mockResolvedValue({ [PK_1]: positionsWorth642 });

@@ -66,6 +66,8 @@ describe("AccountItemRow", () => {
     expect(getByText("$1,149.23")).toBeTruthy();
   });
 
+  // Shimmer hides itself from assistive tech, so its queries need
+  // includeHiddenElements.
   it("shows the shimmer while the fiat total is loading", () => {
     const { getByTestId, queryByText } = renderWithProviders(
       <AccountItemRow {...defaultProps} isLoadingFiatTotal />,

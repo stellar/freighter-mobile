@@ -82,6 +82,7 @@ const AccountItemRow: React.FC<AccountItemRowProps> = ({
   }, [account.publicKey, handleSelectAccount]);
 
   const renderFiatTotal = () => {
+    // The second part only narrows the type: a null total is already loading.
     if (isTotalLoading || fiatTotal == null) {
       return (
         <Shimmer
