@@ -231,6 +231,38 @@ const isCollectibleHidden = (
   );
 };
 
+const NON_NEGATIVE_INTEGER = /^\d+$/;
+
+/**
+ * Compares two token IDs for a stable display order. Non-negative integer IDs
+ * compare numerically (length, then lexicographically, so huge IDs work and
+ * "2" sorts before "10"); they come before non-numeric IDs, which fall back to
+ * localeCompare.
+ */
+export const compareTokenIds = (a: string, b: string): number => {
+  const aNumeric = NON_NEGATIVE_INTEGER.test(a);
+  const bNumeric = NON_NEGATIVE_INTEGER.test(b);
+
+  if (aNumeric && bNumeric) {
+    const aDigits = a.replace(/^0+(?=\d)/, "");
+    const bDigits = b.replace(/^0+(?=\d)/, "");
+    if (aDigits.length !== bDigits.length) {
+      return aDigits.length - bDigits.length;
+    }
+    if (aDigits === bDigits) {
+      return 0;
+    }
+    return aDigits < bDigits ? -1 : 1;
+  }
+  if (aNumeric) {
+    return -1;
+  }
+  if (bNumeric) {
+    return 1;
+  }
+  return a.localeCompare(b);
+};
+
 /**
  * Transforms backend collectibles collections to frontend Collection interface
  *
@@ -319,6 +351,10 @@ export const transformBackendCollections = async (
             }
           }),
         );
+
+        // The backend returns each collection's collectibles in the order its
+        // parallel token reads finish, so sort them for a stable display order
+        collectibles.sort((a, b) => compareTokenIds(a.tokenId, b.tokenId));
 
         return {
           collectionAddress: collection.address,

@@ -3,6 +3,7 @@ import { logger } from "config/logger";
 import {
   addCollectibleToStorage,
   addHiddenCollectibleToStorage,
+  compareTokenIds,
   getCollectiblesStorage,
   getHiddenCollectiblesStorage,
   removeCollectibleFromStorage,
@@ -717,6 +718,68 @@ describe("collectibles helpers", () => {
 
       expect(result[0].items[0].isHidden).toBe(false);
       expect(result[0].items[1].isHidden).toBe(false);
+    });
+
+    it("sorts each collection's items by token ID and keeps collection order", async () => {
+      const item = (id: string) => ({
+        owner: "o",
+        token_id: id,
+        token_uri: "https://example.com/m.json",
+      });
+      const result = await transformBackendCollections([
+        {
+          collection: {
+            address: "b",
+            name: "B",
+            symbol: "B",
+            collectibles: [item("10"), item("2"), item("1")],
+          },
+        },
+        {
+          collection: {
+            address: "a",
+            name: "A",
+            symbol: "A",
+            collectibles: [item("x"), item("3"), item("1")],
+          },
+        },
+      ]);
+
+      expect(result.map((c) => c.collectionAddress)).toEqual(["b", "a"]);
+      expect(result[0].items.map((i) => i.tokenId)).toEqual(["1", "2", "10"]);
+      expect(result[1].items.map((i) => i.tokenId)).toEqual(["1", "3", "x"]);
+    });
+  });
+
+  describe("compareTokenIds", () => {
+    it("compares numeric IDs numerically", () => {
+      expect(compareTokenIds("2", "10")).toBeLessThan(0);
+      expect(compareTokenIds("10", "2")).toBeGreaterThan(0);
+    });
+
+    it("handles IDs beyond Number precision", () => {
+      expect(
+        compareTokenIds(
+          "123456789012345678901234567890",
+          "123456789012345678901234567891",
+        ),
+      ).toBeLessThan(0);
+      expect(
+        compareTokenIds("99999999999999999999", "100000000000000000000"),
+      ).toBeLessThan(0);
+    });
+
+    it("puts numeric IDs before non-numeric ones and sorts those with localeCompare", () => {
+      expect(compareTokenIds("5", "abc")).toBeLessThan(0);
+      expect(compareTokenIds("abc", "5")).toBeGreaterThan(0);
+      expect(compareTokenIds("a", "b")).toBeLessThan(0);
+      expect(compareTokenIds("-1", "1")).toBeGreaterThan(0);
+    });
+
+    it("returns 0 for equal IDs", () => {
+      expect(compareTokenIds("7", "7")).toBe(0);
+      expect(compareTokenIds("007", "7")).toBe(0);
+      expect(compareTokenIds("abc", "abc")).toBe(0);
     });
   });
 
