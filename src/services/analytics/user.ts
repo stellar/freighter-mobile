@@ -12,6 +12,11 @@ import { isInitialized } from "services/analytics/core";
 // Fallback user ID for when AsyncStorage fails persistently
 let sessionUserId: string | null = null;
 
+// The wallet id that onboarding adopted in this session (adoptWalletUserId).
+// It takes precedence over storage, so a failed write cannot put back a
+// stale id or a random id for the rest of the session.
+let adoptedWalletUserId: string | null = null;
+
 /**
  * The wallet-level analytics user id is the lowercase hex auth public key
  * (64 chars). Only this id goes to Amplitude as `user_id`.
@@ -33,11 +38,18 @@ const generateRandomUserId = (): string =>
 /**
  * Gets the persisted user ID (the wallet id after the first unlock, else a
  * random per-install id) with fallback strategy:
+ * 0. Use the wallet id that onboarding adopted in this session, if any
  * 1. Try to get from AsyncStorage
  * 2. Generate new one and store it
  * 3. Use session-only ID if storage fails
  */
 export const getUserId = async (): Promise<string> => {
+  if (adoptedWalletUserId) {
+    sessionUserId = adoptedWalletUserId;
+
+    return adoptedWalletUserId;
+  }
+
   try {
     const storedId = await AsyncStorage.getItem(STORAGE_KEYS.METRICS_USER_ID);
 
@@ -191,6 +203,7 @@ export const adoptWalletUserId = async (
       setError,
     );
   }
+  adoptedWalletUserId = walletUserId;
   sessionUserId = walletUserId;
 
   await identifyUser();
@@ -212,6 +225,7 @@ export const clearWalletUserId = async (): Promise<void> => {
       removeError,
     );
   }
+  adoptedWalletUserId = null;
   sessionUserId = null;
   lastIdentifiedUserId = null;
   useAnalyticsStore.getState().setUserId(null);

@@ -139,6 +139,32 @@ describe("analytics user identity", () => {
 
       expect(mockSdkUserId).toBe(WALLET_ID);
     });
+    it("keeps the adopted id when the write fails and storage holds a stale id", async () => {
+      const STALE_ID = "cd".repeat(32);
+      mockSetItem.mockRejectedValue(new Error("disk full"));
+      mockGetItem.mockResolvedValue(STALE_ID);
+      const { adoptWalletUserId, getUserId } = loadUser();
+
+      await adoptWalletUserId(WALLET_ID);
+
+      expect(mockSdkUserId).toBe(WALLET_ID);
+      expect(mockStoreState.userId).toBe(WALLET_ID);
+      await expect(getUserId()).resolves.toBe(WALLET_ID);
+    });
+
+    it("keeps the adopted id when the write fails and storage is empty", async () => {
+      mockSetItem.mockRejectedValue(new Error("disk full"));
+      mockGetItem.mockResolvedValue(null);
+      const { adoptWalletUserId, getUserId } = loadUser();
+
+      await adoptWalletUserId(WALLET_ID);
+
+      expect(mockSdkUserId).toBe(WALLET_ID);
+      expect(mockStoreState.userId).toBe(WALLET_ID);
+      await expect(getUserId()).resolves.toBe(WALLET_ID);
+      // No random id overwrites the stored value.
+      expect(mockSetItem).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("clearWalletUserId", () => {
@@ -153,6 +179,16 @@ describe("analytics user identity", () => {
       expect(mockRemoveItem).toHaveBeenCalledWith(STORAGE_KEYS.METRICS_USER_ID);
       expect(mockSdkUserId).toBeUndefined();
       expect(mockStoreState.userId).toBeNull();
+    });
+
+    it("drops the adopted id, so the next wallet does not inherit it", async () => {
+      const { adoptWalletUserId, clearWalletUserId, getUserId } = loadUser();
+      await adoptWalletUserId(WALLET_ID);
+
+      await clearWalletUserId();
+      mockGetItem.mockResolvedValue(null);
+
+      await expect(getUserId()).resolves.toMatch(/^\d+$/);
     });
 
     it("never throws", async () => {
