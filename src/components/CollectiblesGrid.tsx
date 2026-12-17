@@ -5,7 +5,12 @@ import Spinner from "components/Spinner";
 import { Button } from "components/sds/Button";
 import { DEFAULT_REFRESH_DELAY } from "config/constants";
 import { useAuthenticationStore } from "ducks/auth";
-import { Collection, useCollectiblesStore } from "ducks/collectibles";
+import {
+  Collection,
+  collectiblesKeyFor,
+  isLoadingFirstCollectibles,
+  useCollectiblesStore,
+} from "ducks/collectibles";
 import { pxValue } from "helpers/dimensions";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
@@ -78,7 +83,13 @@ export const CollectiblesGrid: React.FC<CollectiblesGridProps> = React.memo(
     const { themeColors } = useColors();
     const { account } = useGetActiveAccount();
     const { network } = useAuthenticationStore();
-    const { isLoading, fetchCollectibles } = useCollectiblesStore();
+    const fetchCollectibles = useCollectiblesStore(
+      (state) => state.fetchCollectibles,
+    );
+    const activeKey = collectiblesKeyFor(account?.publicKey ?? "", network);
+    const isFirstLoad = useCollectiblesStore((state) =>
+      isLoadingFirstCollectibles(state, activeKey),
+    );
 
     // Hidden collectibles live in the Add collectible screen's sheet instead
     const { visibleCollectibles: filteredCollections } =
@@ -116,8 +127,11 @@ export const CollectiblesGrid: React.FC<CollectiblesGridProps> = React.memo(
       [onCollectiblePress],
     );
 
-    // During initial loading, show spinner without refresh capability
-    if (isLoading && !isRefreshing) {
+    // The spinner shows only while nothing has loaded yet for this account
+    // and network. A refresh over loaded collections (Home's pull to refresh,
+    // the grid's own, adding or removing a collectible) keeps the grid on
+    // screen and updates it in place.
+    if (isFirstLoad && !isRefreshing) {
       return (
         <View className="flex-1 items-center justify-center mb-10">
           <Spinner

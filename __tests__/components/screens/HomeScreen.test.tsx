@@ -226,6 +226,9 @@ let mockCollectiblesHasLoaded = false;
 jest.mock("ducks/collectibles", () => ({
   collectiblesKeyFor: (publicKey: string, network: string) =>
     `${publicKey}:${network}`,
+  // The real rule, so the grid's spinner and Add collectible agree.
+  isLoadingFirstCollectibles:
+    jest.requireActual("ducks/collectibles").isLoadingFirstCollectibles,
   useCollectiblesStore: jest.fn((selector) => {
     const mockState = {
       collections: mockCollections,
@@ -1098,6 +1101,69 @@ describe("HomeScreen", () => {
       expect(getByTestId("home-tab-error-collectibles-entry")).toBeDisabled();
       expect(queryByTestId("add-collectible-empty-state-button")).toBeNull();
       expect(queryByTestId("home-add-collectible-button")).toBeNull();
+    });
+
+    // The grid's spinner fills the tab, and shows only while nothing has
+    // loaded yet for the account and network. A refresh over loaded
+    // collections (Home's pull to refresh, for one) keeps the grid and Add
+    // collectible, and updates them in place.
+    describe("while the collectibles load", () => {
+      const ACTIVE_KEY = "test-public-key:TESTNET";
+
+      it("shows the spinner and no Add collectible during the first read", () => {
+        mockIsCollectiblesLoading = true;
+        mockCollectiblesFetchedKey = ACTIVE_KEY;
+
+        const { getByTestId, queryByTestId } = renderHomeScreen();
+
+        fireEvent.press(getByTestId("tab-collectibles"));
+
+        expect(getByTestId("collectibles-grid-spinner")).toBeTruthy();
+        expect(queryByTestId("home-add-collectible-button")).toBeNull();
+      });
+
+      it("keeps the grid and Add collectible while a refresh runs over loaded collections", () => {
+        mockCollections = [visibleCollection];
+        mockIsCollectiblesLoading = true;
+        mockCollectiblesFetchedKey = ACTIVE_KEY;
+        mockCollectiblesHasLoaded = true;
+
+        const { getByTestId, queryByTestId } = renderHomeScreen();
+
+        fireEvent.press(getByTestId("tab-collectibles"));
+
+        expect(queryByTestId("collectibles-grid-spinner")).toBeNull();
+        expect(getByTestId("collection-section-CCOLLECTION")).toBeTruthy();
+        expect(getByTestId("home-add-collectible-button")).toBeTruthy();
+      });
+
+      // A new key (an account or a network switch) starts the store over:
+      // nothing has loaded for it yet. The mocks keep one account, so the
+      // network moves here.
+      it("shows the spinner again for a new key's first read", () => {
+        mockCollections = [visibleCollection];
+        mockCollectiblesFetchedKey = ACTIVE_KEY;
+        mockCollectiblesHasLoaded = true;
+
+        const { getByTestId, queryByTestId, rerender } = renderWithProviders(
+          <HomeScreen {...buildProps()} />,
+        );
+
+        fireEvent.press(getByTestId("tab-collectibles"));
+
+        expect(getByTestId("home-add-collectible-button")).toBeTruthy();
+
+        mockNetwork = "PUBLIC";
+        mockCollections = [];
+        mockIsCollectiblesLoading = true;
+        mockCollectiblesFetchedKey = "test-public-key:PUBLIC";
+        mockCollectiblesHasLoaded = false;
+        // Fresh props so React.memo doesn't bail out of the re-render.
+        rerender(<HomeScreen {...buildProps()} />);
+
+        expect(getByTestId("collectibles-grid-spinner")).toBeTruthy();
+        expect(queryByTestId("home-add-collectible-button")).toBeNull();
+      });
     });
 
     // Hidden items aren't on the visible grid, so it still renders its empty

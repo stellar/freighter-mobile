@@ -141,6 +141,18 @@ interface CollectiblesState {
   }) => Promise<void>;
 }
 
+/**
+ * A read is running with nothing loaded yet for this account and network
+ * (`key`). Only then does the collectibles grid show its spinner, and Home's
+ * Add collectible button stand down with it. A read over loaded collections
+ * (Home's pull to refresh, the grid's own, adding or removing a collectible)
+ * updates them in place, and a failed one keeps them.
+ */
+export const isLoadingFirstCollectibles = (
+  state: Pick<CollectiblesState, "isLoading" | "hasLoaded" | "fetchedKey">,
+  key: string,
+): boolean => state.isLoading && !(state.hasLoaded && state.fetchedKey === key);
+
 /*
 // Dummy data to test the collectibles UI
 const dummyCollections: Collection[] = [

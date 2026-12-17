@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -6,12 +7,13 @@ import {
 } from "@testing-library/react-native";
 import { CollectiblesGrid } from "components/CollectiblesGrid";
 import { getButtonColors } from "components/sds/Button/theme";
+import { DEFAULT_REFRESH_DELAY } from "config/constants";
 import { DEFAULT_COLOR_SCHEME } from "config/theme";
 import { hostParentOf } from "helpers/testUtils";
 import en from "i18n/locales/en/translations.json";
 import pt from "i18n/locales/pt/translations.json";
 import React from "react";
-import { StyleSheet } from "react-native";
+import { RefreshControl, StyleSheet } from "react-native";
 import { ReactTestInstance } from "react-test-renderer";
 
 // The rest of react-i18next stays real: helpers/testUtils sets up i18n with
@@ -35,17 +37,27 @@ const mockFetchCollectibles = jest.fn();
 // Mutable so each test can shape what the grid sees.
 let mockCollections: unknown[] = [];
 let mockIsLoading = false;
+// Nothing loaded yet unless a test says so: the account's first read.
+let mockFetchedKey: string | null = null;
+let mockHasLoaded = false;
 
-jest.mock("ducks/collectibles", () => ({
-  useCollectiblesStore: jest.fn((selector?: (s: unknown) => unknown) => {
-    const state = {
-      collections: mockCollections,
-      isLoading: mockIsLoading,
-      fetchCollectibles: mockFetchCollectibles,
-    };
-    return selector ? selector(state) : state;
-  }),
-}));
+jest.mock("ducks/collectibles", () => {
+  const actual = jest.requireActual("ducks/collectibles");
+  return {
+    collectiblesKeyFor: actual.collectiblesKeyFor,
+    isLoadingFirstCollectibles: actual.isLoadingFirstCollectibles,
+    useCollectiblesStore: jest.fn((selector?: (s: unknown) => unknown) => {
+      const state = {
+        collections: mockCollections,
+        isLoading: mockIsLoading,
+        fetchedKey: mockFetchedKey,
+        hasLoaded: mockHasLoaded,
+        fetchCollectibles: mockFetchCollectibles,
+      };
+      return selector ? selector(state) : state;
+    }),
+  };
+});
 
 jest.mock("ducks/auth", () => ({
   useAuthenticationStore: jest.fn(() => ({ network: "PUBLIC" })),
@@ -86,6 +98,8 @@ describe("CollectiblesGrid empty card", () => {
     jest.clearAllMocks();
     mockCollections = [];
     mockIsLoading = false;
+    mockFetchedKey = null;
+    mockHasLoaded = false;
   });
 
   it("invites the user to collect their first NFT", () => {
@@ -208,6 +222,8 @@ describe("CollectiblesGrid layout", () => {
       buildCollection("CC"),
     ];
     mockIsLoading = false;
+    mockFetchedKey = null;
+    mockHasLoaded = false;
   });
 
   describe("with collections to show", () => {
@@ -306,6 +322,107 @@ describe("CollectiblesGrid layout", () => {
       }
 
       expect(stretches(wrapper)).toBe(false);
+    });
+  });
+});
+
+// The spinner is for the account's first read only. A refresh over loaded
+// collections (Home's pull to refresh, the grid's own, adding or removing a
+// collectible) keeps the grid on screen and updates it in place.
+describe("CollectiblesGrid loading", () => {
+  // The active account and network the mocks above hand the grid.
+  const ACTIVE_KEY = "GTESTPUBLICKEY:PUBLIC";
+
+  const loadedCollection = {
+    collectionAddress: "CA",
+    collectionName: "Collection CA",
+    count: 1,
+    items: [
+      {
+        collectionAddress: "CA",
+        collectionName: "Collection CA",
+        tokenId: "1",
+        isHidden: false,
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockCollections = [loadedCollection];
+    mockIsLoading = false;
+    mockFetchedKey = ACTIVE_KEY;
+    mockHasLoaded = true;
+  });
+
+  it("shows the spinner while the account's first read runs", () => {
+    mockCollections = [];
+    mockIsLoading = true;
+    mockHasLoaded = false;
+
+    render(<CollectiblesGrid disableInnerScrolling />);
+
+    expect(screen.getByTestId("collectibles-grid-spinner")).toBeTruthy();
+  });
+
+  it.each([
+    ["non-scrolling (Home)", true],
+    ["scrolling", false],
+  ])(
+    "keeps the collections in the %s layout while a refresh runs over them",
+    (_layout, disableInnerScrolling) => {
+      mockIsLoading = true;
+
+      render(
+        <CollectiblesGrid disableInnerScrolling={disableInnerScrolling} />,
+      );
+
+      expect(screen.queryByTestId("collectibles-grid-spinner")).toBeNull();
+      expect(screen.getByTestId("collection-section-CA")).toBeTruthy();
+    },
+  );
+
+  // What loaded belongs to the previous account until the store starts over
+  // for the new one.
+  it("shows the spinner while a read runs for an account that hasn't loaded", () => {
+    mockFetchedKey = "GOTHERACCOUNT:PUBLIC";
+    mockIsLoading = true;
+
+    render(<CollectiblesGrid disableInnerScrolling />);
+
+    expect(screen.getByTestId("collectibles-grid-spinner")).toBeTruthy();
+  });
+
+  describe("pulling the grid itself", () => {
+    beforeEach(() => {
+      jest.useFakeTimers({ doNotFake: ["setImmediate"] });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it("shows the pull indicator over the collections and refetches", async () => {
+      render(<CollectiblesGrid />);
+
+      act(() => {
+        screen.UNSAFE_getByType(RefreshControl).props.onRefresh();
+      });
+
+      expect(mockFetchCollectibles).toHaveBeenCalledWith({
+        publicKey: "GTESTPUBLICKEY",
+        network: "PUBLIC",
+      });
+      expect(screen.UNSAFE_getByType(RefreshControl).props.refreshing).toBe(
+        true,
+      );
+      expect(screen.getByTestId("collection-section-CA")).toBeTruthy();
+
+      await act(() => jest.advanceTimersByTimeAsync(DEFAULT_REFRESH_DELAY));
+
+      expect(screen.UNSAFE_getByType(RefreshControl).props.refreshing).toBe(
+        false,
+      );
     });
   });
 });

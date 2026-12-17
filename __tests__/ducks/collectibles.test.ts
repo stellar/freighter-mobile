@@ -1,5 +1,9 @@
 import { NETWORKS } from "config/constants";
-import { collectiblesKeyFor, useCollectiblesStore } from "ducks/collectibles";
+import {
+  collectiblesKeyFor,
+  isLoadingFirstCollectibles,
+  useCollectiblesStore,
+} from "ducks/collectibles";
 import {
   retrieveCollectiblesContracts,
   removeCollectibleFromStorage,
@@ -216,6 +220,78 @@ describe("collectibles duck: first-load state", () => {
     await fetchA;
 
     expect(useCollectiblesStore.getState().error).toBeNull();
+  });
+});
+
+// The grid's spinner, and Home's Add collectible standing down with it.
+describe("collectibles duck: isLoadingFirstCollectibles", () => {
+  const KEY_A = collectiblesKeyFor(PK_A, NETWORK);
+  const KEY_B = collectiblesKeyFor(PK_B, NETWORK);
+
+  // Starts a fetch whose API call waits until `release` is called.
+  const startHeldFetch = (publicKey: string) => {
+    let release: () => void = () => undefined;
+    mockApi.mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = () => resolve([]);
+      }),
+    );
+    const done = fetchFor(publicKey);
+    return async () => {
+      release();
+      await done;
+    };
+  };
+
+  const firstLoad = (key: string) =>
+    isLoadingFirstCollectibles(useCollectiblesStore.getState(), key);
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    resetStore();
+    mockStorage.mockResolvedValue([]);
+    mockHidden.mockResolvedValue([]);
+    mockApi.mockResolvedValue([]);
+    mockTransform.mockResolvedValue([collection("CA")]);
+  });
+
+  it("holds while the account's first read runs", async () => {
+    const finish = startHeldFetch(PK_A);
+
+    expect(firstLoad(KEY_A)).toBe(true);
+
+    await finish();
+
+    expect(firstLoad(KEY_A)).toBe(false);
+  });
+
+  it("stays off while a refresh runs over loaded collections", async () => {
+    await fetchFor(PK_A);
+    const finish = startHeldFetch(PK_A);
+
+    expect(useCollectiblesStore.getState().isLoading).toBe(true);
+    expect(firstLoad(KEY_A)).toBe(false);
+
+    await finish();
+  });
+
+  it("holds again for another account's first read", async () => {
+    await fetchFor(PK_A);
+    const finish = startHeldFetch(PK_B);
+
+    expect(firstLoad(KEY_B)).toBe(true);
+
+    await finish();
+
+    expect(firstLoad(KEY_B)).toBe(false);
+  });
+
+  it("holds while a read runs and what loaded belongs to another key", async () => {
+    await fetchFor(PK_A);
+    useCollectiblesStore.setState({ isLoading: true });
+
+    expect(firstLoad(KEY_A)).toBe(false);
+    expect(firstLoad(KEY_B)).toBe(true);
   });
 });
 

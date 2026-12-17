@@ -55,7 +55,11 @@ import { TokenTypeWithCustomToken } from "config/types";
 import { useAccountsFiatTotalsStore } from "ducks/accountsFiatTotals";
 import { useAuthenticationStore } from "ducks/auth";
 import { balancesKeyFor, useBalancesStore } from "ducks/balances";
-import { useCollectiblesStore } from "ducks/collectibles";
+import {
+  collectiblesKeyFor,
+  isLoadingFirstCollectibles,
+  useCollectiblesStore,
+} from "ducks/collectibles";
 import { EarnSource } from "ducks/earn";
 import { TabType, useHomeTabsStore } from "ducks/homeTabs";
 import { usePositionsStore } from "ducks/positions";
@@ -149,7 +153,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
       useBalanceInfoSheet(total);
     const { balances, isFunded, fetchAccountBalances } = useBalancesStore();
     const fetchCollectibles = useCollectiblesStore((s) => s.fetchCollectibles);
-    const isCollectiblesLoading = useCollectiblesStore((s) => s.isLoading);
+    const isCollectiblesSpinnerShown = useCollectiblesStore((s) =>
+      isLoadingFirstCollectibles(
+        s,
+        collectiblesKeyFor(account?.publicKey ?? "", network),
+      ),
+    );
     const tabErrors = useHomeTabErrors();
     // Same source the grid renders from, so "empty" here means what the user
     // sees on that tab.
@@ -176,12 +185,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     // ends a grid with content instead, so the two are never on screen
     // together. Holding a collectible needs no funded account, so a
     // grid with content can follow an unfunded tokens tab too.
-    // It also goes while collectibles load, a pull to refresh included: the
-    // grid then shows a spinner that fills the tab, which would push the
-    // button to the bottom of the screen.
+    // It also goes while the grid shows its spinner, which fills the tab and
+    // would push the button to the bottom of the screen: only while nothing
+    // has loaded yet for this account and network. A refresh over loaded
+    // collections, a pull to refresh included, keeps the grid and the button
+    // and updates them in place.
     const isCollectiblesGridEmpty = visibleCollectibles.length === 0;
     const showAddCollectibleButton =
-      !isCollectiblesLoading && !isCollectiblesGridEmpty;
+      !isCollectiblesSpinnerShown && !isCollectiblesGridEmpty;
 
     // Earn needs an allowlisted Blend pool on this network and the
     // `earn_deposit` flag (see `useIsEarnDepositAvailable`).
@@ -620,8 +631,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
             onAddTokenPress={handleAddTokenPress}
             showAddTokenButton={isFunded}
             // Stands down while the grid's empty card carries its own button,
-            // so the two are never both on screen, and while the collectibles
-            // load.
+            // so the two are never both on screen, and while the grid shows
+            // its first-load spinner.
             showAddCollectibleButton={showAddCollectibleButton}
             // A tab that never loaded shows its warning panel instead.
             isTokensError={tabErrors.tokens}
