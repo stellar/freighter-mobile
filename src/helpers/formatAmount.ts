@@ -268,6 +268,9 @@ export const formatFiatAmount = (amount: string | BigNumber) => {
  */
 export const NO_FIAT_VALUE = "--";
 
+/** The hero total's stand-in when no figure can be counted. */
+export const NO_FIAT_TOTAL = "$--";
+
 /** Significant digits that a token price below $1 shows. */
 const TOKEN_PRICE_SIGNIFICANT_DIGITS = 4;
 /** Fewest decimal places that a token price shows. */
