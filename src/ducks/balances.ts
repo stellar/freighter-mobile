@@ -33,11 +33,13 @@ export const balancesKeyFor = (publicKey: string, network: NETWORKS) =>
   `${publicKey}:${network}`;
 
 /**
- * The id of the fetch started last. Any older fetch that is still running (an
- * account or network switch, or a refresh, since it started) writes nothing
- * when it lands.
+ * The account and network of the fetch started last, and a generation that
+ * changes only when that key does. A fetch from an earlier generation (an
+ * account or network switch since it started) writes nothing when it lands.
+ * Overlapping fetches for the same key all write, the last writer winning.
  */
-let latestFetchId = 0;
+let latestFetchKey: string | null = null;
+let fetchGeneration = 0;
 
 /**
  * Balances State Interface
@@ -216,8 +218,8 @@ const getUpdatedPricedBalances = (
 /**
  * Fetches and processes priced balances with a timeout for price fetching
  *
- * @param isStale - Whether a newer fetch has started since, so this one
- *   must not write
+ * @param isStale - Whether a fetch for another account or network has
+ *   started since, so this one must not write
  * @returns The priced balances, and whether the price fetch succeeded. On a
  *   price error the balances keep their old prices, so only `pricesOk` tells
  *   the two cases apart.
@@ -388,9 +390,12 @@ export const useBalancesStore = create<BalancesState>((set, get) => ({
     if (!params.publicKey) return;
 
     const key = balancesKeyFor(params.publicKey, params.network);
-    latestFetchId += 1;
-    const fetchId = latestFetchId;
-    const isStale = () => latestFetchId !== fetchId;
+    if (key !== latestFetchKey) {
+      latestFetchKey = key;
+      fetchGeneration += 1;
+    }
+    const generation = fetchGeneration;
+    const isStale = () => fetchGeneration !== generation;
 
     try {
       // A first load's error holds through its retries; another account's
@@ -446,6 +451,10 @@ export const useBalancesStore = create<BalancesState>((set, get) => ({
         subentryCount: subentryCount ?? 0,
         fetchedPublicKey: params.publicKey,
         fetchedNetwork: params.network,
+        // The raw fields now belong to this key, so another key's
+        // loaded mark (and error) must not sit over them.
+        ...(state.loadedKey === key ? {} : { loadedKey: null }),
+        ...(state.errorKey === key ? {} : { error: null, errorKey: null }),
         localOnlyTokenIds: localOnlyTokenIds ?? [],
         hiddenTokenIds: isSnapshotFor(state, params.publicKey, params.network)
           ? state.hiddenTokenIds

@@ -1281,7 +1281,31 @@ describe("balances duck", () => {
         expect(store().balances).toEqual(mockBalances);
       });
 
-      it("is dropped for the newer fetch's result when both are for one key", async () => {
+      it("writes, then the newer fetch's result replaces it, when both are for one key", async () => {
+        pricesAnswer();
+        const older = deferred<BalancesResponse>();
+        const newer = deferred<BalancesResponse>();
+        mockFetchBalances
+          .mockReturnValueOnce(older.promise)
+          .mockReturnValueOnce(newer.promise);
+
+        const fetchOlder = fetchFor(mockParamsPubnet);
+        await flush();
+        const fetchNewer = fetchFor(mockParamsPubnet);
+        await flush();
+
+        older.resolve({ balances: mockBalances, isFunded: true } as never);
+        await fetchOlder;
+        expect(store().balances).toEqual(mockBalances);
+
+        newer.resolve({ balances: balancesB, isFunded: true } as never);
+        await fetchNewer;
+
+        expect(store().balances).toEqual(balancesB);
+        expect(store()).toMatchObject({ loadedKey: KEY_A, isLoading: false });
+      });
+
+      it("resolves an awaited older read only after its data is in the store", async () => {
         pricesAnswer();
         const older = deferred<BalancesResponse>();
         const newer = deferred<BalancesResponse>();
@@ -1297,29 +1321,14 @@ describe("balances duck", () => {
         older.resolve({ balances: mockBalances, isFunded: true } as never);
         await fetchOlder;
 
-        expect(store()).toMatchObject({
-          balances: {},
-          pricedBalances: {},
-          loadedKey: null,
-          isLoading: true,
-        });
+        expect(store()).toMatchObject({ isFunded: true, loadedKey: KEY_A });
 
-        newer.resolve({ balances: balancesB, isFunded: true } as never);
+        newer.resolve({ balances: mockBalances, isFunded: true } as never);
         await fetchNewer;
-
-        expect(store().balances).toEqual(balancesB);
-        expect(store()).toMatchObject({ loadedKey: KEY_A, isLoading: false });
       });
 
-      it("keeps the last good data and stops loading when the newer one fails", async () => {
+      it("keeps the older read's good data when the newer one fails", async () => {
         pricesAnswer();
-        mockFetchBalances.mockResolvedValueOnce({
-          balances: mockBalances,
-          isFunded: true,
-        });
-        await fetchFor(mockParamsPubnet);
-        expect(store().loadedKey).toBe(KEY_A);
-
         const older = deferred<BalancesResponse>();
         mockFetchBalances
           .mockReturnValueOnce(older.promise)
@@ -1331,12 +1340,50 @@ describe("balances duck", () => {
         older.resolve({ balances: balancesB, isFunded: true } as never);
         await fetchOlder;
 
-        expect(store().balances).toEqual(mockBalances);
+        expect(store().balances).toEqual(balancesB);
         expect(store()).toMatchObject({
           isLoading: false,
           error: null,
           loadedKey: KEY_A,
         });
+      });
+
+      it("does not leave another network's raw fields under the loaded key", async () => {
+        pricesAnswer();
+        mockFetchBalances.mockResolvedValueOnce({
+          balances: mockBalances,
+          isFunded: true,
+        });
+        await fetchFor(mockParamsPubnet);
+        expect(store().loadedKey).toBe(KEY_A);
+
+        // Testnet's raw write lands (unfunded) while its prices are pending.
+        const pricesT = deferred<boolean>();
+        pricesAnswer(() => pricesT.promise);
+        mockFetchBalances.mockResolvedValueOnce({
+          balances: {},
+          isFunded: false,
+        });
+        const fetchT = fetchFor(paramsTestnet);
+        await flush();
+        expect(store().isFunded).toBe(false);
+
+        // Back on mainnet before testnet's read finished.
+        const forM2 = deferred<BalancesResponse>();
+        mockFetchBalances.mockReturnValueOnce(forM2.promise);
+        const fetchM2 = fetchFor(mockParamsPubnet);
+        await flush();
+
+        expect(store().fetchedNetwork).toBe(NETWORKS.TESTNET);
+        expect(store().loadedKey).toBeNull();
+
+        pricesT.resolve(true);
+        await fetchT;
+        expect(store().loadedKey).toBeNull();
+
+        forM2.resolve({ balances: mockBalances, isFunded: true } as never);
+        await fetchM2;
+        expect(store()).toMatchObject({ loadedKey: KEY_A, isFunded: true });
       });
     });
   });
