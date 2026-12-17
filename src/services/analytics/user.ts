@@ -205,6 +205,12 @@ export const identifyUser = async (): Promise<void> => {
       return;
     }
 
+    // Analytics turned off while the id was read. The opt-out call already
+    // cleared the Amplitude user id, so do not set it again.
+    if (!useAnalyticsStore.getState().isEnabled) {
+      return;
+    }
+
     // Skip if we already identified this user recently
     if (lastIdentifiedUserId === userId && currentUserId === userId) {
       return;

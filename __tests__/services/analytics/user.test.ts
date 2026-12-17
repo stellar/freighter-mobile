@@ -128,6 +128,25 @@ describe("analytics user identity", () => {
       expect(mockSdkUserId).toBeUndefined();
     });
 
+    it("a pending identify does not set the id after analytics turns off", async () => {
+      let resolveRead: (value: string | null) => void = () => {};
+      mockGetItem.mockReturnValueOnce(
+        new Promise<string | null>((resolve) => {
+          resolveRead = resolve;
+        }),
+      );
+      const { identifyUser } = loadUser();
+
+      const pendingIdentify = identifyUser(); // reads storage, waits
+      mockStoreState.isEnabled = false;
+      await identifyUser(); // the opt-out clears the id
+      resolveRead(WALLET_ID);
+      await pendingIdentify;
+
+      expect(amplitude.setUserId).not.toHaveBeenCalledWith(WALLET_ID);
+      expect(mockSdkUserId).toBeUndefined();
+    });
+
     it("sends the wallet id again when analytics turns back on", async () => {
       mockGetItem.mockResolvedValue(WALLET_ID);
       const { identifyUser } = loadUser();
