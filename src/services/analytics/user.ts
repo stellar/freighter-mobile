@@ -4,6 +4,7 @@ import { logger } from "config/logger";
 import { useAnalyticsStore } from "ducks/analytics";
 import { STORAGE_KEYS, DEBUG_CONFIG } from "services/analytics/constants";
 import { isInitialized } from "services/analytics/core";
+import nacl from "tweetnacl";
 
 // -----------------------------------------------------------------------------
 // USER ID MANAGEMENT
@@ -45,12 +46,16 @@ export const isWalletUserId = (id: string | null | undefined): id is string =>
   !!id && WALLET_USER_ID_PATTERN.test(id);
 
 /**
- * Generates a random user ID using the same format as the extension.
- * Only Sentry gets this id. Amplitude only gets the wallet id (see
- * identifyUser).
+ * Generates a random numeric user ID (same format as the extension). Only
+ * Sentry gets this id. Amplitude only gets the wallet id (see identifyUser).
+ * Uses a cryptographically secure source (tweetnacl, as the key encryption
+ * does), not Math.random().
  */
-const generateRandomUserId = (): string =>
-  Math.random().toString().split(".")[1];
+const generateRandomUserId = (): string => {
+  const bytes = nacl.randomBytes(8);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return `${view.getUint32(0)}${view.getUint32(4)}`;
+};
 
 /**
  * Gets the persisted user ID (the wallet id after the first unlock, else a
