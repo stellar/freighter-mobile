@@ -32,10 +32,9 @@ import { formatTokenForDisplay } from "helpers/formatAmount";
 import { useTransactionBalanceListItems } from "hooks/blockaid/useTransactionBalanceListItems";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
-import { useStateChangeGroups } from "hooks/useStateChangeGroups";
-import React, { useLayoutEffect, useMemo, useRef } from "react";
+import { useSignSheetStateChanges } from "hooks/useSignSheetStateChanges";
+import React, { useMemo, useRef } from "react";
 import { View } from "react-native";
-import { StateChangesViewState } from "services/simulateStateChanges/types";
 
 interface DappSignTransactionBottomSheetContentProps {
   requestEvent: WalletKitSessionRequest | null;
@@ -122,22 +121,18 @@ export const DappSignTransactionBottomSheetContent: React.FC<
   const transactionXdr = (
     requestEvent?.params?.request?.params as StellarSignXDRParams | undefined
   )?.xdr;
-  const stateChanges = useStateChangeGroups({
+  const {
+    stateChanges,
+    hasStateChanges,
+    hasCallsNotPreviewed,
+    isConfirmBlocked,
+    hasWarningsInSection,
+  } = useSignSheetStateChanges({
     transactionXdr: isUndisplayable ? undefined : transactionXdr,
     accountAddress: account?.publicKey,
     network: networkDetails.network,
+    onStateChangesLoadingChange,
   });
-  const hasStateChanges = stateChanges.isEnabled;
-  const hasCallsNotPreviewed =
-    hasStateChanges && stateChanges.callsNotPreviewed.length > 0;
-  const isStateChangesLoading = hasStateChanges && stateChanges.isLoading;
-
-  // Confirm waits for the state changes, on every path that can approve.
-  useLayoutEffect(() => {
-    onStateChangesLoadingChange?.(isStateChangesLoading);
-
-    return () => onStateChangesLoadingChange?.(false);
-  }, [isStateChangesLoading, onStateChangesLoadingChange]);
 
   const transactionBalanceListItems = useTransactionBalanceListItems(
     hasStateChanges ? undefined : transactionScanResult,
@@ -307,13 +302,6 @@ export const DappSignTransactionBottomSheetContent: React.FC<
     />
   );
 
-  // The warnings sit above the state changes. When the changes cannot be
-  // shown, the section's own warning takes their place and the others join it.
-  const hasWarningsInSection =
-    hasStateChanges &&
-    (stateChanges.state === StateChangesViewState.MAY_FAIL ||
-      stateChanges.state === StateChangesViewState.UNAVAILABLE);
-
   const callsNotPreviewedSheet = hasCallsNotPreviewed ? (
     <CallsNotPreviewedSheet
       key="calls-not-previewed-sheet"
@@ -382,7 +370,7 @@ export const DappSignTransactionBottomSheetContent: React.FC<
               isSigning={isSigning}
               isValidatingMemo={isValidatingMemo}
               isMemoMissing={isMemoMissing}
-              isConfirmDisabled={isStateChangesLoading}
+              isConfirmDisabled={isConfirmBlocked}
               isConfirmDestructive={hasCallsNotPreviewed}
               onCancelRequest={onCancelRequest}
               onConfirm={onConfirm}

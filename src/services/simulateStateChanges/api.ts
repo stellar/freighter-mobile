@@ -6,6 +6,7 @@ import {
 } from "services/apiFactory";
 import { freighterBackendV2 } from "services/backend";
 import {
+  SIMULATION_UNAVAILABLE,
   parseRejectionCode,
   parseStateChangesResponse,
 } from "services/simulateStateChanges/helper";
@@ -32,10 +33,6 @@ const SUPPORTED_NETWORKS = new Set<NETWORKS>([
   NETWORKS.TESTNET,
 ]);
 
-const UNAVAILABLE: SimulateStateChangesResult = {
-  status: SimulateStateChangesStatus.UNAVAILABLE,
-};
-
 /**
  * Asks the backend what a transaction, or the call an auth entry allows,
  * would change on one account.
@@ -48,7 +45,7 @@ export const simulateStateChanges = async (
 ): Promise<SimulateStateChangesResult> => {
   const { accountAddress, network, signal } = params;
 
-  if (!SUPPORTED_NETWORKS.has(network)) return UNAVAILABLE;
+  if (!SUPPORTED_NETWORKS.has(network)) return SIMULATION_UNAVAILABLE;
 
   const body = params.authEntryXdr
     ? { auth_entry_xdr: params.authEntryXdr, account_address: accountAddress }
@@ -75,7 +72,7 @@ export const simulateStateChanges = async (
 
     return { status: SimulateStateChangesStatus.OK, response };
   } catch (error) {
-    if (isRequestCanceled(error)) return UNAVAILABLE;
+    if (isRequestCanceled(error)) return SIMULATION_UNAVAILABLE;
 
     const code = isApiError(error) ? parseRejectionCode(error.data) : null;
     if (code) {
@@ -89,6 +86,6 @@ export const simulateStateChanges = async (
       error,
     );
 
-    return UNAVAILABLE;
+    return SIMULATION_UNAVAILABLE;
   }
 };

@@ -29,10 +29,9 @@ import { WalletKitSessionRequest } from "ducks/walletKit";
 import useAppTranslation from "hooks/useAppTranslation";
 import { useClipboard } from "hooks/useClipboard";
 import useColors from "hooks/useColors";
-import { useStateChangeGroups } from "hooks/useStateChangeGroups";
+import { useSignSheetStateChanges } from "hooks/useSignSheetStateChanges";
 import React, { useMemo, useRef } from "react";
 import { Dimensions, ScrollView, View } from "react-native";
-import { StateChangesViewState } from "services/simulateStateChanges/types";
 
 interface DappSignAuthEntryBottomSheetContentProps {
   requestEvent: WalletKitSessionRequest | null;
@@ -52,6 +51,8 @@ interface DappSignAuthEntryBottomSheetContentProps {
   onDetailsRenderError?: () => void;
   /** Set when the sheet scrolls, to pin the header and the buttons. */
   pinnedSlots?: PinnedSlots;
+  /** Reports whether approving has to wait for the state changes. */
+  onStateChangesLoadingChange?: (isLoading: boolean) => void;
 }
 
 /**
@@ -88,6 +89,7 @@ export const DappSignAuthEntryBottomSheetContent: React.FC<
   isUndisplayable,
   onDetailsRenderError,
   pinnedSlots,
+  onStateChangesLoadingChange,
 }) => {
   const { themeColors } = useColors();
   const { t } = useAppTranslation();
@@ -95,14 +97,18 @@ export const DappSignAuthEntryBottomSheetContent: React.FC<
   const callsNotPreviewedModalRef = useRef<BottomSheetModal>(null);
   const { copyToClipboard } = useClipboard();
 
-  const stateChanges = useStateChangeGroups({
+  const {
+    stateChanges,
+    hasStateChanges,
+    hasCallsNotPreviewed,
+    isConfirmBlocked,
+    hasWarningsInSection,
+  } = useSignSheetStateChanges({
     authEntryXdr: isUndisplayable ? undefined : entryXdr,
     accountAddress: account?.publicKey,
     network: networkDetails.network,
+    onStateChangesLoadingChange,
   });
-  const hasStateChanges = stateChanges.isEnabled;
-  const hasCallsNotPreviewed =
-    hasStateChanges && stateChanges.callsNotPreviewed.length > 0;
 
   const accountList = useMemo(
     () => [
@@ -219,13 +225,6 @@ export const DappSignAuthEntryBottomSheetContent: React.FC<
     />
   );
 
-  // The warnings sit above the state changes. When the changes cannot be
-  // shown, the section's own warning takes their place and the others join it.
-  const hasWarningsInSection =
-    hasStateChanges &&
-    (stateChanges.state === StateChangesViewState.MAY_FAIL ||
-      stateChanges.state === StateChangesViewState.UNAVAILABLE);
-
   const callsNotPreviewedSheet = hasCallsNotPreviewed ? (
     <CallsNotPreviewedSheet
       key="calls-not-previewed-sheet"
@@ -324,7 +323,7 @@ export const DappSignAuthEntryBottomSheetContent: React.FC<
               isSuspicious={isSuspicious}
               isUnableToScan={isUnableToScan}
               isSigning={isSigning}
-              isConfirmDisabled={hasStateChanges && stateChanges.isLoading}
+              isConfirmDisabled={isConfirmBlocked}
               isConfirmDestructive={hasCallsNotPreviewed}
               onCancelRequest={onCancelRequest}
               onConfirm={onConfirm}

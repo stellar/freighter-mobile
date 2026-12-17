@@ -11,6 +11,11 @@ import {
   StateChangesResponse,
 } from "services/simulateStateChanges/types";
 
+/** The result of a simulation that has nothing to show. */
+export const SIMULATION_UNAVAILABLE: SimulateStateChangesResult = {
+  status: SimulateStateChangesStatus.UNAVAILABLE,
+};
+
 type FieldKind = "string" | "number" | "stringArray" | "optionalStringArray";
 
 /** The fields each variant must carry to be rendered. */
