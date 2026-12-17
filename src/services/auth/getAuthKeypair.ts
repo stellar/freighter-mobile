@@ -2,8 +2,9 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { logger } from "config/logger";
 import { getActiveMnemonicPhrase, isSessionAuthValid } from "ducks/auth";
 import {
+  getAuthKeypairCacheEpoch,
   getCachedAuthKeypair,
-  setCachedAuthKeypair,
+  setCachedAuthKeypairIfCurrent,
 } from "services/auth/authKeypairCache";
 import { deriveAuthKeypair } from "services/auth/deriveAuthKeypair";
 
@@ -30,11 +31,13 @@ export const getAuthKeypair = async (): Promise<Keypair | null> => {
 
     if (!inFlight) {
       inFlight = (async () => {
+        // A lock or a wipe during the derivation evicts the cache. Then the
+        // keypair is not written back, and the caller gets null.
+        const epoch = getAuthKeypairCacheEpoch();
         const mnemonic = await getActiveMnemonicPhrase();
         if (!mnemonic) return null;
         const { keypair } = await deriveAuthKeypair(mnemonic);
-        setCachedAuthKeypair(keypair);
-        return keypair;
+        return setCachedAuthKeypairIfCurrent(keypair, epoch) ? keypair : null;
       })();
     }
     try {

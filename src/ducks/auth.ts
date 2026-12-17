@@ -63,7 +63,11 @@ import ReactNativeBiometrics from "react-native-biometrics";
 import * as Keychain from "react-native-keychain";
 import { analytics } from "services/analytics";
 import { getAccountIdHash } from "services/analytics/core";
-import { clearAuthKeypairCache } from "services/auth/authKeypairCache";
+import {
+  clearAuthKeypairCache,
+  getAuthKeypairCacheEpoch,
+  setCachedAuthKeypairIfCurrent,
+} from "services/auth/authKeypairCache";
 import { deriveAuthKeypair } from "services/auth/deriveAuthKeypair";
 import {
   clearBackgroundedAt,
@@ -1590,10 +1594,11 @@ const signIn = async ({
  * exists (create or import), before the completion events. Amplitude then
  * merges the anonymous onboarding events into this user, and onboarding and
  * post-onboarding events share one user. The derivation is the same one the
- * backend auth uses (getAuthKeypair), so the id does not change. It does not
- * put the keypair in the auth cache: a lock or a wipe can clear the cache
- * while the derivation runs, and the cache must stay empty after that. Never
- * throws: if it fails, the unlock reconcile sets the id later.
+ * backend auth uses (getAuthKeypair), so the id does not change. The keypair
+ * goes into the in-memory auth cache, so the unlock reconcile and the first
+ * backend calls do not derive it again. If a lock or a wipe evicts the cache
+ * during the derivation, the keypair is not written back. Never throws: if
+ * it fails, the unlock reconcile sets the id later.
  *
  * @param {string} mnemonicPhrase - The new wallet's mnemonic phrase
  * @returns {Promise<void>}
@@ -1604,9 +1609,13 @@ const identifyNewWalletForAnalytics = async (
   // If a wipe clears the analytics id while the key is derived, this result
   // is stale: adoptWalletUserId drops it.
   const expectedGeneration = analytics.getIdentityGeneration();
+  // If a lock or a wipe evicts the auth cache while the key is derived, the
+  // keypair is not written back.
+  const expectedCacheEpoch = getAuthKeypairCacheEpoch();
 
   try {
-    const { userId } = await deriveAuthKeypair(mnemonicPhrase);
+    const { userId, keypair } = await deriveAuthKeypair(mnemonicPhrase);
+    setCachedAuthKeypairIfCurrent(keypair, expectedCacheEpoch);
     await analytics.adoptWalletUserId(userId, { expectedGeneration });
   } catch (error) {
     logger.warn(

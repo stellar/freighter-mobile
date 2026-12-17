@@ -165,6 +165,8 @@ jest.mock("services/auth/authKeypairCache", () => ({
   clearAuthKeypairCache: jest.fn(),
   getCachedAuthKeypair: jest.fn(() => null),
   setCachedAuthKeypair: jest.fn(),
+  getAuthKeypairCacheEpoch: jest.fn(() => 7),
+  setCachedAuthKeypairIfCurrent: jest.fn(() => true),
 }));
 
 jest.mock("i18next", () => ({
@@ -2120,12 +2122,19 @@ describe("auth duck", () => {
         expect(analytics.adoptWalletUserId).toHaveBeenCalledWith(walletUserId, {
           expectedGeneration: 0,
         });
-        // A lock can clear the auth cache during the derivation. Thus the
-        // onboarding identification must not write the keypair to the cache.
-        const { setCachedAuthKeypair } = jest.requireMock<{
-          setCachedAuthKeypair: jest.Mock;
-        }>("services/auth/authKeypairCache");
+        // A lock can evict the auth cache during the derivation. Thus the
+        // keypair goes to the cache only with the epoch from before the
+        // derivation (the mock returns 7).
+        const { setCachedAuthKeypair, setCachedAuthKeypairIfCurrent } =
+          jest.requireMock<{
+            setCachedAuthKeypair: jest.Mock;
+            setCachedAuthKeypairIfCurrent: jest.Mock;
+          }>("services/auth/authKeypairCache");
         expect(setCachedAuthKeypair).not.toHaveBeenCalled();
+        expect(setCachedAuthKeypairIfCurrent).toHaveBeenCalledWith(
+          expect.anything(),
+          7,
+        );
         expect(order.indexOf("adoptWalletUserId")).toBeGreaterThanOrEqual(0);
         expect(order.indexOf("adoptWalletUserId")).toBeLessThan(
           order.indexOf("onboarding.completed"),

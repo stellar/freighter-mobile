@@ -1,6 +1,9 @@
 import { xdr } from "@stellar/stellar-sdk";
 import * as authDuck from "ducks/auth";
-import { clearAuthKeypairCache } from "services/auth/authKeypairCache";
+import {
+  clearAuthKeypairCache,
+  getCachedAuthKeypair,
+} from "services/auth/authKeypairCache";
 import { AUTH_KEYPAIR_VECTORS } from "services/auth/authKeypairVectors";
 import { getAuthKeypair } from "services/auth/getAuthKeypair";
 
@@ -54,6 +57,24 @@ describe("getAuthKeypair", () => {
     mockIsSessionAuthValid.mockResolvedValue(false);
 
     expect(await getAuthKeypair()).toBeNull();
+  });
+
+  it("does not cache a keypair when a lock evicts the cache during the derivation", async () => {
+    let resolveMnemonic: (value: string) => void = () => {};
+    mockMnemonic.mockReturnValueOnce(
+      new Promise<string>((resolve) => {
+        resolveMnemonic = resolve;
+      }),
+    );
+
+    const pending = getAuthKeypair(); // waits for the mnemonic
+    await Promise.resolve();
+    await Promise.resolve();
+    clearAuthKeypairCache(); // a soft lock during the derivation
+    resolveMnemonic(M.mnemonic);
+
+    expect(await pending).toBeNull();
+    expect(getCachedAuthKeypair()).toBeNull();
   });
 
   it("returns null when AUTHENTICATED but no mnemonic available", async () => {
