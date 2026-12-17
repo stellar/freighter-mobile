@@ -2115,7 +2115,17 @@ describe("auth duck", () => {
         });
 
         expect(deriveSpy).toHaveBeenCalledWith(mockMnemonicPhrase);
-        expect(analytics.adoptWalletUserId).toHaveBeenCalledWith(walletUserId);
+        // The generation from before the derivation (the mock returns 0), so
+        // a wipe during the derivation makes adopt drop the stale id.
+        expect(analytics.adoptWalletUserId).toHaveBeenCalledWith(walletUserId, {
+          expectedGeneration: 0,
+        });
+        // A lock can clear the auth cache during the derivation. Thus the
+        // onboarding identification must not write the keypair to the cache.
+        const { setCachedAuthKeypair } = jest.requireMock<{
+          setCachedAuthKeypair: jest.Mock;
+        }>("services/auth/authKeypairCache");
+        expect(setCachedAuthKeypair).not.toHaveBeenCalled();
         expect(order.indexOf("adoptWalletUserId")).toBeGreaterThanOrEqual(0);
         expect(order.indexOf("adoptWalletUserId")).toBeLessThan(
           order.indexOf("onboarding.completed"),

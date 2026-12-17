@@ -14,9 +14,9 @@ import nacl from "tweetnacl";
 let sessionUserId: string | null = null;
 
 // The id for the rest of the session, set by adoptWalletUserId (the wallet
-// id) or by a clearWalletUserId whose storage removal failed (a fresh
-// session id). It takes precedence over storage, so a failed write or a
-// failed removal cannot put back a stale or erased id.
+// id) or by clearWalletUserId (a fresh random id). It takes precedence over
+// storage, so a pending read or a failed write cannot put back a stale or
+// erased id.
 let sessionOverrideUserId: string | null = null;
 
 // Goes up on each adopt and clear. A getUserId or identifyUser call that
@@ -82,6 +82,14 @@ export const getUserId = async (): Promise<string> => {
       sessionUserId = sessionOverrideUserId;
 
       return sessionOverrideUserId;
+    }
+
+    // The stored id can be stale after an adopt or a clear. Both set the
+    // override, so this is a safety net: do not cache or return a stale id.
+    if (generation !== identityGeneration) {
+      sessionUserId = generateRandomUserId();
+
+      return sessionUserId;
     }
 
     if (storedId) {
@@ -274,14 +282,22 @@ export const adoptWalletUserId = (
  * Forgets the wallet id when the wallet is wiped, so the next wallet's
  * onboarding is not sent under the erased wallet's Amplitude user. Clears
  * only the user id. It does not call amplitude.reset(), so the device id
- * stays the same. An identify or a reconcile that is still in flight does
- * not put the erased id back (see identityGeneration). Never throws.
+ * stays the same. Never throws.
+ *
+ * A fresh random id replaces the erased id at once, as the session override,
+ * before any storage call. Thus a read during or after the storage update
+ * cannot return the erased id, and an identify or a reconcile that is still
+ * in flight drops its stale result (see identityGeneration). The fresh id
+ * then replaces the erased id in storage. If that write fails, the override
+ * keeps the fresh id for the rest of the session.
  */
 export const clearWalletUserId = (): Promise<void> =>
   runExclusive(async () => {
+    const freshUserId = generateRandomUserId();
+
     identityGeneration += 1;
-    sessionOverrideUserId = null;
-    sessionUserId = null;
+    sessionOverrideUserId = freshUserId;
+    sessionUserId = freshUserId;
     lastIdentifiedUserId = null;
     useAnalyticsStore.getState().setUserId(null);
 
@@ -300,15 +316,14 @@ export const clearWalletUserId = (): Promise<void> =>
     }
 
     try {
-      await AsyncStorage.removeItem(STORAGE_KEYS.METRICS_USER_ID);
-    } catch (removeError) {
-      // The erased wallet id is still in storage. Use a fresh session id, so
-      // later reads in this session do not restore the erased id.
-      sessionOverrideUserId = generateRandomUserId();
+      await AsyncStorage.setItem(STORAGE_KEYS.METRICS_USER_ID, freshUserId);
+    } catch (setError) {
+      // The erased wallet id can still be in storage. The override keeps the
+      // fresh id, so later reads in this session do not restore it.
       logger.warn(
         DEBUG_CONFIG.LOG_PREFIX,
-        "Failed to remove wallet user ID; using a session-only ID",
-        removeError,
+        "Failed to replace the wallet user ID; using a session-only ID",
+        setError,
       );
     }
   });

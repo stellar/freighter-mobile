@@ -182,17 +182,23 @@ describe("analytics user identity", () => {
   });
 
   describe("clearWalletUserId", () => {
-    it("removes the stored id and clears only the Amplitude user id", async () => {
+    it("replaces the stored id with a fresh id and clears only the Amplitude user id", async () => {
       mockGetItem.mockResolvedValue(WALLET_ID);
-      const { identifyUser, clearWalletUserId } = loadUser();
+      const { identifyUser, clearWalletUserId, getUserId } = loadUser();
       await identifyUser();
       expect(mockSdkUserId).toBe(WALLET_ID);
 
       await clearWalletUserId();
 
-      expect(mockRemoveItem).toHaveBeenCalledWith(STORAGE_KEYS.METRICS_USER_ID);
+      expect(mockSetItem).toHaveBeenCalledWith(
+        STORAGE_KEYS.METRICS_USER_ID,
+        expect.stringMatching(/^\d+$/),
+      );
+      expect(mockRemoveItem).not.toHaveBeenCalled();
       expect(mockSdkUserId).toBeUndefined();
       expect(mockStoreState.userId).toBeNull();
+      const freshId = mockSetItem.mock.calls[0][1] as string;
+      await expect(getUserId()).resolves.toBe(freshId);
     });
 
     it("drops the adopted id, so the next wallet does not inherit it", async () => {
@@ -206,7 +212,7 @@ describe("analytics user identity", () => {
     });
 
     it("never throws", async () => {
-      mockRemoveItem.mockRejectedValue(new Error("storage down"));
+      mockSetItem.mockRejectedValue(new Error("storage down"));
       (amplitude.setUserId as jest.Mock).mockImplementationOnce(() => {
         throw new Error("sdk down");
       });
@@ -280,7 +286,10 @@ describe("analytics user identity", () => {
         expectedGeneration: generationAtStart,
       });
 
-      expect(mockSetItem).not.toHaveBeenCalled();
+      expect(mockSetItem).not.toHaveBeenCalledWith(
+        STORAGE_KEYS.METRICS_USER_ID,
+        WALLET_ID,
+      );
       expect(mockSdkUserId).toBeUndefined();
     });
 
@@ -293,21 +302,25 @@ describe("analytics user identity", () => {
       const pendingClear = clearWalletUserId();
       // The clear must wait for the adopt's write.
       await Promise.resolve();
-      expect(mockRemoveItem).not.toHaveBeenCalled();
+      expect(mockSetItem).toHaveBeenCalledTimes(1);
 
       write.resolve();
       await Promise.all([pendingAdopt, pendingClear]);
 
-      expect(mockRemoveItem).toHaveBeenCalledWith(STORAGE_KEYS.METRICS_USER_ID);
+      expect(mockSetItem).toHaveBeenCalledTimes(2);
+      expect(mockSetItem).toHaveBeenLastCalledWith(
+        STORAGE_KEYS.METRICS_USER_ID,
+        expect.stringMatching(/^\d+$/),
+      );
       expect(mockSdkUserId).toBeUndefined();
     });
 
-    it("a failed removal does not let later reads restore the erased id", async () => {
-      mockGetItem.mockResolvedValue(WALLET_ID); // removal failed: id still stored
-      mockRemoveItem.mockRejectedValue(new Error("storage down"));
+    it("a failed storage update does not let later reads restore the erased id", async () => {
+      mockGetItem.mockResolvedValue(WALLET_ID); // update failed: id still stored
       const { adoptWalletUserId, clearWalletUserId, getUserId, identifyUser } =
         loadUser();
       await adoptWalletUserId(WALLET_ID);
+      mockSetItem.mockRejectedValue(new Error("storage down"));
 
       await clearWalletUserId();
       const idAfterClear = await getUserId();
@@ -316,6 +329,39 @@ describe("analytics user identity", () => {
       expect(idAfterClear).not.toBe(WALLET_ID);
       expect(idAfterClear).toMatch(/^\d+$/);
       expect(mockSdkUserId).toBeUndefined();
+    });
+
+    it("a read during the clear's storage update does not return the erased id", async () => {
+      mockGetItem.mockResolvedValue(WALLET_ID); // storage still has the old id
+      const write = deferred<void>();
+      const { adoptWalletUserId, clearWalletUserId, getUserId } = loadUser();
+      await adoptWalletUserId(WALLET_ID);
+      mockSetItem.mockReturnValueOnce(write.promise);
+
+      const pendingClear = clearWalletUserId(); // storage update waits
+      await Promise.resolve();
+      const idDuringClear = await getUserId();
+      write.resolve();
+      await pendingClear;
+
+      expect(idDuringClear).not.toBe(WALLET_ID);
+      expect(idDuringClear).toMatch(/^\d+$/);
+      await expect(getUserId()).resolves.toBe(idDuringClear);
+    });
+
+    it("a read that started before the clear does not return or cache the erased id", async () => {
+      const read = deferred<string | null>();
+      mockGetItem.mockReturnValueOnce(read.promise);
+      const { clearWalletUserId, getUserId } = loadUser();
+
+      const pendingRead = getUserId(); // reads storage, waits
+      await clearWalletUserId();
+      read.resolve(WALLET_ID); // the read returns the erased id
+      const staleReadResult = await pendingRead;
+
+      expect(staleReadResult).not.toBe(WALLET_ID);
+      mockGetItem.mockRejectedValue(new Error("storage down"));
+      await expect(getUserId()).resolves.not.toBe(WALLET_ID);
     });
   });
 });
