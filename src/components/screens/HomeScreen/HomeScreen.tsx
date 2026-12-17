@@ -428,22 +428,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
       walletConnectE2EHelperRef.current?.present();
     }, []);
 
-    const handleRefresh = useCallback(async () => {
-      if (!account?.publicKey) return;
+    // The reads behind Home's sections, shared by pull to refresh and the
+    // reconnect refresh. Collectibles are read only when asked for: a pull to
+    // refresh always does, a reconnect only while that tab is in error.
+    const refreshSections = useCallback(
+      (includeCollectibles: boolean) => {
+        if (!account?.publicKey) return Promise.resolve([]);
 
-      // throw it out of the loop for instant state update
-      setTimeout(() => setIsRefreshing(true));
-
-      try {
-        await Promise.all([
-          fetchAccountBalances({
-            publicKey: account.publicKey,
-            network,
-          }),
-          fetchCollectibles({
-            publicKey: account.publicKey,
-            network,
-          }),
+        return Promise.all([
+          fetchAccountBalances({ publicKey: account.publicKey, network }),
+          includeCollectibles
+            ? fetchCollectibles({ publicKey: account.publicKey, network })
+            : Promise.resolve(),
           arePositionsAvailable
             ? fetchPositions({ publicKey: account.publicKey, network })
             : Promise.resolve(),
@@ -453,6 +449,30 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
           areBlendCatalogsNeeded
             ? fetchEarnOptions(network)
             : Promise.resolve(),
+        ]);
+      },
+      [
+        account?.publicKey,
+        network,
+        fetchAccountBalances,
+        fetchCollectibles,
+        arePositionsAvailable,
+        fetchPositions,
+        areBlendCatalogsNeeded,
+        fetchPools,
+        fetchEarnOptions,
+      ],
+    );
+
+    const handleRefresh = useCallback(async () => {
+      if (!account?.publicKey) return;
+
+      // throw it out of the loop for instant state update
+      setTimeout(() => setIsRefreshing(true));
+
+      try {
+        await Promise.all([
+          refreshSections(true),
           // The liquidity of a frozen Earn pool, for its Restricted badge.
           refreshRestrictedPool(),
           Promise.resolve(fetchActiveSessions(account.publicKey, network)),
@@ -477,13 +497,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     }, [
       account?.publicKey,
       network,
-      fetchAccountBalances,
-      fetchCollectibles,
-      arePositionsAvailable,
-      fetchPositions,
-      areBlendCatalogsNeeded,
-      fetchPools,
-      fetchEarnOptions,
+      refreshSections,
       refreshRestrictedPool,
       fetchActiveSessions,
       fetchAccountsFiatTotals,
@@ -494,35 +508,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     // connection returns rather than waiting out the next interval. The same
     // calls as a pull to refresh makes for them; the rest is left to its own
     // schedule.
-    const refreshSections = useCallback(() => {
-      if (!account?.publicKey) return;
-
-      fetchAccountBalances({ publicKey: account.publicKey, network });
-      if (arePositionsAvailable) {
-        fetchPositions({ publicKey: account.publicKey, network }).catch(() => {
-          // The store reports its own failures.
-        });
-      }
-      if (areBlendCatalogsNeeded) {
-        fetchPools(network);
-        fetchEarnOptions(network);
-      }
-      if (tabErrors.collectibles) {
-        fetchCollectibles({ publicKey: account.publicKey, network });
-      }
-    }, [
-      account?.publicKey,
-      network,
-      fetchAccountBalances,
-      arePositionsAvailable,
-      fetchPositions,
-      areBlendCatalogsNeeded,
-      fetchPools,
-      fetchEarnOptions,
-      tabErrors.collectibles,
-      fetchCollectibles,
-    ]);
-    useRefreshOnReconnect(refreshSections);
+    const refreshOnReconnect = useCallback(() => {
+      refreshSections(tabErrors.collectibles).catch(() => {
+        // The stores report their own failures.
+      });
+    }, [refreshSections, tabErrors.collectibles]);
+    useRefreshOnReconnect(refreshOnReconnect);
 
     return (
       <BaseLayout
