@@ -7,6 +7,7 @@ import {
   SIMULATE_STATE_CHANGES_TIMEOUT_MS,
 } from "services/simulateStateChanges/api";
 import {
+  SIMULATION_UNAVAILABLE,
   getDisplayableStateChanges,
   getStateChangeTokens,
   getStateChangesViewState,
@@ -40,10 +41,6 @@ export interface SimulatedStateChangesView {
   callsCompared: boolean;
   callsNotPreviewed: CallNotPreviewed[];
 }
-
-const UNAVAILABLE: SimulateStateChangesResult = {
-  status: SimulateStateChangesStatus.UNAVAILABLE,
-};
 
 const NO_TOKENS = new Map<string, SimulatedToken>();
 
@@ -97,7 +94,7 @@ export const useSimulatedStateChanges = ({
     };
 
     timer = setTimeout(() => {
-      settle(UNAVAILABLE, true);
+      settle(SIMULATION_UNAVAILABLE, true);
       controller.abort();
     }, SIMULATE_STATE_CHANGES_TIMEOUT_MS);
 
@@ -110,7 +107,7 @@ export const useSimulatedStateChanges = ({
       signal: controller.signal,
     })
       .then((result) => settle(result, false))
-      .catch(() => settle(UNAVAILABLE, false));
+      .catch(() => settle(SIMULATION_UNAVAILABLE, false));
 
     return () => {
       isDone = true;
