@@ -172,7 +172,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     );
 
     // The collectibles grid carries its own Add Collectible button, funded
-    // or not, in its empty card (Figma ?node-id=372-11772). Add collectible
+    // or not, in its empty card. Add collectible
     // ends a grid with content instead, so the two are never on screen
     // together. Holding a collectible needs no funded account, so a
     // grid with content can follow an unfunded tokens tab too.

@@ -657,8 +657,6 @@
     "errors": {
       "collectionNotFound": "Collection not found for the given address.",
       "notOwnedByUser": "It appears this collectible is not owned by you.",
-      "failedToAdd": "Failed to add collectible",
-      "failedToRemove": "Failed to remove collectible",
       "invalidAddressOrTokenId": "Please make sure the collection address and token ID are correct."
     },
     "fallbacks": {
