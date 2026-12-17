@@ -1,7 +1,9 @@
+import { act } from "@testing-library/react-native";
 import { DappSignAuthEntryBottomSheetContent } from "components/screens/WalletKit/DappSignAuthEntryBottomSheetContent";
 import { DappSignTransactionBottomSheetContent } from "components/screens/WalletKit/DappSignTransactionBottomSheetContent";
 import { TESTNET_NETWORK_DETAILS, NETWORKS } from "config/constants";
 import { ActiveAccount } from "ducks/auth";
+import { useRemoteConfigStore } from "ducks/remoteConfig";
 import {
   StellarRpcChains,
   StellarRpcMethods,
@@ -11,6 +13,7 @@ import { renderWithProviders } from "helpers/testUtils";
 import { useTransactionBalanceListItems } from "hooks/blockaid/useTransactionBalanceListItems";
 import { useStateChangeGroups } from "hooks/useStateChangeGroups";
 import React from "react";
+import { SIMULATE_STATE_CHANGES_TIMEOUT_MS } from "services/simulateStateChanges/api";
 import { StateChangesViewState } from "services/simulateStateChanges/types";
 
 jest.mock("components/screens/WalletKit/useDappHeader", () => ({
@@ -164,6 +167,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockButtonsProps = undefined;
   mockSectionProps = undefined;
+  useRemoteConfigStore.setState({ isInitialized: true });
 });
 
 describe("the transaction sheet", () => {
@@ -281,6 +285,47 @@ describe("the transaction sheet", () => {
     expect(onStateChangesLoadingChange).toHaveBeenLastCalledWith(false);
   });
 
+  describe("while the flags have not loaded", () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      useRemoteConfigStore.setState({ isInitialized: false });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it("keeps Confirm off, whether or not the feature is on", () => {
+      const onStateChangesLoadingChange = jest.fn();
+      mockUseStateChangeGroups.mockReturnValue(disabled);
+
+      renderTransaction({ onStateChangesLoadingChange });
+
+      expect(mockButtonsProps?.isConfirmDisabled).toBe(true);
+      expect(onStateChangesLoadingChange).toHaveBeenLastCalledWith(true);
+    });
+
+    it("turns Confirm on once they load", () => {
+      mockUseStateChangeGroups.mockReturnValue(disabled);
+      renderTransaction();
+
+      act(() => useRemoteConfigStore.setState({ isInitialized: true }));
+
+      expect(mockButtonsProps?.isConfirmDisabled).toBe(false);
+    });
+
+    it("stops waiting after the timeout, so signing is never held", () => {
+      mockUseStateChangeGroups.mockReturnValue(disabled);
+      renderTransaction();
+
+      act(() => {
+        jest.advanceTimersByTime(SIMULATE_STATE_CHANGES_TIMEOUT_MS);
+      });
+
+      expect(mockButtonsProps?.isConfirmDisabled).toBe(false);
+    });
+  });
+
   it("does not simulate a request that can't be displayed", () => {
     mockUseStateChangeGroups.mockReturnValue(enabled());
 
@@ -369,5 +414,18 @@ describe("the auth entry sheet", () => {
     renderAuthEntry();
 
     expect(mockButtonsProps?.isConfirmDisabled).toBe(true);
+  });
+
+  it("reports that approving has to wait, like the transaction sheet", () => {
+    const onStateChangesLoadingChange = jest.fn();
+    mockUseStateChangeGroups.mockReturnValue(
+      enabled({ state: StateChangesViewState.LOADING, isLoading: true }),
+    );
+
+    const { unmount } = renderAuthEntry({ onStateChangesLoadingChange });
+    expect(onStateChangesLoadingChange).toHaveBeenLastCalledWith(true);
+
+    unmount();
+    expect(onStateChangesLoadingChange).toHaveBeenLastCalledWith(false);
   });
 });
