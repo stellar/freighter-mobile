@@ -5,7 +5,7 @@ import { getNativeContractDetails } from "helpers/soroban";
 import { freighterBackendV2 } from "services/backend";
 import {
   simulateStateChanges,
-  SIMULATE_STATE_CHANGES_TIMEOUT_MS,
+  SIMULATE_STATE_CHANGES_REQUEST_TIMEOUT_MS,
 } from "services/simulateStateChanges/api";
 import {
   getDisplayableStateChanges,
@@ -85,7 +85,7 @@ describe("simulateStateChanges", () => {
       { transaction_xdr: "AAAA", account_address: ACCOUNT },
       {
         params: { network: NETWORKS.PUBLIC },
-        timeout: SIMULATE_STATE_CHANGES_TIMEOUT_MS,
+        timeout: SIMULATE_STATE_CHANGES_REQUEST_TIMEOUT_MS,
         signal: undefined,
       },
     );

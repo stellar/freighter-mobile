@@ -20,6 +20,13 @@ const SIMULATE_STATE_CHANGES_ENDPOINT = "/simulate-state-changes";
 /** How long a sign view waits for the simulation before it gives up. */
 export const SIMULATE_STATE_CHANGES_TIMEOUT_MS = 3000;
 
+/**
+ * The request's own limit. It is longer than the sign view's wait so that
+ * the view's timer always fires first and records the timeout.
+ */
+export const SIMULATE_STATE_CHANGES_REQUEST_TIMEOUT_MS =
+  SIMULATE_STATE_CHANGES_TIMEOUT_MS + 2000;
+
 const SUPPORTED_NETWORKS = new Set<NETWORKS>([
   NETWORKS.PUBLIC,
   NETWORKS.TESTNET,
@@ -56,7 +63,7 @@ export const simulateStateChanges = async (
       body,
       {
         params: { network },
-        timeout: SIMULATE_STATE_CHANGES_TIMEOUT_MS,
+        timeout: SIMULATE_STATE_CHANGES_REQUEST_TIMEOUT_MS,
         signal,
       },
     );
