@@ -26,7 +26,8 @@ const isIn = (state: HomeTotalPositionsPart["state"]) =>
  * On a fresh load, once one part is in, it waits up to
  * `HOME_TOTAL_PARTIAL_WAIT_MS` for the other before showing what is in.
  * Once anything but the shimmer has shown for this account and network, the
- * wait counts as over, so refreshes and late flags update it in place.
+ * wait counts as over, so refreshes and late flags update it in place, until
+ * the account data is cleared (an account switch), which starts a fresh load.
  *
  * Returns the same object while the look, the figure and the reasons are
  * unchanged, so a poll that changes nothing re-renders nothing.
@@ -87,7 +88,25 @@ export const useTotalBalance = (): HomeTotal => {
   );
 
   const [pastWaitKey, setPastWaitKey] = useState<string | null>(null);
-  const isPastWait = pastWaitKey === key;
+
+  // Refreshes keep the tokens part in, so it only drops back to loading for
+  // the same key when the account data is cleared: an account switch clears
+  // it while the old account is still on screen. That is a fresh load, so the
+  // wait starts over instead of showing the positions alone. Adjusted during
+  // render so the old look never paints.
+  const [lastTokens, setLastTokens] = useState({ key, state: tokensState });
+  let isCleared = false;
+  if (lastTokens.key !== key || lastTokens.state !== tokensState) {
+    isCleared =
+      lastTokens.key === key &&
+      isIn(lastTokens.state) &&
+      tokensState === "loading";
+    setLastTokens({ key, state: tokensState });
+    if (isCleared && pastWaitKey === key) {
+      setPastWaitKey(null);
+    }
+  }
+  const isPastWait = pastWaitKey === key && !isCleared;
 
   const total = useMemo(
     () =>

@@ -5,7 +5,7 @@ import { BigNumber } from "bignumber.js";
 import { AwaitedPositionChange } from "components/screens/PositionsScreen/helpers/awaitedPositionChange";
 import { HOME_TOTAL_PARTIAL_WAIT_MS, NETWORKS } from "config/constants";
 import { PricedBalanceMap } from "config/types";
-import { useAuthenticationStore } from "ducks/auth";
+import { clearAccountData, useAuthenticationStore } from "ducks/auth";
 import { balancesKeyFor, useBalancesStore } from "ducks/balances";
 import { positionsKeyFor, usePositionsStore } from "ducks/positions";
 import { useRemoteConfigStore } from "ducks/remoteConfig";
@@ -175,6 +175,50 @@ describe("useTotalBalance", () => {
     expect(result.current).toBe(shown);
   });
 
+  it("shimmers again when an account switch clears the balances, never showing the positions alone", () => {
+    setTokens();
+    setPositions();
+    const { result } = renderTotal();
+    expect(result.current.look).toBe("complete");
+    advance(HOME_TOTAL_PARTIAL_WAIT_MS);
+
+    // The switch clears the data while this account is still on screen.
+    act(() => {
+      clearAccountData({ keepAccountsFiatTotals: true });
+    });
+
+    expect(result.current).toEqual({
+      look: "loading",
+      totalUsd: null,
+      reasons: [],
+    });
+
+    // Like a fresh load: the positions alone show only past a new wait.
+    advance(HOME_TOTAL_PARTIAL_WAIT_MS - 1);
+    expect(result.current.look).toBe("loading");
+    advance(1);
+    expect(result.current.look).toBe("partialLoading");
+    expect(figure(result.current)).toBe("642.22");
+  });
+
+  it("shimmers again when an account switch clears a failed tokens part", () => {
+    setPositions();
+    act(() => {
+      useBalancesStore.setState({
+        error: "Network error",
+        errorKey: balancesKeyFor(PK_A, NETWORKS.PUBLIC),
+      });
+    });
+    const { result } = renderTotal();
+    expect(result.current.look).toBe("partial");
+
+    act(() => {
+      clearAccountData({ keepAccountsFiatTotals: true });
+    });
+
+    expect(result.current.look).toBe("loading");
+  });
+
   it("counts flags still loading as positions not in, never as a tokens-only total", () => {
     setFlags({ isInitialized: false, positions_enabled: false });
     setTokens();
@@ -310,6 +354,10 @@ describe("useTotalBalance", () => {
         errorKey: balancesKeyFor(PK_A, NETWORKS.TESTNET),
       });
     });
+    // The tokens part left for loading, as when the data is cleared: it
+    // waits again before showing the positions alone.
+    expect(result.current.look).toBe("loading");
+    advance(HOME_TOTAL_PARTIAL_WAIT_MS);
     expect(result.current.reasons).toEqual(["tokens_loading"]);
 
     setTokens();
