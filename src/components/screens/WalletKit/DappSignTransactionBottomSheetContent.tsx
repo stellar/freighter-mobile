@@ -29,7 +29,7 @@ import { useTransactionBalanceListItems } from "hooks/blockaid/useTransactionBal
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
 import { useStateChangeGroups } from "hooks/useStateChangeGroups";
-import React, { useMemo, useRef } from "react";
+import React, { useLayoutEffect, useMemo, useRef } from "react";
 import { View } from "react-native";
 import { StateChangesViewState } from "services/simulateStateChanges/types";
 
@@ -57,6 +57,8 @@ interface DappSignTransactionBottomSheetContentProps {
   onDetailsRenderError?: () => void;
   /** Set when the sheet scrolls, to pin the header and the buttons. */
   pinnedSlots?: PinnedSlots;
+  /** Reports whether the request's state changes are still loading. */
+  onStateChangesLoadingChange?: (isLoading: boolean) => void;
 }
 
 const formatFeeAmount = (feeXlm?: string | number) => {
@@ -104,6 +106,7 @@ export const DappSignTransactionBottomSheetContent: React.FC<
   isUndisplayable,
   onDetailsRenderError,
   pinnedSlots,
+  onStateChangesLoadingChange,
 }) => {
   const { themeColors } = useColors();
   const { t } = useAppTranslation();
@@ -120,6 +123,14 @@ export const DappSignTransactionBottomSheetContent: React.FC<
     network: networkDetails.network,
   });
   const hasStateChanges = stateChanges.isEnabled;
+  const isStateChangesLoading = hasStateChanges && stateChanges.isLoading;
+
+  // Confirm waits for the state changes, on every path that can approve.
+  useLayoutEffect(() => {
+    onStateChangesLoadingChange?.(isStateChangesLoading);
+
+    return () => onStateChangesLoadingChange?.(false);
+  }, [isStateChangesLoading, onStateChangesLoadingChange]);
 
   const transactionBalanceListItems = useTransactionBalanceListItems(
     hasStateChanges ? undefined : transactionScanResult,
@@ -348,7 +359,7 @@ export const DappSignTransactionBottomSheetContent: React.FC<
               isSigning={isSigning}
               isValidatingMemo={isValidatingMemo}
               isMemoMissing={isMemoMissing}
-              isConfirmDisabled={hasStateChanges && stateChanges.isLoading}
+              isConfirmDisabled={isStateChangesLoading}
               onCancelRequest={onCancelRequest}
               onConfirm={onConfirm}
             />

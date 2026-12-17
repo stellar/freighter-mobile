@@ -252,6 +252,35 @@ describe("the transaction sheet", () => {
     expect(mockButtonsProps?.isConfirmDisabled).toBe(false);
   });
 
+  it("reports whether the state changes are loading", () => {
+    const onStateChangesLoadingChange = jest.fn();
+    mockUseStateChangeGroups.mockReturnValue(
+      enabled({ state: StateChangesViewState.LOADING, isLoading: true }),
+    );
+    const { rerender, unmount } = renderTransaction({
+      onStateChangesLoadingChange,
+    });
+    expect(onStateChangesLoadingChange).toHaveBeenLastCalledWith(true);
+
+    mockUseStateChangeGroups.mockReturnValue(enabled());
+    rerender(
+      <DappSignTransactionBottomSheetContent
+        requestEvent={request(StellarRpcMethods.SIGN_XDR, { xdr: "AAAA" })}
+        account={ACCOUNT}
+        networkDetails={TESTNET_NETWORK_DETAILS}
+        onCancelRequest={jest.fn()}
+        onConfirm={jest.fn()}
+        isSigning={false}
+        transactionScanResult={SCAN_RESULT}
+        onStateChangesLoadingChange={onStateChangesLoadingChange}
+      />,
+    );
+    expect(onStateChangesLoadingChange).toHaveBeenLastCalledWith(false);
+
+    unmount();
+    expect(onStateChangesLoadingChange).toHaveBeenLastCalledWith(false);
+  });
+
   it("does not simulate a request that can't be displayed", () => {
     mockUseStateChangeGroups.mockReturnValue(enabled());
 

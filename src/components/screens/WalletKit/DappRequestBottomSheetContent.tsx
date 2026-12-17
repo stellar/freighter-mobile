@@ -38,6 +38,8 @@ interface DappRequestBottomSheetContentProps {
   onDetailsRenderError?: () => void;
   /** Set when the sheet scrolls, to pin the header and the buttons. */
   pinnedSlots?: PinnedSlots;
+  /** Reports whether the request's state changes are still loading. */
+  onStateChangesLoadingChange?: (isLoading: boolean) => void;
 }
 
 /**
