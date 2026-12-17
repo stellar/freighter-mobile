@@ -2,6 +2,7 @@ import { NETWORKS } from "config/constants";
 import { collectiblesKeyFor, useCollectiblesStore } from "ducks/collectibles";
 import {
   retrieveCollectiblesContracts,
+  removeCollectibleFromStorage,
   retrieveHiddenCollectibles,
   transformBackendCollections,
 } from "helpers/collectibles";
@@ -215,5 +216,54 @@ describe("collectibles duck: first-load state", () => {
     await fetchA;
 
     expect(useCollectiblesStore.getState().error).toBeNull();
+  });
+});
+
+describe("collectibles duck: add and remove leave the load error alone", () => {
+  const PARAMS = {
+    publicKey: PK_A,
+    network: NETWORK,
+    contractId: "CCONTRACT",
+    tokenId: "1",
+  };
+
+  beforeEach(async () => {
+    jest.resetAllMocks();
+    resetStore();
+    mockStorage.mockResolvedValue([]);
+    mockHidden.mockResolvedValue([]);
+    mockApi.mockResolvedValue([]);
+    mockTransform.mockResolvedValue([collection("CA")]);
+    await fetchFor(PK_A);
+  });
+
+  it("keeps a loaded list without an error when an add fails", async () => {
+    // The collection isn't in the response, so the add is refused.
+    mockApi.mockResolvedValueOnce([]);
+
+    await expect(
+      useCollectiblesStore.getState().addCollectible(PARAMS),
+    ).rejects.toThrow();
+
+    expect(useCollectiblesStore.getState()).toMatchObject({
+      error: null,
+      hasLoaded: true,
+      isLoading: false,
+      collections: [collection("CA")],
+    });
+  });
+
+  it("keeps a loaded list without an error when a remove fails", async () => {
+    (removeCollectibleFromStorage as jest.Mock).mockRejectedValueOnce(
+      new Error("storage"),
+    );
+
+    await useCollectiblesStore.getState().removeCollectible(PARAMS);
+
+    expect(useCollectiblesStore.getState()).toMatchObject({
+      error: null,
+      hasLoaded: true,
+      isLoading: false,
+    });
   });
 });

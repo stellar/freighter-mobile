@@ -36,10 +36,10 @@ interface PositionsTabProps {
  * `sortPositionsByValue`), ending with a Deposit button as Tokens and
  * Collectibles end with their Add buttons.
  *
- * Unlike those lists it has a real error state: a position is money, so "we
- * could not load this" must never read as "you have none". A failed refresh
- * keeps the last positions on screen (see the store), so the error panel shows
- * only while there is nothing to show.
+ * A position is money, so "we could not load this" must never read as "you
+ * have none": a first load that failed shows the error panel. A failed refresh
+ * keeps the last positions on screen (see the store), so the panel shows only
+ * while there is nothing to show.
  */
 export const PositionsTab: React.FC<PositionsTabProps> = ({
   canDeposit,

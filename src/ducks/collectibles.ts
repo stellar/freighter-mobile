@@ -559,7 +559,7 @@ export const useCollectiblesStore = create<CollectiblesState>((set, get) => ({
     contractId: string;
     tokenId: string;
   }) => {
-    set({ isLoading: true, error: null });
+    set({ isLoading: true });
 
     try {
       // Fetch the single collectible from the API
@@ -622,15 +622,11 @@ export const useCollectiblesStore = create<CollectiblesState>((set, get) => ({
       // Re-fetch collections to include the new collectible
       await get().fetchCollectibles({ publicKey, network });
 
-      set({ isLoading: false, error: null });
+      set({ isLoading: false });
     } catch (error) {
-      set({
-        error:
-          error instanceof Error
-            ? error.message
-            : t("collectibles.errors.failedToAdd"),
-        isLoading: false,
-      });
+      // `error` means only "the list failed to load", which Home shows as a
+      // panel; this failure reaches the caller through the throw.
+      set({ isLoading: false });
 
       throw error;
     }
@@ -671,7 +667,7 @@ export const useCollectiblesStore = create<CollectiblesState>((set, get) => ({
     contractId: string;
     tokenId: string;
   }) => {
-    set({ isLoading: true, error: null });
+    set({ isLoading: true });
 
     try {
       // Remove the collectible from local storage
@@ -685,15 +681,11 @@ export const useCollectiblesStore = create<CollectiblesState>((set, get) => ({
       // Re-fetch collections to reflect the removal
       await get().fetchCollectibles({ publicKey, network });
 
-      set({ isLoading: false, error: null });
+      set({ isLoading: false });
     } catch (error) {
-      set({
-        error:
-          error instanceof Error
-            ? error.message
-            : t("collectibles.errors.failedToRemove"),
-        isLoading: false,
-      });
+      // As in addCollectible, a failed removal doesn't touch `error`.
+      logger.error("removeCollectible", "Error removing collectible:", error);
+      set({ isLoading: false });
     }
   },
 

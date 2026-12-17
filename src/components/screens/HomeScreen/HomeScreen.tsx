@@ -145,7 +145,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     const { balances, isFunded, fetchAccountBalances } = useBalancesStore();
     const fetchCollectibles = useCollectiblesStore((s) => s.fetchCollectibles);
     const isCollectiblesLoading = useCollectiblesStore((s) => s.isLoading);
-    const collectiblesError = useCollectiblesStore((s) => s.error);
     const tabErrors = useHomeTabErrors();
     // Same source the grid renders from, so "empty" here means what the user
     // sees on that tab.
@@ -168,18 +167,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     );
 
     // The collectibles grid carries its own Add Collectible button, funded
-    // or not, wherever it shows no collectibles: in its empty card (Figma
-    // ?node-id=372-11772) and in its error view, which replaces the grid while
-    // a fetch fails, even over collectibles from an earlier fetch. Add
-    // collectible ends a grid with content instead, so the two are never on
-    // screen together. Holding a collectible needs no funded account, so a
+    // or not, in its empty card (Figma ?node-id=372-11772). Add collectible
+    // ends a grid with content instead, so the two are never on screen
+    // together. Holding a collectible needs no funded account, so a
     // grid with content can follow an unfunded tokens tab too.
     // It also goes while collectibles load, a pull to refresh included: the
     // grid then shows a spinner that fills the tab, which would push the
     // button to the bottom of the screen.
     const isCollectiblesGridEmpty = visibleCollectibles.length === 0;
     const showAddCollectibleButton =
-      !isCollectiblesLoading && !isCollectiblesGridEmpty && !collectiblesError;
+      !isCollectiblesLoading && !isCollectiblesGridEmpty;
 
     // Earn needs an allowlisted Blend pool on this network and the
     // `earn_deposit` flag (see `useIsEarnDepositAvailable`).
@@ -585,9 +582,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
             // funded.
             onAddTokenPress={handleAddTokenPress}
             showAddTokenButton={isFunded}
-            // Stands down while the grid's empty card or error view carries
-            // its own button, so the two are never both on screen, and while
-            // the collectibles load.
+            // Stands down while the grid's empty card carries its own button,
+            // so the two are never both on screen, and while the collectibles
+            // load.
             showAddCollectibleButton={showAddCollectibleButton}
             // A tab that never loaded shows its warning panel instead.
             isTokensError={tabErrors.tokens}

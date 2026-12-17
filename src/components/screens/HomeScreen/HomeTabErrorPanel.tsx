@@ -13,7 +13,7 @@ export type HomeErrorTab = "tokens" | "positions" | "collectibles";
 /**
  * Each blurred sample's @1x size in points: the sample (354pt wide) plus the
  * blur's 8pt fade on every side. The image is drawn at this aspect ratio,
- * 16pt wider than the content with -8pt margins, so the sample's visible edge
+ * 16pt wider than the content (a wrapper with -8pt margins), so the sample's visible edge
  * lines up with the notice and the entry button.
  */
 const BLURRED_SAMPLE_SIZE: Record<
@@ -88,18 +88,26 @@ export const HomeTabErrorPanel: React.FC<HomeTabErrorPanelProps> = ({
         body={t(`home.tabError.${tab}.body`)}
         testID={`${testID}-notice`}
       />
-      <Image
-        source={getSampleSource(tab, isLight)}
-        resizeMode="contain"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={{
-          aspectRatio: width / height,
-          marginVertical: -BLUR_FADE,
-          marginHorizontal: -BLUR_FADE,
-        }}
-        testID={`${testID}-sample`}
-      />
+      {/* A static asset's own width and height go in front of the Image's
+          style, so the width is set explicitly here and the image fills the
+          wrapper, which the negative margins widen past the content. */}
+      <View
+        style={{ marginVertical: -BLUR_FADE, marginHorizontal: -BLUR_FADE }}
+        testID={`${testID}-sample-frame`}
+      >
+        <Image
+          source={getSampleSource(tab, isLight)}
+          resizeMode="contain"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={{
+            width: "100%",
+            height: undefined,
+            aspectRatio: width / height,
+          }}
+          testID={`${testID}-sample`}
+        />
+      </View>
       {entryLabel ? (
         <InlineAddButton
           label={entryLabel}

@@ -576,16 +576,7 @@ describe("HomeScreen", () => {
     const renderUnderHeader = (headerHeight?: number) =>
       renderWithProviders(
         <HeaderHeightContext.Provider value={headerHeight}>
-          <HomeScreen
-            navigation={
-              {
-                replace: jest.fn(),
-                navigate: jest.fn(),
-                setOptions: jest.fn(),
-              } as never
-            }
-            route={{} as never}
-          />
+          <HomeScreen {...buildProps()} />
         </HeaderHeightContext.Provider>,
       );
 

@@ -332,7 +332,7 @@ export const TokensCollectiblesTabs: React.FC<Props> = React.memo(
         </View>
 
         {/* flex-1, so the views that fill the space they're given fill the
-            screen below the row: Tokens' loading, error and empty views, and
+            screen below the row: Tokens' loading and empty views, and
             Collectibles' loading spinner. A populated list sizes itself to
             its rows (BalancesList, CollectiblesGrid), which leaves the inline
             Add button right under the last one rather than at the bottom of

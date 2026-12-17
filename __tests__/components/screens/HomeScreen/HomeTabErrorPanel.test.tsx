@@ -73,16 +73,31 @@ describe("HomeTabErrorPanel", () => {
     expect(sample.props.importantForAccessibility).toBe("no-hide-descendants");
   });
 
-  it("sizes the sample at its natural aspect ratio, 16pt wider than the content", () => {
-    renderWithProviders(<HomeTabErrorPanel tab="tokens" />);
+  // Jest can't lay out, so this pins the shape that does: a static asset's own
+  // size goes in front of the Image's style, so the Image must set width and
+  // height itself; its wrapper's negative margins make that width the content
+  // width + 16pt.
+  it.each([
+    ["tokens", 370 / 173],
+    ["positions", 370 / 102],
+    ["collectibles", 370 / 245],
+  ] as const)(
+    "spans the content width + 16pt at the %s sample's aspect ratio",
+    (tab, ratio) => {
+      renderWithProviders(<HomeTabErrorPanel tab={tab} />);
 
-    const style = StyleSheet.flatten(sampleOf("tokens").props.style);
-    expect(style).toMatchObject({
-      aspectRatio: 370 / 173,
-      marginHorizontal: -8,
-      marginVertical: -8,
-    });
-  });
+      const image = StyleSheet.flatten(sampleOf(tab).props.style);
+      expect(image).toMatchObject({ width: "100%", aspectRatio: ratio });
+      expect(image.height).toBeUndefined();
+
+      const frame = StyleSheet.flatten(
+        screen.getByTestId(`home-tab-error-${tab}-sample-frame`, {
+          hidden: true,
+        }).props.style,
+      );
+      expect(frame).toMatchObject({ marginHorizontal: -8, marginVertical: -8 });
+    },
+  );
 
   it("shows a disabled entry button when given a label", () => {
     renderWithProviders(
