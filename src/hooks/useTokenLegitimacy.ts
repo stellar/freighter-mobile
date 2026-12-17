@@ -1,13 +1,13 @@
 import {
   getTokenLegitimacy,
   getTokenScanId,
-  isNativeToken,
   isTokenVerified,
 } from "components/StateChanges/helpers/tokenLegitimacy";
 import { TokenLegitimacy } from "components/StateChanges/types";
-import { NETWORKS } from "config/constants";
+import { NETWORKS, mapNetworkToNetworkDetails } from "config/constants";
 import { useBlockaidTokenScansStore } from "ducks/blockaidTokenScans";
 import { useVerifiedTokensStore } from "ducks/verifiedTokens";
+import { isNativeContract } from "helpers/assetIdentity";
 import { isMainnet } from "helpers/networks";
 import { buildVerifiedTokenIds } from "helpers/verifiedTokenIds";
 import { useEffect, useMemo, useState } from "react";
@@ -42,7 +42,13 @@ export const useTokenLegitimacy = (
   const checkedTokens = useMemo(
     () =>
       isMainnet(network)
-        ? tokens.filter((token) => !isNativeToken(token, network))
+        ? tokens.filter(
+            (token) =>
+              !isNativeContract(
+                token.token_id,
+                mapNetworkToNetworkDetails(network).networkPassphrase,
+              ),
+          )
         : [],
     [tokens, network],
   );

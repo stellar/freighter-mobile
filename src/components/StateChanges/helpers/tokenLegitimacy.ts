@@ -1,42 +1,38 @@
-import { Asset } from "@stellar/stellar-sdk";
 import { TokenLegitimacy } from "components/StateChanges/types";
 import { NETWORKS, mapNetworkToNetworkDetails } from "config/constants";
-import { getNativeContractDetails } from "helpers/soroban";
+import { isNativeContract } from "helpers/assetIdentity";
+import { isSacContractForAsset } from "helpers/balances";
 import { isTokenInVerifiedIds } from "helpers/verifiedTokenIds";
 import { SECURITY_LEVEL_MAP, SecurityLevel } from "services/blockaid/constants";
 import { SimulatedToken } from "services/simulateStateChanges/types";
-
-export const isNativeToken = (
-  token: SimulatedToken,
-  network: NETWORKS,
-): boolean => token.token_id === getNativeContractDetails(network).contract;
 
 /**
  * True when the token is the contract of the classic asset its code and
  * issuer name. A code and issuer that do not lead back to the token's own
  * contract are not trusted.
  */
-const isClassicAsset = (token: SimulatedToken, network: NETWORKS): boolean => {
-  if (!token.code || !token.issuer) return false;
-
-  try {
-    const { networkPassphrase } = mapNetworkToNetworkDetails(network);
-
-    return (
-      new Asset(token.code, token.issuer).contractId(networkPassphrase) ===
-      token.token_id
-    );
-  } catch {
-    return false;
-  }
-};
+const isClassicAsset = (token: SimulatedToken, network: NETWORKS): boolean =>
+  !!token.code &&
+  !!token.issuer &&
+  isSacContractForAsset(
+    `${token.code}:${token.issuer}`,
+    token.token_id,
+    mapNetworkToNetworkDetails(network).networkPassphrase,
+  );
 
 /** The id the token scan knows the token by, or null when it has none. */
 export const getTokenScanId = (
   token: SimulatedToken,
   network: NETWORKS,
 ): string | null => {
-  if (isNativeToken(token, network)) return null;
+  if (
+    isNativeContract(
+      token.token_id,
+      mapNetworkToNetworkDetails(network).networkPassphrase,
+    )
+  ) {
+    return null;
+  }
   if (isClassicAsset(token, network)) return `${token.code}-${token.issuer}`;
 
   const code = token.symbol || token.name;

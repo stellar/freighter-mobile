@@ -1,4 +1,8 @@
 import {
+  getTokenDisplayCode,
+  makeAddressLabel,
+} from "components/StateChanges/helpers/labels";
+import {
   NotPreviewedCall,
   NotPreviewedCallRow,
   OwnAccount,
@@ -42,11 +46,8 @@ export const processCallsNotPreviewed = ({
   ownAccounts,
   t,
 }: ProcessCallsNotPreviewedParams): NotPreviewedCall[] => {
-  const accountNames = new Map(
-    ownAccounts.map((account) => [account.publicKey, account.name]),
-  );
-  const address = (value: string) =>
-    accountNames.get(value) ?? truncateAddress(value);
+  const addressLabel = makeAddressLabel(ownAccounts);
+  const address = (value: string) => addressLabel(value).text;
 
   const tokenRows = (effect: CallEffect, tokenId: string) => {
     const rows: NotPreviewedCallRow[] = [];
@@ -55,7 +56,7 @@ export const processCallsNotPreviewed = ({
     };
 
     const token = tokens.get(tokenId);
-    const code = token && (token.code || token.symbol || token.name);
+    const code = getTokenDisplayCode(token);
     add("stateChanges.notPreviewed.token", code || truncateAddress(tokenId));
 
     // An amount is never shown without the token's decimals.
@@ -64,7 +65,7 @@ export const processCallsNotPreviewed = ({
         "stateChanges.notPreviewed.amount",
         formatTokenForDisplay(
           toWholeUnits(effect.amount, token.decimals),
-          code || "",
+          code,
         ).trim(),
         StateChangeTone.NEGATIVE,
       );
