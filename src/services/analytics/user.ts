@@ -143,10 +143,12 @@ export const identifyUser = async (): Promise<void> => {
       // anonymous. This also clears a random placeholder id that older
       // versions persisted in the SDK storage. Do NOT call amplitude.reset():
       // the device id must stay the same so Amplitude can merge.
-      const amplitudeUserId = isWalletUserId(userId) ? userId : undefined;
-      if (amplitude.getUserId() !== amplitudeUserId) {
-        amplitude.setUserId(amplitudeUserId);
-      }
+      //
+      // Call setUserId every time, and do not compare with
+      // amplitude.getUserId(). Before the async init ends, the getter returns
+      // undefined, but init later restores the saved id. The SDK queues
+      // setUserId until init ends, so a queued clear wins.
+      amplitude.setUserId(isWalletUserId(userId) ? userId : undefined);
 
       // The store id feeds Sentry, which keeps the per-install id.
       setUserId(userId);
@@ -231,7 +233,9 @@ export const clearWalletUserId = async (): Promise<void> => {
   useAnalyticsStore.getState().setUserId(null);
 
   try {
-    if (isInitialized() && amplitude.getUserId() !== undefined) {
+    // Unconditional: the getter can return undefined before the async init
+    // ends (see identifyUser). The SDK queues the call until init ends.
+    if (isInitialized()) {
       amplitude.setUserId(undefined);
     }
   } catch (amplitudeError) {

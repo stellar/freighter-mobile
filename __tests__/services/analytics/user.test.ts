@@ -70,7 +70,10 @@ describe("analytics user identity", () => {
 
       await identifyUser();
 
-      expect(amplitude.setUserId).not.toHaveBeenCalled();
+      // A clear, never the random id. The clear is sent every time because
+      // the SDK getter is undefined until the async init ends.
+      expect(amplitude.setUserId).toHaveBeenCalledTimes(1);
+      expect(amplitude.setUserId).toHaveBeenCalledWith(undefined);
       // The random id is still created and stored for Sentry.
       expect(mockSetItem).toHaveBeenCalledWith(
         STORAGE_KEYS.METRICS_USER_ID,
@@ -91,6 +94,17 @@ describe("analytics user identity", () => {
       expect(amplitude.setUserId).toHaveBeenCalledTimes(1);
       expect(amplitude.setUserId).toHaveBeenCalledWith(undefined);
       expect(mockStoreState.setUserId).toHaveBeenCalledWith(NUMERIC_ID);
+    });
+
+    it("clears a saved numeric id even when the SDK getter is not ready yet", async () => {
+      mockGetItem.mockResolvedValue(NUMERIC_ID);
+      // Before the async init ends, the SDK getter returns undefined.
+      mockSdkUserId = undefined;
+      const { identifyUser } = loadUser();
+
+      await identifyUser();
+
+      expect(amplitude.setUserId).toHaveBeenCalledWith(undefined);
     });
 
     it("sends the stored wallet id", async () => {
