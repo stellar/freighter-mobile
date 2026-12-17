@@ -12,10 +12,27 @@ import { isInitialized } from "services/analytics/core";
 // Fallback user ID for when AsyncStorage fails persistently
 let sessionUserId: string | null = null;
 
-// The wallet id that onboarding adopted in this session (adoptWalletUserId).
-// It takes precedence over storage, so a failed write cannot put back a
-// stale id or a random id for the rest of the session.
-let adoptedWalletUserId: string | null = null;
+// The id for the rest of the session, set by adoptWalletUserId (the wallet
+// id) or by a clearWalletUserId whose storage removal failed (a fresh
+// session id). It takes precedence over storage, so a failed write or a
+// failed removal cannot put back a stale or erased id.
+let sessionOverrideUserId: string | null = null;
+
+// Goes up on each adopt and clear. A getUserId or identifyUser call that
+// started before an adopt or a clear sees the change and does not apply
+// its stale result.
+let identityGeneration = 0;
+
+/** The current identity generation. reconcile passes it to adopt. */
+export const getIdentityGeneration = (): number => identityGeneration;
+
+// Runs adopt and clear one at a time, so their storage writes cannot
+// interleave (for example, an adopt write that lands after a clear).
+let identityQueue: Promise<void> = Promise.resolve();
+const runExclusive = (task: () => Promise<void>): Promise<void> => {
+  identityQueue = identityQueue.then(task, task);
+  return identityQueue;
+};
 
 /**
  * The wallet-level analytics user id is the lowercase hex auth public key
@@ -38,20 +55,29 @@ const generateRandomUserId = (): string =>
 /**
  * Gets the persisted user ID (the wallet id after the first unlock, else a
  * random per-install id) with fallback strategy:
- * 0. Use the wallet id that onboarding adopted in this session, if any
+ * 0. Use the session override id (adopted wallet id), if any
  * 1. Try to get from AsyncStorage
  * 2. Generate new one and store it
  * 3. Use session-only ID if storage fails
  */
 export const getUserId = async (): Promise<string> => {
-  if (adoptedWalletUserId) {
-    sessionUserId = adoptedWalletUserId;
+  if (sessionOverrideUserId) {
+    sessionUserId = sessionOverrideUserId;
 
-    return adoptedWalletUserId;
+    return sessionOverrideUserId;
   }
+
+  const generation = identityGeneration;
 
   try {
     const storedId = await AsyncStorage.getItem(STORAGE_KEYS.METRICS_USER_ID);
+
+    // An adopt or a clear ran while the read was pending. Prefer its result.
+    if (sessionOverrideUserId) {
+      sessionUserId = sessionOverrideUserId;
+
+      return sessionOverrideUserId;
+    }
 
     if (storedId) {
       sessionUserId = storedId;
@@ -60,6 +86,13 @@ export const getUserId = async (): Promise<string> => {
     }
 
     const newId = generateRandomUserId();
+
+    // Do not write a random id over an id that an adopt wrote meanwhile.
+    if (generation !== identityGeneration) {
+      sessionUserId = newId;
+
+      return newId;
+    }
 
     try {
       await AsyncStorage.setItem(STORAGE_KEYS.METRICS_USER_ID, newId);
@@ -128,8 +161,16 @@ export const identifyUser = async (): Promise<void> => {
     return;
   }
 
+  const generation = identityGeneration;
+
   try {
     const userId = await getUserId();
+
+    // An adopt or a clear ran while the id was read. That call identifies
+    // with the newer id, so do not apply this stale one.
+    if (generation !== identityGeneration) {
+      return;
+    }
 
     // Skip if we already identified this user recently
     if (lastIdentifiedUserId === userId && currentUserId === userId) {
@@ -190,59 +231,79 @@ export const identifyUser = async (): Promise<void> => {
  * Adopts a wallet id as the canonical analytics/Sentry user id: persists it,
  * then sends it to Amplitude (consent-gated in identifyUser). Onboarding
  * calls this as soon as the new wallet exists, before `onboarding.completed`,
- * so onboarding and post-onboarding events share one Amplitude user. Never
- * throws.
+ * so onboarding and post-onboarding events share one Amplitude user. The
+ * unlock reconcile calls it too, with `expectedGeneration`: if an adopt or a
+ * clear ran after the reconcile started, the reconcile result is stale and is
+ * dropped (for example, a wipe during the reconcile). Never throws.
  */
-export const adoptWalletUserId = async (
+export const adoptWalletUserId = (
   walletUserId: string,
-): Promise<void> => {
-  try {
-    await AsyncStorage.setItem(STORAGE_KEYS.METRICS_USER_ID, walletUserId);
-  } catch (setError) {
-    logger.warn(
-      DEBUG_CONFIG.LOG_PREFIX,
-      "Failed to persist wallet user ID; identifying for this session only",
-      setError,
-    );
-  }
-  adoptedWalletUserId = walletUserId;
-  sessionUserId = walletUserId;
+  { expectedGeneration }: { expectedGeneration?: number } = {},
+): Promise<void> =>
+  runExclusive(async () => {
+    if (
+      expectedGeneration !== undefined &&
+      expectedGeneration !== identityGeneration
+    ) {
+      return;
+    }
 
-  await identifyUser();
-};
+    identityGeneration += 1;
+    sessionOverrideUserId = walletUserId;
+    sessionUserId = walletUserId;
+
+    try {
+      await AsyncStorage.setItem(STORAGE_KEYS.METRICS_USER_ID, walletUserId);
+    } catch (setError) {
+      logger.warn(
+        DEBUG_CONFIG.LOG_PREFIX,
+        "Failed to persist wallet user ID; identifying for this session only",
+        setError,
+      );
+    }
+
+    await identifyUser();
+  });
 
 /**
  * Forgets the wallet id when the wallet is wiped, so the next wallet's
  * onboarding is not sent under the erased wallet's Amplitude user. Clears
  * only the user id. It does not call amplitude.reset(), so the device id
- * stays the same. Never throws.
+ * stays the same. An identify or a reconcile that is still in flight does
+ * not put the erased id back (see identityGeneration). Never throws.
  */
-export const clearWalletUserId = async (): Promise<void> => {
-  try {
-    await AsyncStorage.removeItem(STORAGE_KEYS.METRICS_USER_ID);
-  } catch (removeError) {
-    logger.warn(
-      DEBUG_CONFIG.LOG_PREFIX,
-      "Failed to remove wallet user ID",
-      removeError,
-    );
-  }
-  adoptedWalletUserId = null;
-  sessionUserId = null;
-  lastIdentifiedUserId = null;
-  useAnalyticsStore.getState().setUserId(null);
+export const clearWalletUserId = (): Promise<void> =>
+  runExclusive(async () => {
+    identityGeneration += 1;
+    sessionOverrideUserId = null;
+    sessionUserId = null;
+    lastIdentifiedUserId = null;
+    useAnalyticsStore.getState().setUserId(null);
 
-  try {
-    // Unconditional: the getter can return undefined before the async init
-    // ends (see identifyUser). The SDK queues the call until init ends.
-    if (isInitialized()) {
-      amplitude.setUserId(undefined);
+    try {
+      // Unconditional: the getter can return undefined before the async init
+      // ends (see identifyUser). The SDK queues the call until init ends.
+      if (isInitialized()) {
+        amplitude.setUserId(undefined);
+      }
+    } catch (amplitudeError) {
+      logger.warn(
+        DEBUG_CONFIG.LOG_PREFIX,
+        "Failed to clear the Amplitude user ID",
+        amplitudeError,
+      );
     }
-  } catch (amplitudeError) {
-    logger.warn(
-      DEBUG_CONFIG.LOG_PREFIX,
-      "Failed to clear the Amplitude user ID",
-      amplitudeError,
-    );
-  }
-};
+
+    try {
+      await AsyncStorage.removeItem(STORAGE_KEYS.METRICS_USER_ID);
+    } catch (removeError) {
+      // The erased wallet id is still in storage. Use a fresh session id, so
+      // later reads in this session do not restore the erased id.
+      sessionOverrideUserId = generateRandomUserId();
+      logger.warn(
+        DEBUG_CONFIG.LOG_PREFIX,
+        "Failed to remove wallet user ID; using a session-only ID",
+        removeError,
+      );
+    }
+  });

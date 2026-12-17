@@ -279,6 +279,7 @@ jest.mock("services/analytics", () => ({
     identifyUser: jest.fn(),
     adoptWalletUserId: jest.fn(() => Promise.resolve()),
     clearWalletUserId: jest.fn(() => Promise.resolve()),
+    getIdentityGeneration: jest.fn(() => 0),
     trackReAuthSuccess: jest.fn(),
     trackReAuthFail: jest.fn(),
     trackAccountScreenImportAccountFail: jest.fn(),
@@ -326,6 +327,7 @@ jest.mock("services/analytics/user", () => ({
   identifyUser: jest.fn(),
   adoptWalletUserId: jest.fn(() => Promise.resolve()),
   clearWalletUserId: jest.fn(() => Promise.resolve()),
+  getIdentityGeneration: jest.fn(() => 0),
   isWalletUserId: jest.fn((id) => !!id && /^[0-9a-f]{64}$/.test(id)),
   getUserId: jest.fn(() => Promise.resolve("test-user-id")),
 }));

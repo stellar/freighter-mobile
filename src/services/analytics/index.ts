@@ -62,6 +62,7 @@ import {
 import {
   adoptWalletUserId,
   clearWalletUserId,
+  getIdentityGeneration,
   identifyUser,
 } from "services/analytics/user";
 
@@ -75,6 +76,7 @@ export interface AnalyticsInstance {
   readonly identifyUser: typeof identifyUser;
   readonly adoptWalletUserId: typeof adoptWalletUserId;
   readonly clearWalletUserId: typeof clearWalletUserId;
+  readonly getIdentityGeneration: typeof getIdentityGeneration;
 
   // Authentication analytics
   readonly trackReAuthSuccess: typeof trackReAuthSuccess;
@@ -171,6 +173,7 @@ export const analytics: AnalyticsInstance = {
   identifyUser,
   adoptWalletUserId,
   clearWalletUserId,
+  getIdentityGeneration,
   trackReAuthSuccess,
   trackReAuthFail,
   trackSignedTransaction,

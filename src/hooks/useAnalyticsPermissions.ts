@@ -354,6 +354,21 @@ export const useAnalyticsPermissions = ({
     }
   }, [authStatus]);
 
+  // Identify again when analytics turns on after launch (the Android settings
+  // toggle, or ATT consent granted later on iOS). identifyUser does nothing
+  // while analytics is off, so an onboarding that ran with analytics off left
+  // the wallet id unsent. Only the off-to-on change triggers this: the launch
+  // path above already identifies once init has run.
+  const wasEnabledRef = useRef(isEnabled);
+  useEffect(() => {
+    const wasEnabled = wasEnabledRef.current;
+    wasEnabledRef.current = isEnabled;
+    if (isEnabled && !wasEnabled) {
+      // identifyUser never throws and bails until analytics is initialized.
+      analytics.identifyUser();
+    }
+  }, [isEnabled]);
+
   return {
     isTrackingEnabled: isEnabled,
     isAttRequested,
