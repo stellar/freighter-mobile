@@ -647,13 +647,43 @@ describe("accountsFiatTotals duck", () => {
       ).toBeUndefined();
     });
 
-    it("writes a partialLoading figure", () => {
+    it("writes a partialLoading figure when the row has none", () => {
       sync(totalOf("partialLoading", "795.10", ["positions_loading"]));
 
       expect(useAccountsFiatTotalsStore.getState().fiatTotals[PK_1]).toEqual({
         label: "$795.10",
         hasError: false,
       });
+    });
+
+    it("keeps the row's total while an account switch clears the balances", () => {
+      // Settled total: tokens $7.61 + positions $7.05.
+      sync(totalOf("complete", "14.66"));
+
+      // The switch clears the balances while the account is still active, so
+      // the total is the positions alone, with the tokens loading.
+      sync(totalOf("partialLoading", "7.05", ["tokens_loading"]));
+
+      expect(useAccountsFiatTotalsStore.getState().fiatTotals[PK_1]).toEqual({
+        label: "$14.66",
+        hasError: false,
+      });
+    });
+
+    it("keeps the row's total while positions update after a deposit", () => {
+      sync(totalOf("complete", "14.66"));
+
+      sync(totalOf("partialLoading", "24.66", ["positions_updating"]));
+
+      expect(
+        useAccountsFiatTotalsStore.getState().fiatTotals[PK_1]?.label,
+      ).toBe("$14.66");
+
+      sync(totalOf("complete", "24.66"));
+
+      expect(
+        useAccountsFiatTotalsStore.getState().fiatTotals[PK_1]?.label,
+      ).toBe("$24.66");
     });
 
     it("writes an unknown total as the placeholder, flagged for a retry", () => {

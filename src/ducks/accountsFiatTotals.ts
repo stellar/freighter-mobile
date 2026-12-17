@@ -506,12 +506,19 @@ export const useAccountsFiatTotalsStore = create<AccountsFiatTotalsState>(
           return;
         }
 
+        const current = get().fiatTotals[publicKey];
+
         // No figure yet while still loading (`loading`, or `partialLoading`
         // with nothing countable): the row keeps shimmering rather than
-        // taking a placeholder.
+        // taking a placeholder. A `partialLoading` figure is part of the
+        // whole, so it only fills a row that has nothing yet: an account
+        // switch clears the balances while the old account is still active
+        // (its total drops to the positions alone), and positions trail a
+        // deposit, and neither may overwrite the row's last settled value.
         if (
           total.look === "loading" ||
-          (total.look === "partialLoading" && total.totalUsd === null)
+          (total.look === "partialLoading" &&
+            (total.totalUsd === null || current != null))
         ) {
           return;
         }
@@ -520,7 +527,6 @@ export const useAccountsFiatTotalsStore = create<AccountsFiatTotalsState>(
         // account's row can't disagree with the figure shown above it.
         const label = getAccountTotalLabel(total);
         const hasError = hasFailedReason(total);
-        const current = get().fiatTotals[publicKey];
 
         if (current?.label === label && current.hasError === hasError) {
           return;

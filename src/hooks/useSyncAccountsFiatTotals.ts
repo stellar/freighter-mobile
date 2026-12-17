@@ -21,7 +21,10 @@ interface UseSyncAccountsFiatTotalsParams {
  *
  * `useTotalBalance` reports "loading" for a snapshot that belongs to another
  * account or network, and the store writes nothing for it, so an account
- * switch never lands the old account's total under the new key.
+ * switch never lands the old account's total under the new key. The switch
+ * clears the balances before the new account is active, so the old account's
+ * total briefly drops to its positions alone ("partialLoading"); the store
+ * keeps a row's settled value through that look.
  */
 export const useSyncAccountsFiatTotals = ({
   publicKey,
