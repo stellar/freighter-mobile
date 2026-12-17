@@ -14,8 +14,9 @@ export interface PoolPositionSummary {
   /** The pool's total value to this account. Null when unpriced. */
   totalUsd: number | null;
   /**
-   * Lifetime interest across every supplied token. Null if ANY row is
-   * unpriced: a partial sum would understate the figure while looking whole.
+   * Interest held across every supplied token (on what is still supplied,
+   * not a lifetime total). Null if ANY row is unpriced: a partial sum would
+   * understate the figure while looking whole.
    */
   interestUsd: number | null;
   /** Interest's share of principal (0.0254 = 2.54%); null when underivable. */
@@ -140,9 +141,11 @@ export interface PositionSummary {
  * both would show the same interest twice. The payload has no principal, so
  * it is the balance less the interest.
  *
- * The interest is lifetime, though: it survives a full exit, so after a
- * withdrawal it can exceed what's left. That is a real payload state, so it
- * reads as no principal ("0" tokens, unknown USD) rather than a negative one.
+ * The interest is on what is still supplied, so it should not exceed the
+ * balance. Positions the backend indexed before wallet-backend#856 keep their
+ * old lifetime interest until it rebuilds its Blend state, and that can
+ * exceed what's left; such a row reads as no principal ("0" tokens, unknown
+ * USD) rather than a negative one.
  */
 const toDepositFigures = (
   row: BlendSupplyPosition,
