@@ -66,6 +66,20 @@
     "account": {
       "imported": "Imported"
     },
+    "tabError": {
+      "tokens": {
+        "title": "Unable to load tokens",
+        "body": "Your tokens will update automatically once available."
+      },
+      "positions": {
+        "title": "Unable to load positions",
+        "body": "Your positions will update automatically once available."
+      },
+      "collectibles": {
+        "title": "Unable to load collectibles",
+        "body": "Your collectibles will update automatically once available."
+      }
+    },
     "totalInfo": {
       "title": "Balance information",
       "intro": "The total balance may be incomplete or inaccurate for the following reasons:",
@@ -1674,10 +1688,6 @@
   },
   "positions": {
     "tab": "Positions",
-    "error": {
-      "title": "Failed to fetch your positions.",
-      "description": "Your positions could not be fetched at this time."
-    },
     "empty": {
       "title": "Start earning",
       "description": "Put your tokens to work and earn rewards while keeping track of your positions.",

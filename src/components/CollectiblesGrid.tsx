@@ -3,8 +3,7 @@ import { DefaultListFooter } from "components/DefaultListFooter";
 import { EmptyState } from "components/EmptyState";
 import Spinner from "components/Spinner";
 import { Button } from "components/sds/Button";
-import { Text } from "components/sds/Typography";
-import { DEFAULT_PADDING, DEFAULT_REFRESH_DELAY } from "config/constants";
+import { DEFAULT_REFRESH_DELAY } from "config/constants";
 import { useAuthenticationStore } from "ducks/auth";
 import { Collection, useCollectiblesStore } from "ducks/collectibles";
 import { pxValue } from "helpers/dimensions";
@@ -30,8 +29,8 @@ interface CollectiblesGridProps {
   /** Whether to disable internal scrolling (for use in parent ScrollView) */
   disableInnerScrolling?: boolean;
   /**
-   * Press handler for the Add Collectible button in the empty card and the
-   * error view. The button only renders when one is provided.
+   * Press handler for the Add Collectible button in the empty card. The
+   * button only renders when one is provided.
    */
   onAddCollectiblePress?: () => void;
 }
@@ -79,7 +78,7 @@ export const CollectiblesGrid: React.FC<CollectiblesGridProps> = React.memo(
     const { themeColors } = useColors();
     const { account } = useGetActiveAccount();
     const { network } = useAuthenticationStore();
-    const { isLoading, error, fetchCollectibles } = useCollectiblesStore();
+    const { isLoading, fetchCollectibles } = useCollectiblesStore();
 
     // Hidden collectibles live in the Add collectible screen's sheet instead
     const { visibleCollectibles: filteredCollections } =
@@ -131,9 +130,7 @@ export const CollectiblesGrid: React.FC<CollectiblesGridProps> = React.memo(
     }
 
     // Figma puts it in the empty card (?node-id=372-11772), funded or not,
-    // the same pill as the tokens card's Add XLM. The error view shares it: an
-    // error replaces the empty card, so leaving it out there would strand the
-    // tab with no way to add anything while a fetch is failing.
+    // the same pill as the tokens card's Add XLM.
     const addCollectibleCta = onAddCollectiblePress ? (
       <Button
         secondary
@@ -145,27 +142,9 @@ export const CollectiblesGrid: React.FC<CollectiblesGridProps> = React.memo(
       </Button>
     ) : null;
 
-    // The error and empty views are as tall as their content, so Home's inline
-    // Add collectible button follows them instead of sitting at the bottom of
-    // the screen. Only the spinner fills the space, to sit centred in it.
-    const renderErrorView = () => (
-      <View>
-        <View
-          className="pt-4"
-          style={{ paddingHorizontal: pxValue(DEFAULT_PADDING) }}
-        >
-          <Text md secondary>
-            {t("collectiblesGrid.error")}
-          </Text>
-        </View>
-        {/* The error view keeps its own layout; only its button follows the
-        empty card's. */}
-        {addCollectibleCta ? (
-          <View className="mt-6 items-center">{addCollectibleCta}</View>
-        ) : null}
-      </View>
-    );
-
+    // The empty view is as tall as its content, so Home's inline Add
+    // collectible button follows it instead of sitting at the bottom of the
+    // screen. Only the spinner fills the space, to sit centred in it.
     const renderEmptyView = () => (
       <View>
         <EmptyState
@@ -186,10 +165,6 @@ export const CollectiblesGrid: React.FC<CollectiblesGridProps> = React.memo(
 
     // When inner scrolling is disabled, render collections directly without FlatList
     if (disableInnerScrolling) {
-      if (error) {
-        return renderErrorView();
-      }
-
       if (!filteredCollections.length) {
         return renderEmptyView();
       }
@@ -197,8 +172,8 @@ export const CollectiblesGrid: React.FC<CollectiblesGridProps> = React.memo(
       // A gap, not a margin on each collection: Figma leaves none after the
       // last one. No flex either: the container is as tall as its collections,
       // so what follows (Home's inline Add collectible button) sits under the
-      // last one. The empty and error views are as tall as their content too;
-      // only the loading spinner fills the space, to sit centred in it.
+      // last one. The empty view is as tall as its content too; only the
+      // loading spinner fills the space, to sit centred in it.
       return (
         <View className="gap-[16px]">
           {filteredCollections.map((collection) =>
@@ -225,7 +200,7 @@ export const CollectiblesGrid: React.FC<CollectiblesGridProps> = React.memo(
           />
         }
         ListFooterComponent={DefaultListFooter}
-        ListEmptyComponent={error ? renderErrorView() : renderEmptyView()}
+        ListEmptyComponent={renderEmptyView()}
       />
     );
   },

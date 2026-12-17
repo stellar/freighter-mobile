@@ -81,6 +81,21 @@ describe("useBalancesList", () => {
     ]);
   });
 
+  // The duck holds `error` only while nothing ever loaded for the account, so
+  // a retry in flight keeps the failure on screen instead of dropping it.
+  it("returns the error while a retry is loading", () => {
+    mockBalancesState = {
+      ...mockBalancesState,
+      isLoading: true,
+      error: "Failed to fetch balances",
+    };
+
+    const { result } = renderList();
+
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.error).toBe("Failed to fetch balances");
+  });
+
   it("applies the search term after the hidden filter", () => {
     const { result } = renderList({ searchTerm: "kale" });
 

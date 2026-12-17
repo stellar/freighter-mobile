@@ -69,6 +69,7 @@ import { useFilteredCollectibles } from "hooks/useFilteredCollectibles";
 import { useFloatingTabBarClearance } from "hooks/useFloatingTabBarClearance";
 import useGetActiveAccount from "hooks/useGetActiveAccount";
 import { useHomeHeaders } from "hooks/useHomeHeaders";
+import { useHomeTabErrors } from "hooks/useHomeTabErrors";
 import { useScrollUnderHeader } from "hooks/useScrollUnderHeader";
 import { useSyncAccountsFiatTotals } from "hooks/useSyncAccountsFiatTotals";
 import { useTotalBalance } from "hooks/useTotalBalance";
@@ -145,6 +146,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     const fetchCollectibles = useCollectiblesStore((s) => s.fetchCollectibles);
     const isCollectiblesLoading = useCollectiblesStore((s) => s.isLoading);
     const collectiblesError = useCollectiblesStore((s) => s.error);
+    const tabErrors = useHomeTabErrors();
     // Same source the grid renders from, so "empty" here means what the user
     // sees on that tab.
     const { visibleCollectibles } = useFilteredCollectibles();
@@ -587,6 +589,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
             // its own button, so the two are never both on screen, and while
             // the collectibles load.
             showAddCollectibleButton={showAddCollectibleButton}
+            // A tab that never loaded shows its warning panel instead.
+            isTokensError={tabErrors.tokens}
+            isCollectiblesError={tabErrors.collectibles}
           />
         </ScrollView>
 

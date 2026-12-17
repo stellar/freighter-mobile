@@ -35,14 +35,12 @@ const mockFetchCollectibles = jest.fn();
 // Mutable so each test can shape what the grid sees.
 let mockCollections: unknown[] = [];
 let mockIsLoading = false;
-let mockError: string | null = null;
 
 jest.mock("ducks/collectibles", () => ({
   useCollectiblesStore: jest.fn((selector?: (s: unknown) => unknown) => {
     const state = {
       collections: mockCollections,
       isLoading: mockIsLoading,
-      error: mockError,
       fetchCollectibles: mockFetchCollectibles,
     };
     return selector ? selector(state) : state;
@@ -88,7 +86,6 @@ describe("CollectiblesGrid empty card", () => {
     jest.clearAllMocks();
     mockCollections = [];
     mockIsLoading = false;
-    mockError = null;
   });
 
   it("invites the user to collect their first NFT", () => {
@@ -179,44 +176,6 @@ describe("CollectiblesGrid empty card", () => {
       screen.getByTestId("add-collectible-empty-state-button"),
     ).toBeTruthy();
   });
-
-  // An error replaces the empty card, so the error view has to carry the
-  // button or a failing fetch leaves the tab with no way to add anything.
-  it("keeps the button, the same pill, in the error view", () => {
-    mockError = "boom";
-
-    render(
-      <CollectiblesGrid
-        disableInnerScrolling
-        onAddCollectiblePress={jest.fn()}
-      />,
-    );
-
-    expectSecondaryLgPill(
-      screen.getByTestId("add-collectible-empty-state-button"),
-    );
-    expect(screen.queryByTestId("collectibles-empty-state")).toBeNull();
-  });
-
-  it("keeps the button in the error view via the FlatList path too", () => {
-    mockError = "boom";
-
-    render(<CollectiblesGrid onAddCollectiblePress={jest.fn()} />);
-
-    expect(
-      screen.getByTestId("add-collectible-empty-state-button"),
-    ).toBeTruthy();
-  });
-
-  it("shows no button in the error view without a handler", () => {
-    mockError = "boom";
-
-    render(<CollectiblesGrid disableInnerScrolling />);
-
-    expect(
-      screen.queryByTestId("add-collectible-empty-state-button"),
-    ).toBeNull();
-  });
 });
 
 describe("CollectiblesGrid layout", () => {
@@ -249,7 +208,6 @@ describe("CollectiblesGrid layout", () => {
       buildCollection("CC"),
     ];
     mockIsLoading = false;
-    mockError = null;
   });
 
   describe("with collections to show", () => {
@@ -325,7 +283,7 @@ describe("CollectiblesGrid layout", () => {
     });
   });
 
-  // The empty and error views are as tall as their content, so whatever
+  // The empty view is as tall as its content, so whatever
   // follows the grid (Home's inline Add collectible button) sits right under
   // them instead of at the bottom of the screen.
   describe.each([
@@ -336,15 +294,6 @@ describe("CollectiblesGrid layout", () => {
       },
       () => screen.getByTestId("collectibles-empty-state"),
       1,
-    ],
-    [
-      "failed",
-      () => {
-        mockCollections = [];
-        mockError = "boom";
-      },
-      () => screen.getByText("collectiblesGrid.error"),
-      2,
     ],
   ])("while %s", (_name, setup, find, levelsUp) => {
     it("is as tall as its content", () => {

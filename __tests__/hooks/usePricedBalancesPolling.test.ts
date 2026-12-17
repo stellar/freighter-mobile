@@ -1,0 +1,102 @@
+import { renderHook } from "@testing-library/react-hooks";
+import { NETWORKS } from "config/constants";
+import { useBalancesStore } from "ducks/balances";
+import { collectiblesKeyFor, useCollectiblesStore } from "ducks/collectibles";
+import { usePricedBalancesPolling } from "hooks/usePricedBalancesPolling";
+
+const PK = "GDNF5WJ2BEPABVBXCF4C7KZKM3XYXP27VUE3SCGPZA3VXWWZ7OFA3VPM";
+const OTHER_PK = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+
+let mockOnPoll: (() => void) | undefined;
+
+jest.mock("hooks/useFocusedPolling", () => ({
+  useFocusedPolling: ({ onPoll }: { onPoll: () => void }) => {
+    mockOnPoll = onPoll;
+  },
+}));
+
+const mockFetchAccountBalances = jest.fn();
+const mockFetchCollectibles = jest.fn();
+
+const poll = () => {
+  renderHook(() =>
+    usePricedBalancesPolling({ publicKey: PK, network: NETWORKS.PUBLIC }),
+  );
+  mockOnPoll?.();
+};
+
+describe("usePricedBalancesPolling", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockOnPoll = undefined;
+    useBalancesStore.setState({
+      fetchAccountBalances: mockFetchAccountBalances,
+    });
+    useCollectiblesStore.setState({
+      fetchCollectibles: mockFetchCollectibles,
+      error: null,
+      fetchedKey: null,
+      hasLoaded: false,
+      isLoading: false,
+    });
+  });
+
+  it("reads the balances once per poll", () => {
+    poll();
+
+    expect(mockFetchAccountBalances).toHaveBeenCalledTimes(1);
+    expect(mockFetchAccountBalances).toHaveBeenCalledWith({
+      publicKey: PK,
+      network: NETWORKS.PUBLIC,
+    });
+  });
+
+  it("also retries the collectibles when their first read failed for this account", () => {
+    useCollectiblesStore.setState({
+      error: "boom",
+      fetchedKey: collectiblesKeyFor(PK, NETWORKS.PUBLIC),
+    });
+
+    poll();
+
+    expect(mockFetchCollectibles).toHaveBeenCalledTimes(1);
+    expect(mockFetchCollectibles).toHaveBeenCalledWith({
+      publicKey: PK,
+      network: NETWORKS.PUBLIC,
+    });
+  });
+
+  it("leaves the collectibles alone when they loaded", () => {
+    useCollectiblesStore.setState({
+      fetchedKey: collectiblesKeyFor(PK, NETWORKS.PUBLIC),
+      hasLoaded: true,
+    });
+
+    poll();
+
+    expect(mockFetchCollectibles).not.toHaveBeenCalled();
+  });
+
+  it("leaves the collectibles alone when the error belongs to another key", () => {
+    useCollectiblesStore.setState({
+      error: "boom",
+      fetchedKey: collectiblesKeyFor(OTHER_PK, NETWORKS.PUBLIC),
+    });
+
+    poll();
+
+    expect(mockFetchCollectibles).not.toHaveBeenCalled();
+  });
+
+  it("leaves the collectibles alone while a read is in flight", () => {
+    useCollectiblesStore.setState({
+      error: "boom",
+      fetchedKey: collectiblesKeyFor(PK, NETWORKS.PUBLIC),
+      isLoading: true,
+    });
+
+    poll();
+
+    expect(mockFetchCollectibles).not.toHaveBeenCalled();
+  });
+});

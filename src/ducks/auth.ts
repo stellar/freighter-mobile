@@ -1436,6 +1436,8 @@ export function clearAccountData(
     collections: [],
     isLoading: false,
     error: null,
+    fetchedKey: null,
+    hasLoaded: false,
   });
 
   // Clear the wallets-list fiat totals by default, so one wallet lifetime's

@@ -6,7 +6,6 @@ import { EmptyState } from "components/EmptyState";
 import { FriendbotButton } from "components/FriendbotButton";
 import { TokenRowDivider } from "components/TokenRowStyle";
 import { Button } from "components/sds/Button";
-import { Text } from "components/sds/Typography";
 import { NETWORKS, TransactionContext } from "config/constants";
 import {
   ADD_FUNDS_ROUTES,
@@ -76,7 +75,8 @@ interface BalancesListProps {
  * - Shows token balances with corresponding fiat values
  * - Displays 24h price changes with color indicators
  * - Supports pull-to-refresh to update balances and prices
- * - Shows loading, error, and empty states
+ * - Shows loading and empty states (a failed first load is Home's error
+ *   panel, see `HomeTabErrorPanel`)
  *
  * @param {BalancesListProps} props - Component props
  * @returns {JSX.Element} A FlatList of balance items or an empty state message
@@ -114,7 +114,6 @@ export const BalancesList: React.FC<BalancesListProps> = ({
     balanceItems: allBalanceItems,
     scanResults,
     isLoading,
-    error,
     noBalances,
     isRefreshing,
     isFunded,
@@ -156,20 +155,6 @@ export const BalancesList: React.FC<BalancesListProps> = ({
   const isTestNetwork = [NETWORKS.TESTNET, NETWORKS.FUTURENET].includes(
     network,
   );
-
-  // Display error state if there's an error loading balances (same style as
-  // the collectibles grid's error state)
-  if (error) {
-    return (
-      <ListWrapper>
-        <View className="pt-4">
-          <Text md secondary>
-            {t("balancesList.error")}
-          </Text>
-        </View>
-      </ListWrapper>
-    );
-  }
 
   // If no balances and still loading, show the spinner
   if (noBalances && isLoading) {
@@ -257,7 +242,7 @@ export const BalancesList: React.FC<BalancesListProps> = ({
       // A plain View, not ListWrapper's flex: 1: the rows are as tall as they
       // are, so whatever follows the list (Home's inline Add token button)
       // sits under the last row instead of at the bottom of the screen. The
-      // loading, error and empty views keep flex: 1 and fill the screen.
+      // loading and empty views keep flex: 1 and fill the screen.
       <View>
         {balanceItems.map((item, index) => (
           <React.Fragment key={item.id || `balance-${Math.random()}`}>

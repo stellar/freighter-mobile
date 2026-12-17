@@ -66,6 +66,20 @@
     "account": {
       "imported": "Importada"
     },
+    "tabError": {
+      "tokens": {
+        "title": "Não foi possível carregar os tokens",
+        "body": "Seus tokens serão atualizados automaticamente assim que estiverem disponíveis."
+      },
+      "positions": {
+        "title": "Não foi possível carregar as posições",
+        "body": "Suas posições serão atualizadas automaticamente assim que estiverem disponíveis."
+      },
+      "collectibles": {
+        "title": "Não foi possível carregar os colecionáveis",
+        "body": "Seus colecionáveis serão atualizados automaticamente assim que estiverem disponíveis."
+      }
+    },
     "totalInfo": {
       "title": "Informações do saldo",
       "intro": "O saldo total pode estar incompleto ou impreciso pelos seguintes motivos:",
@@ -1674,10 +1688,6 @@
   },
   "positions": {
     "tab": "Posições",
-    "error": {
-      "title": "Falha ao buscar suas posições.",
-      "description": "Suas posições não puderam ser buscadas neste momento."
-    },
     "empty": {
       "title": "Comece a ganhar",
       "description": "Coloque seus tokens para trabalhar e obtenha recompensas enquanto acompanha suas posições.",

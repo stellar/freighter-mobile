@@ -1,6 +1,7 @@
 import { BalancesList } from "components/BalancesList";
 import { CollectiblesGrid } from "components/CollectiblesGrid";
 import { InlineAddButton } from "components/InlineAddButton";
+import { HomeTabErrorPanel } from "components/screens/HomeScreen/HomeTabErrorPanel";
 import { Text } from "components/sds/Typography";
 import {
   DEFAULT_PADDING,
@@ -59,8 +60,8 @@ interface Props {
   balanceRowTestIDPrefix?: string;
   /**
    * Press handler for the collectibles Add action: the Add Collectible
-   * button in the grid's empty card (and error view) and the inline Add
-   * collectible button both call it.
+   * button in the grid's empty card and the inline Add collectible button
+   * both call it.
    */
   onAddCollectiblePress?: () => void;
   /** Press handler for the inline Add token button. */
@@ -75,6 +76,18 @@ interface Props {
    * needs `onAddCollectiblePress`, and stays off by default.
    */
   showAddCollectibleButton?: boolean;
+  /**
+   * The tokens never loaded for this account and network: the warning panel
+   * with a disabled Add token takes the list's place (and the inline button's,
+   * funded or not).
+   */
+  isTokensError?: boolean;
+  /**
+   * The collectibles never loaded for this account and network: the warning
+   * panel with a disabled Add collectible takes the grid's place, and its
+   * inline button's.
+   */
+  isCollectiblesError?: boolean;
 }
 
 /**
@@ -114,6 +127,8 @@ export const TokensCollectiblesTabs: React.FC<Props> = React.memo(
     onAddTokenPress,
     showAddTokenButton = false,
     showAddCollectibleButton = false,
+    isTokensError = false,
+    isCollectiblesError = false,
   }) => {
     const { t } = useAppTranslation();
     const { themeColors } = useColors();
@@ -152,22 +167,31 @@ export const TokensCollectiblesTabs: React.FC<Props> = React.memo(
           className="flex-1 pt-[9px]"
           style={{ paddingHorizontal: pxValue(DEFAULT_PADDING) }}
         >
-          <BalancesList
-            publicKey={publicKey}
-            network={network}
-            onTokenPress={onTokenPress}
-            disableInnerScrolling={disableInnerScrolling}
-            showSpendableAmount={showSpendableAmount}
-            feeContext={feeContext}
-            balanceRowTestIDPrefix={balanceRowTestIDPrefix}
-          />
-          {showAddTokenButton && onAddTokenPress ? (
-            <InlineAddButton
-              label={t("balancesList.addTokenButton")}
-              onPress={onAddTokenPress}
-              testID="home-add-token-button"
+          {isTokensError ? (
+            <HomeTabErrorPanel
+              tab="tokens"
+              entryLabel={t("balancesList.addTokenButton")}
             />
-          ) : null}
+          ) : (
+            <>
+              <BalancesList
+                publicKey={publicKey}
+                network={network}
+                onTokenPress={onTokenPress}
+                disableInnerScrolling={disableInnerScrolling}
+                showSpendableAmount={showSpendableAmount}
+                feeContext={feeContext}
+                balanceRowTestIDPrefix={balanceRowTestIDPrefix}
+              />
+              {showAddTokenButton && onAddTokenPress ? (
+                <InlineAddButton
+                  label={t("balancesList.addTokenButton")}
+                  onPress={onAddTokenPress}
+                  testID="home-add-token-button"
+                />
+              ) : null}
+            </>
+          )}
         </View>
       ),
       [
@@ -180,6 +204,7 @@ export const TokensCollectiblesTabs: React.FC<Props> = React.memo(
         balanceRowTestIDPrefix,
         showAddTokenButton,
         onAddTokenPress,
+        isTokensError,
         t,
       ],
     );
@@ -191,28 +216,37 @@ export const TokensCollectiblesTabs: React.FC<Props> = React.memo(
      * the token list. Unlike the token list the grid gets the full width,
      * because CollectionSection pads its own sides; only the inline Add
      * collectible button below it, 12pt under the last collection, is inset
-     * 24pt, in line with the Add token button.
+     * 24pt, in line with the Add token button. The error panel insets itself.
      */
     const renderCollectiblesContent = useMemo(
       () => (
         <View className="flex-1 pt-[12px]">
-          <CollectiblesGrid
-            onCollectiblePress={onCollectiblePress}
-            disableInnerScrolling={disableInnerScrolling}
-            onAddCollectiblePress={onAddCollectiblePress}
-          />
-          {showAddCollectibleButton && onAddCollectiblePress ? (
-            <View
-              className="mt-[12px]"
-              style={{ paddingHorizontal: pxValue(DEFAULT_PADDING) }}
-            >
-              <InlineAddButton
-                label={t("collectiblesGrid.addCollectibleButton")}
-                onPress={onAddCollectiblePress}
-                testID="home-add-collectible-button"
+          {isCollectiblesError ? (
+            <HomeTabErrorPanel
+              tab="collectibles"
+              entryLabel={t("collectiblesGrid.addCollectibleButton")}
+            />
+          ) : (
+            <>
+              <CollectiblesGrid
+                onCollectiblePress={onCollectiblePress}
+                disableInnerScrolling={disableInnerScrolling}
+                onAddCollectiblePress={onAddCollectiblePress}
               />
-            </View>
-          ) : null}
+              {showAddCollectibleButton && onAddCollectiblePress ? (
+                <View
+                  className="mt-[12px]"
+                  style={{ paddingHorizontal: pxValue(DEFAULT_PADDING) }}
+                >
+                  <InlineAddButton
+                    label={t("collectiblesGrid.addCollectibleButton")}
+                    onPress={onAddCollectiblePress}
+                    testID="home-add-collectible-button"
+                  />
+                </View>
+              ) : null}
+            </>
+          )}
         </View>
       ),
       [
@@ -220,6 +254,7 @@ export const TokensCollectiblesTabs: React.FC<Props> = React.memo(
         disableInnerScrolling,
         onAddCollectiblePress,
         showAddCollectibleButton,
+        isCollectiblesError,
         t,
       ],
     );
@@ -301,8 +336,8 @@ export const TokensCollectiblesTabs: React.FC<Props> = React.memo(
             Collectibles' loading spinner. A populated list sizes itself to
             its rows (BalancesList, CollectiblesGrid), which leaves the inline
             Add button right under the last one rather than at the bottom of
-            the screen. Collectibles' empty and error views are as tall as
-            their content too. */}
+            the screen. Collectibles' empty view and the error panels are as
+            tall as their content too. */}
         {renderContent}
       </View>
     );

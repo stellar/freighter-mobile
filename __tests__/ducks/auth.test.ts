@@ -3085,6 +3085,8 @@ describe("auth duck", () => {
         collections: [],
         isLoading: false,
         error: null,
+        fetchedKey: null,
+        hasLoaded: false,
       });
     });
   });

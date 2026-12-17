@@ -170,18 +170,26 @@ let mockNetwork = "TESTNET";
 let mockIsLoadingBalances = false;
 // Drives the tokens tab's empty state, which decides both tabs' button style.
 let mockIsFunded = true;
+// What the balances duck holds for the tokens tab's error panel.
+let mockBalancesError: string | null = null;
+let mockBalancesErrorKey: string | null = null;
+let mockBalancesLoadedKey: string | null = null;
 
 // Empty by default; a test that needs Send, Swap or Earn enabled holds some.
 let mockBalances: Record<string, unknown> = {};
 
 jest.mock("ducks/balances", () => ({
+  balancesKeyFor: (publicKey: string, network: string) =>
+    `${publicKey}:${network}`,
   useBalancesStore: jest.fn((selector) => {
     const mockState = {
       balances: mockBalances,
       pricedBalances: {},
       isLoading: mockIsLoadingBalances,
       isFunded: mockIsFunded,
-      error: null,
+      error: mockBalancesError,
+      errorKey: mockBalancesErrorKey,
+      loadedKey: mockBalancesLoadedKey,
       fetchAccountBalances: mockFetchAccountBalances,
     };
     return selector ? selector(mockState) : mockState;
@@ -208,13 +216,19 @@ let mockCollections: unknown[] = [];
 // where the CTA mounts — so both need exercising.
 let mockCollectiblesError: string | null = null;
 let mockIsCollectiblesLoading = false;
+let mockCollectiblesFetchedKey: string | null = null;
+let mockCollectiblesHasLoaded = false;
 
 jest.mock("ducks/collectibles", () => ({
+  collectiblesKeyFor: (publicKey: string, network: string) =>
+    `${publicKey}:${network}`,
   useCollectiblesStore: jest.fn((selector) => {
     const mockState = {
       collections: mockCollections,
       isLoading: mockIsCollectiblesLoading,
       error: mockCollectiblesError,
+      fetchedKey: mockCollectiblesFetchedKey,
+      hasLoaded: mockCollectiblesHasLoaded,
       fetchCollectibles: mockFetchCollectibles,
     };
     return selector ? selector(mockState) : mockState;
@@ -416,6 +430,11 @@ describe("HomeScreen", () => {
     mockCollections = [];
     mockCollectiblesError = null;
     mockIsCollectiblesLoading = false;
+    mockCollectiblesFetchedKey = null;
+    mockCollectiblesHasLoaded = false;
+    mockBalancesError = null;
+    mockBalancesErrorKey = null;
+    mockBalancesLoadedKey = null;
     mockBottomInset = 0;
     mockRemoteConfig = defaultMockRemoteConfig();
     mockBalances = {};
@@ -799,6 +818,53 @@ describe("HomeScreen", () => {
     );
   });
 
+  describe("tokens error panel", () => {
+    it("shows while the first balances read failed for the active account", () => {
+      mockBalancesError = "Failed to fetch balances";
+      mockBalancesErrorKey = "test-public-key:TESTNET";
+
+      const { getByTestId, queryByTestId } = renderHomeScreen();
+
+      expect(getByTestId("home-tab-error-tokens")).toBeTruthy();
+      expect(getByTestId("home-tab-error-tokens-entry")).toBeDisabled();
+      expect(queryByTestId("home-add-token-button")).toBeNull();
+    });
+
+    it("clears once a fetch succeeds", () => {
+      mockBalancesError = "Failed to fetch balances";
+      mockBalancesErrorKey = "test-public-key:TESTNET";
+      const { queryByTestId, rerender } = renderHomeScreen();
+      expect(queryByTestId("home-tab-error-tokens")).toBeTruthy();
+
+      mockBalancesError = null;
+      mockBalancesErrorKey = null;
+      mockBalancesLoadedKey = "test-public-key:TESTNET";
+      rerender(
+        <HomeScreen
+          navigation={
+            {
+              replace: jest.fn(),
+              navigate: jest.fn(),
+              setOptions: jest.fn(),
+            } as never
+          }
+          route={{} as never}
+        />,
+      );
+
+      expect(queryByTestId("home-tab-error-tokens")).toBeNull();
+    });
+
+    it("stays away when the error belongs to another account", () => {
+      mockBalancesError = "Failed to fetch balances";
+      mockBalancesErrorKey = "other-public-key:TESTNET";
+
+      const { queryByTestId } = renderHomeScreen();
+
+      expect(queryByTestId("home-tab-error-tokens")).toBeNull();
+    });
+  });
+
   describe("HomeScreen add button style", () => {
     // A collection the grid shows, for the tests that need the grid to have
     // content (Add collectible only follows a grid with content).
@@ -878,25 +944,22 @@ describe("HomeScreen", () => {
       },
     );
 
-    // The error view replaces the grid, so it carries the button, and Add
-    // collectible stands down so the two are never on screen together.
-    it.each([
-      ["nothing", []],
-      ["collectibles from an earlier fetch", [visibleCollection]],
-    ])(
-      "offers the error view's button alone when the fetch fails with %s loaded",
-      (_name, collections) => {
-        mockCollections = collections;
-        mockCollectiblesError = "Error loading collectibles";
+    // A collectibles read that never succeeded for this account and network
+    // shows the panel in place of the grid, with its Add collectible disabled,
+    // so no enabled Add collectible button is on screen.
+    it("shows the collectibles panel and no enabled Add collectible while the first read fails", () => {
+      mockCollectiblesError = "Error loading collectibles";
+      mockCollectiblesFetchedKey = "test-public-key:TESTNET";
 
-        const { getByTestId, queryByTestId } = renderHomeScreen();
+      const { getByTestId, queryByTestId } = renderHomeScreen();
 
-        fireEvent.press(getByTestId("tab-collectibles"));
+      fireEvent.press(getByTestId("tab-collectibles"));
 
-        expect(getByTestId("add-collectible-empty-state-button")).toBeTruthy();
-        expect(queryByTestId("home-add-collectible-button")).toBeNull();
-      },
-    );
+      expect(getByTestId("home-tab-error-collectibles")).toBeTruthy();
+      expect(getByTestId("home-tab-error-collectibles-entry")).toBeDisabled();
+      expect(queryByTestId("add-collectible-empty-state-button")).toBeNull();
+      expect(queryByTestId("home-add-collectible-button")).toBeNull();
+    });
 
     // Hidden items aren't on the visible grid, so it still renders its empty
     // card, which carries the button.

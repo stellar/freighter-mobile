@@ -32,7 +32,11 @@ export interface PositionWarningAlertProps {
    * a line of its own under the body.
    */
   isLinkInline?: boolean;
-  onPress: () => void;
+  /**
+   * What a tap on the alert does. Without it the alert is a plain notice: no
+   * button role and nothing to press.
+   */
+  onPress?: () => void;
   /**
    * On the alert; its icon takes `<testID>-icon`, its body `-body` and its
    * link `-link`.
@@ -46,7 +50,7 @@ export interface PositionWarningAlertProps {
  * optional link, run on from the body in blue or on a line of its own in
  * amber. The whole alert is one button, so a tap anywhere on it, not only on
  * the link, opens what the link names, e.g. the sheet that explains a
- * restricted pool.
+ * restricted pool. Given no `onPress` it is a plain notice instead.
  */
 export const PositionWarningAlert: React.FC<PositionWarningAlertProps> = ({
   title,
@@ -60,20 +64,15 @@ export const PositionWarningAlert: React.FC<PositionWarningAlertProps> = ({
   const { fontScale } = useWindowDimensions();
   const linkTestID = testID ? `${testID}-link` : undefined;
 
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      activeOpacity={0.8}
-      accessibilityRole="button"
-      accessibilityLabel={[title, body, linkText].filter(Boolean).join(" ")}
-      className="w-full gap-[8px] rounded-[16px] px-[16px] py-[12px]"
-      style={{
-        backgroundColor: themeColors.amber[2],
-        borderWidth: 1,
-        borderColor: themeColors.amber[6],
-      }}
-      testID={testID}
-    >
+  const rootStyle = {
+    backgroundColor: themeColors.amber[2],
+    borderWidth: 1,
+    borderColor: themeColors.amber[6],
+  };
+  const rootClassName = "w-full gap-[8px] rounded-[16px] px-[16px] py-[12px]";
+
+  const content = (
+    <>
       <View className="gap-[4px]">
         {/* `items-start` with the icon pushed down to the first line, so a
             title that wraps keeps the icon beside its first line. */}
@@ -129,6 +128,28 @@ export const PositionWarningAlert: React.FC<PositionWarningAlertProps> = ({
           {linkText}
         </Text>
       ) : null}
+    </>
+  );
+
+  if (!onPress) {
+    return (
+      <View className={rootClassName} style={rootStyle} testID={testID}>
+        {content}
+      </View>
+    );
+  }
+
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.8}
+      accessibilityRole="button"
+      accessibilityLabel={[title, body, linkText].filter(Boolean).join(" ")}
+      className={rootClassName}
+      style={rootStyle}
+      testID={testID}
+    >
+      {content}
     </TouchableOpacity>
   );
 };

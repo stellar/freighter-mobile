@@ -143,16 +143,15 @@ export const useBalancesList = ({
     [allBalanceItems, hiddenTokenIds, includeHidden, searchTerm],
   );
 
-  // Only show error if we're not in the initial loading state and there is an error
-  const shouldShowError = !isBalancesLoading && balancesError;
-
+  // The duck holds `error` only while nothing ever loaded for the account, so
+  // it stays through a retry (`isLoading`) instead of flashing away.
   return useMemo(
     () => ({
       balanceItems,
       hiddenBalanceItems,
       scanResults,
       isLoading: isBalancesLoading,
-      error: shouldShowError ? balancesError : null,
+      error: balancesError,
       noBalances,
       isRefreshing,
       isFunded,
@@ -164,7 +163,6 @@ export const useBalancesList = ({
       hiddenBalanceItems,
       scanResults,
       isBalancesLoading,
-      shouldShowError,
       balancesError,
       noBalances,
       isRefreshing,

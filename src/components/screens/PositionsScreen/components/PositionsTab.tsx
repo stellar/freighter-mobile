@@ -1,12 +1,12 @@
 import { InlineAddButton } from "components/InlineAddButton";
 import { isPoolFrozen } from "components/screens/EarnScreen/helpers/poolStatus";
+import { HomeTabErrorPanel } from "components/screens/HomeScreen/HomeTabErrorPanel";
 import { PoolPositionCard } from "components/screens/PositionsScreen/components/PoolPositionCard";
 import { PositionsEmptyState } from "components/screens/PositionsScreen/components/PositionsEmptyState";
 import { projectAnnualEarnings } from "components/screens/PositionsScreen/helpers/earnProjection";
 import { sortPositionsByValue } from "components/screens/PositionsScreen/helpers/positionSummaries";
 import { useAccountPositions } from "components/screens/PositionsScreen/hooks/useAccountPositions";
 import { useCatalogPools } from "components/screens/PositionsScreen/hooks/useCatalogPool";
-import { Notification } from "components/sds/Notification";
 import { BlendPoolPosition } from "config/blendTypes";
 import { DEFAULT_PADDING, mapNetworkToNetworkDetails } from "config/constants";
 import { useAuthenticationStore } from "ducks/auth";
@@ -38,8 +38,8 @@ interface PositionsTabProps {
  *
  * Unlike those lists it has a real error state: a position is money, so "we
  * could not load this" must never read as "you have none". A failed refresh
- * keeps the last positions on screen (see the store), so the error shows only
- * while there is nothing to show.
+ * keeps the last positions on screen (see the store), so the error panel shows
+ * only while there is nothing to show.
  */
 export const PositionsTab: React.FC<PositionsTabProps> = ({
   canDeposit,
@@ -78,10 +78,9 @@ export const PositionsTab: React.FC<PositionsTabProps> = ({
   if (error) {
     return (
       <View className="pt-[8px]" style={sidePadding}>
-        <Notification
-          variant="error"
-          title={t("positions.error.title")}
-          message={t("positions.error.description")}
+        <HomeTabErrorPanel
+          tab="positions"
+          entryLabel={canDeposit ? t("positions.deposit") : undefined}
         />
       </View>
     );
