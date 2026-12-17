@@ -82,6 +82,7 @@
     },
     "totalInfo": {
       "title": "Informações do saldo",
+      "accessibilityLabel": "{{amount}}, Informações do saldo",
       "intro": "O saldo total pode estar incompleto ou impreciso pelos seguintes motivos:",
       "reasons": {
         "positionsLoading": "Suas posições ainda estão carregando.",

@@ -82,6 +82,7 @@
     },
     "totalInfo": {
       "title": "Balance information",
+      "accessibilityLabel": "{{amount}}, Balance information",
       "intro": "The total balance may be incomplete or inaccurate for the following reasons:",
       "reasons": {
         "positionsLoading": "Your positions are still loading.",

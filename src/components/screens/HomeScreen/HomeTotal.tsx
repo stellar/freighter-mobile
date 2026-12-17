@@ -154,7 +154,9 @@ export const HomeTotal: React.FC<HomeTotalProps> = React.memo(
           testID="home-total-button"
           onPress={onInfoPress}
           accessibilityRole="button"
-          accessibilityLabel={`${amountText}, ${t("home.totalInfo.title")}`}
+          accessibilityLabel={t("home.totalInfo.accessibilityLabel", {
+            amount: amountText,
+          })}
           accessibilityState={{ busy: isLoading }}
           className="flex-row items-center gap-[8px]"
           style={{ maxWidth: "100%" }}
