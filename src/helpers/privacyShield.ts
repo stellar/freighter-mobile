@@ -2,15 +2,17 @@ import { NativeModules } from "react-native";
 
 interface PrivacyShieldModule {
   hide?: () => Promise<void>;
+  // iOS only.
+  setSystemPromptActive?: (active: boolean) => Promise<void>;
 }
 
 const getModule = (): PrivacyShieldModule | undefined =>
   NativeModules.PrivacyShield as PrivacyShieldModule | undefined;
 
-// JS mirror of whether the native shield is currently covering the app. The
-// native side shows it deterministically when the app backgrounds; callers
-// mark it here so they can tell whether the wallet is still hidden (e.g. to
-// hold a biometric prompt until the lock screen is actually visible).
+// JS mirror of whether the native shield is covering the app after a
+// background. Only backgrounds are tracked: on iOS the shield also goes up
+// while the app is merely inactive, but it drops on its own when the app
+// returns, so callers holding a biometric prompt only need this case.
 let shieldVisible = false;
 const shieldHiddenListeners = new Set<() => void>();
 
@@ -64,4 +66,29 @@ export const hidePrivacyShield = (): void => {
       // Best effort — the native fallback timer removes the shield regardless
     })
     .finally(finish);
+};
+
+const setSystemPromptActive = async (active: boolean): Promise<void> => {
+  try {
+    await getModule()?.setSystemPromptActive?.(active);
+  } catch {
+    // Best effort — native expires the flag on its own
+  }
+};
+
+/**
+ * Runs something that may show a system prompt (Face ID, the paste permission
+ * alert) with the native side told it's the app's own, so iOS doesn't raise
+ * the privacy shield behind it (the prompt makes the app inactive, which
+ * otherwise raises the shield).
+ */
+export const withSystemPrompt = async <T>(
+  prompt: () => Promise<T>,
+): Promise<T> => {
+  await setSystemPromptActive(true);
+  try {
+    return await prompt();
+  } finally {
+    await setSystemPromptActive(false);
+  }
 };

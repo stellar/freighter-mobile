@@ -11,6 +11,7 @@ import {
 import { Token } from "config/types";
 import { isNativeContract } from "helpers/assetIdentity";
 import { isSacContractForAsset } from "helpers/balances";
+import { compareByValueDesc } from "helpers/compareByValue";
 import { toWholeUnits } from "helpers/formatAmount";
 
 /** One supplied token on a pool's position screen. */
@@ -33,25 +34,54 @@ export interface PositionTokenRow {
 }
 
 /**
+ * The most decimals a token's scale can have, as wallet-backend caps a
+ * token's own `decimals()`. No real token comes close: an i128 amount has at
+ * most 39 digits.
+ */
+const MAX_TOKEN_DECIMALS = 70;
+
+/**
+ * Whether a pool's reported decimals can be a token's scale: a whole number
+ * from 0 to `MAX_TOKEN_DECIMALS`. Anything else reads as unknown, as a
+ * missing value does. An amount scaled by an absurd value would turn into a
+ * digit string as long as the value, far too long to format.
+ */
+const isTokenDecimals = (decimals: number | null): decimals is number =>
+  decimals !== null &&
+  Number.isInteger(decimals) &&
+  decimals >= 0 &&
+  decimals <= MAX_TOKEN_DECIMALS;
+
+/**
  * A supply row's token: its code, issuer, decimals and whether it's native
  * XLM. Every Positions figure names its token through this, as the extension
  * does:
  * - native XLM arrives with a null symbol AND a null name, so it is known by
  *   its SAC, never by a code the backend might report;
+ * - a classic token's canonical name ("USDC:GA5Z…") counts only from that
+ *   token's own SAC: the name is whatever the contract reports, so a
+ *   lookalike could otherwise take a real token's issuer and icon, as
+ *   History's `resolveSorobanDisplayIdentity` also checks;
  * - the code falls back as the token picker's does (`getCatalogTokenCode`);
  * - a token with no classic asset behind it (SEP-41) that names itself has
  *   its own contract as issuer, as the contract tokens an account holds do;
  * - the decimals are the payload's, else 7 for a SAC or native XLM, whose
  *   contracts always use 7. A Soroban-only token can use any scale, so
  *   without the payload's it is unknown: scaling it by 7 would misstate every
- *   amount by orders of magnitude.
+ *   amount by orders of magnitude. The pool reports them, so only a whole
+ *   number up to `MAX_TOKEN_DECIMALS` counts (see `isTokenDecimals`).
  */
 export const getSupplyRowIdentity = (
   row: Pick<BlendSupplyPosition, "assetId" | "symbol" | "name" | "decimals">,
   networkDetails: NetworkDetails,
 ) => {
   const { networkPassphrase } = networkDetails;
-  const classic = parseCanonicalAsset(row.name);
+  const canonical = parseCanonicalAsset(row.name);
+  const classic =
+    canonical &&
+    isSacContractForAsset(row.name ?? "", row.assetId, networkPassphrase)
+      ? canonical
+      : null;
   const isNative = isNativeContract(row.assetId, networkPassphrase);
   const code = getCatalogTokenCode({
     assetId: row.assetId,
@@ -67,13 +97,10 @@ export const getSupplyRowIdentity = (
     StrKey.isValidContract(row.assetId);
   const issuer = classic?.issuer || (isContractToken ? row.assetId : undefined);
 
-  let decimals: number | null = row.decimals ?? null;
-  if (
-    decimals === null &&
-    (isNative ||
-      (!!classic &&
-        isSacContractForAsset(row.name ?? "", row.assetId, networkPassphrase)))
-  ) {
+  let decimals: number | null = isTokenDecimals(row.decimals)
+    ? row.decimals
+    : null;
+  if (decimals === null && (isNative || !!classic)) {
     decimals = DEFAULT_DECIMALS;
   }
 
@@ -113,7 +140,11 @@ export const getPositionRowName = (
   row: Pick<PositionTokenRow, "code" | "isNative">,
 ): string => (row.isNative ? NATIVE_TOKEN_NAME : row.code);
 
-/** One pool's supplied tokens, one row each, carrying the pool they're in. */
+/**
+ * One pool's supplied tokens, one row each, carrying the pool they're in.
+ * The highest USD value comes first, then the tokens with no price, by
+ * amount (see `compareByValueDesc`). Equal values keep the backend's order.
+ */
 export const toPositionTokenRows = ({
   position,
   networkDetails,
@@ -121,24 +152,31 @@ export const toPositionTokenRows = ({
   position: BlendPoolPosition;
   networkDetails: NetworkDetails;
 }): PositionTokenRow[] =>
-  (position.supply || []).map((row) => {
-    const { code, issuer, decimals, isNative } = getSupplyRowIdentity(
-      row,
-      networkDetails,
-    );
+  (position.supply || [])
+    .map((row) => {
+      const { code, issuer, decimals, isNative } = getSupplyRowIdentity(
+        row,
+        networkDetails,
+      );
 
-    return {
-      poolId: position.poolId,
-      poolName: position.name,
-      protocol: position.protocol,
-      assetId: row.assetId,
-      code,
-      issuer,
-      isNative,
-      decimals,
-      suppliedTokens: toDisplayTokens(row.totalTokens, decimals),
-      suppliedUsd: row.usdValue,
-      // Interest only: BLND emissions are left out, as everywhere in Earn.
-      apy: row.apy,
-    };
-  });
+      return {
+        poolId: position.poolId,
+        poolName: position.name,
+        protocol: position.protocol,
+        assetId: row.assetId,
+        code,
+        issuer,
+        isNative,
+        decimals,
+        suppliedTokens: toDisplayTokens(row.totalTokens, decimals),
+        suppliedUsd: row.usdValue,
+        // Interest only: BLND emissions are left out, as everywhere in Earn.
+        apy: row.apy,
+      };
+    })
+    .sort((a, b) =>
+      compareByValueDesc(
+        { usd: a.suppliedUsd, amount: a.suppliedTokens },
+        { usd: b.suppliedUsd, amount: b.suppliedTokens },
+      ),
+    );

@@ -360,7 +360,9 @@ describe("getBlendPositions", () => {
     expect(positions).toEqual([]);
   });
 
-  it("keeps a pool that holds only a borrow", async () => {
+  // Positions shows supplied tokens only, so a pool with nothing supplied
+  // would open to an empty list.
+  it("drops a pool that holds only a borrow", async () => {
     mockPost.mockResolvedValue(
       accountWith([
         {
@@ -375,17 +377,62 @@ describe("getBlendPositions", () => {
       publicKey: "GABC",
       networkDetails,
     });
-    expect(positions).toHaveLength(1);
-    expect(positions[0].supply).toEqual([]);
+    expect(positions).toEqual([]);
   });
 
-  it("drops positions in pools Freighter doesn't support", async () => {
+  it("keeps a pool that holds a borrow beside a deposit", async () => {
+    mockPost.mockResolvedValue(
+      accountWith([
+        {
+          protocol: "blend",
+          id: POOL_ID,
+          name: "Fixed v2.1",
+          blend: { supply: [supplyRow], borrow: [{ asset_id: USDC_SAC }] },
+        },
+      ]),
+    );
+    const { positions } = await getBlendPositions({
+      publicKey: "GABC",
+      networkDetails,
+    });
+    expect(positions.map((position) => position.poolId)).toEqual([POOL_ID]);
+  });
+
+  it("keeps the positions in every Blend pool, in the backend's order", async () => {
     mockPost.mockResolvedValue(
       accountWith([
         {
           protocol: "blend",
           id: OTHER_POOL_ID,
           name: "YieldBlox",
+          blend: { supply: [supplyRow], borrow: [] },
+        },
+        {
+          protocol: "blend",
+          id: POOL_ID,
+          name: "Fixed v2.1",
+          blend: { supply: [supplyRow], borrow: [] },
+        },
+      ]),
+    );
+    const { positions } = await getBlendPositions({
+      publicKey: "GABC",
+      networkDetails,
+    });
+    expect(positions.map((position) => position.poolId)).toEqual([
+      OTHER_POOL_ID,
+      POOL_ID,
+    ]);
+  });
+
+  // The screens show every position as Blend's.
+  it("drops a position in another protocol", async () => {
+    mockPost.mockResolvedValue(
+      accountWith([
+        {
+          protocol: "other",
+          id: OTHER_POOL_ID,
+          name: "Elsewhere",
           blend: { supply: [supplyRow], borrow: [] },
         },
         {

@@ -15,7 +15,7 @@ on:
 
 env:
   NODE_VERSION: "22"
-  RUBY_VERSION: 3.1.4
+  RUBY_VERSION: 3.1.7
   JAVA_VERSION: "17"
   SKIP_COCOAPODS: "yes"
   APP_ID: "org.stellar.freighterdev"

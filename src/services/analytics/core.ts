@@ -21,10 +21,6 @@ import {
   TIMING,
   ANALYTICS_CONFIG,
 } from "services/analytics/constants";
-import {
-  getFundedAccountCount,
-  loadPublicFundedStates,
-} from "services/analytics/fundingRecords";
 import type {
   AnalyticsEventName,
   AnalyticsProps,
@@ -57,31 +53,17 @@ export const getAccountIdHash = (publicKey: string): string => {
   }
 };
 
-interface IdentifyTraits {
-  wallet_count: number;
-  has_imported_account: boolean;
-  funded_account_count?: number;
-}
-
 /**
  * Durable, low-cardinality wallet traits derived from the auth store's
  * account list. Sent via Amplitude's Identify API (not per-event context) so
  * they persist on the user profile. Mobile has no hardware wallets, so
  * (unlike the extension) there is no `has_hardware_wallet` trait here.
- *
- * `funded_account_count` is the number of own accounts whose PUBLIC funding
- * record has `funded: true`. It is left out when the count is not known yet
- * (null), so a partial count is never sent.
  */
 export const deriveIdentifyTraits = (
   allAccounts: { importedFromSecretKey?: boolean }[],
-  fundedAccountCount: number | null = null,
-): IdentifyTraits => ({
+): { wallet_count: number; has_imported_account: boolean } => ({
   wallet_count: allAccounts.length,
   has_imported_account: allAccounts.some((a) => a.importedFromSecretKey),
-  ...(fundedAccountCount !== null && {
-    funded_account_count: fundedAccountCount,
-  }),
 });
 
 // Fingerprint of the last traits successfully sent via Identify, used to
@@ -98,33 +80,13 @@ let lastIdentifiedTraits: string | null = null;
  * Mirrors the extension's consent-gating fix.
  */
 export const syncIdentifyTraits = (
-  allAccounts: { publicKey: string; importedFromSecretKey?: boolean }[],
+  allAccounts: { importedFromSecretKey?: boolean }[],
 ): void => {
-  if (!AMPLITUDE_API_KEY || !hasInitialised) return;
-
-  // The funding records live in AsyncStorage. Their PUBLIC `funded` values are
-  // cached in memory, so this function stays synchronous. When a record is not
-  // in the cache yet, send the other traits now, load the records, and sync
-  // again. The reload runs at most one time for each new account.
-  const accountIdHashes = allAccounts
-    .map((a) => getAccountIdHash(a.publicKey))
-    .filter(Boolean);
-  const fundedAccountCount = getFundedAccountCount(accountIdHashes);
-
-  if (fundedAccountCount === null) {
-    loadPublicFundedStates(accountIdHashes)
-      .then((loaded) => {
-        if (loaded) {
-          syncIdentifyTraits(useAuthenticationStore.getState().allAccounts);
-        }
-      })
-      .catch(() => undefined);
-  }
-
-  const traits = deriveIdentifyTraits(allAccounts, fundedAccountCount);
+  const traits = deriveIdentifyTraits(allAccounts);
   const fingerprint = JSON.stringify(traits);
 
   if (fingerprint === lastIdentifiedTraits) return;
+  if (!AMPLITUDE_API_KEY || !hasInitialised) return;
   // Consent (isEnabled) is persisted to AsyncStorage and hydrates
   // asynchronously. Before hydration the store holds its default, which is
   // `true` on Android (see ANALYTICS_CONFIG.DEFAULT_ENABLED) - so reading
@@ -142,9 +104,6 @@ export const syncIdentifyTraits = (
     identify.set(ANALYTICS_CONFIG.BUNDLE_ID_KEY, getBundleId());
     identify.set("wallet_count", traits.wallet_count);
     identify.set("has_imported_account", traits.has_imported_account);
-    if (traits.funded_account_count !== undefined) {
-      identify.set("funded_account_count", traits.funded_account_count);
-    }
 
     amplitude.identify(identify);
 

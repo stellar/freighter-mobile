@@ -37,7 +37,7 @@ concurrency:
 
 env:
   NODE_VERSION: "22"
-  RUBY_VERSION: 3.1.4
+  RUBY_VERSION: 3.1.7
 
   # Apple Connect API configuration (for app_store_connect_api_key)
   APPLE_CONNECT_KEY_ID: ${{ secrets.APPLE_CONNECT_KEY_ID }}
@@ -94,7 +94,7 @@ env:
 jobs:
   build:
     name: Build iOS
-    runs-on: macos-26-xlarge
+    runs-on: xcode-27-xlarge
     # This job holds release secrets. It restores caches but must not save
     # them. Trusted push builds on main save the shared caches.
     cache-mode: read
