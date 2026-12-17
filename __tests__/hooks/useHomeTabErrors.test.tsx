@@ -4,9 +4,20 @@ import { NETWORKS } from "config/constants";
 import { useAuthenticationStore } from "ducks/auth";
 import { balancesKeyFor, useBalancesStore } from "ducks/balances";
 import { collectiblesKeyFor, useCollectiblesStore } from "ducks/collectibles";
+import { TabType } from "ducks/homeTabs";
 import { usePositionsStore } from "ducks/positions";
 import { useRemoteConfigStore } from "ducks/remoteConfig";
-import { useHomeTabErrors } from "hooks/useHomeTabErrors";
+import {
+  HomeTabErrors,
+  resetReportedHomeTabErrors,
+  useHomeTabErrors,
+  useTrackHomeTabErrorShown,
+} from "hooks/useHomeTabErrors";
+import { trackHomeTabErrorShown } from "services/analytics/home";
+
+jest.mock("services/analytics/home", () => ({
+  trackHomeTabErrorShown: jest.fn(),
+}));
 
 const PK = "GDNF5WJ2BEPABVBXCF4C7KZKM3XYXP27VUE3SCGPZA3VXWWZ7OFA3VPM";
 const OTHER_PK = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
@@ -144,5 +155,146 @@ describe("useHomeTabErrors", () => {
     rerender();
 
     expect(result.current).toBe(first);
+  });
+});
+
+describe("useTrackHomeTabErrorShown", () => {
+  const track = trackHomeTabErrorShown as jest.Mock;
+  const none: HomeTabErrors = {
+    tokens: false,
+    positions: false,
+    collectibles: false,
+  };
+  type Props = {
+    activeTab: TabType;
+    errors: HomeTabErrors;
+    accountKey: string;
+  };
+  const render = (props: Props) =>
+    renderHook((p: Props) => useTrackHomeTabErrorShown(p), {
+      initialProps: props,
+    });
+
+  beforeEach(() => {
+    track.mockClear();
+    resetReportedHomeTabErrors();
+  });
+
+  it("reports the active tab's error once", () => {
+    render({
+      activeTab: TabType.TOKENS,
+      errors: { ...none, tokens: true },
+      accountKey: "a",
+    });
+
+    expect(track).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenCalledWith("tokens");
+  });
+
+  it("stays at one through rerenders, a poll and a retry with the error held", () => {
+    const { rerender } = render({
+      activeTab: TabType.TOKENS,
+      errors: { ...none, tokens: true },
+      accountKey: "a",
+    });
+
+    for (let i = 0; i < 10; i += 1) {
+      rerender({
+        activeTab: TabType.TOKENS,
+        errors: { ...none, tokens: true },
+        accountKey: "a",
+      });
+    }
+
+    expect(track).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not report again when the user switches tabs and back", () => {
+    const errors = { ...none, tokens: true };
+    const { rerender } = render({
+      activeTab: TabType.TOKENS,
+      errors,
+      accountKey: "a",
+    });
+
+    rerender({ activeTab: TabType.COLLECTIBLES, errors, accountKey: "a" });
+    rerender({ activeTab: TabType.TOKENS, errors, accountKey: "a" });
+
+    expect(track).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports an error on a hidden tab only once its tab is shown", () => {
+    const errors = { ...none, collectibles: true };
+    const { rerender } = render({
+      activeTab: TabType.TOKENS,
+      errors,
+      accountKey: "a",
+    });
+    expect(track).not.toHaveBeenCalled();
+
+    rerender({ activeTab: TabType.COLLECTIBLES, errors, accountKey: "a" });
+
+    expect(track).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenCalledWith("collectibles");
+  });
+
+  it("reports a new occurrence once the error cleared and came back", () => {
+    const { rerender } = render({
+      activeTab: TabType.TOKENS,
+      errors: { ...none, tokens: true },
+      accountKey: "a",
+    });
+
+    rerender({ activeTab: TabType.TOKENS, errors: none, accountKey: "a" });
+    rerender({
+      activeTab: TabType.TOKENS,
+      errors: { ...none, tokens: true },
+      accountKey: "a",
+    });
+
+    expect(track).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports the new account's error after an account switch", () => {
+    const errors = { ...none, tokens: true };
+    const { rerender } = render({
+      activeTab: TabType.TOKENS,
+      errors,
+      accountKey: "a",
+    });
+
+    rerender({ activeTab: TabType.TOKENS, errors, accountKey: "b" });
+
+    expect(track).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports Positions the same way", () => {
+    const { rerender } = render({
+      activeTab: TabType.POSITIONS,
+      errors: { ...none, positions: true },
+      accountKey: "a",
+    });
+    rerender({
+      activeTab: TabType.POSITIONS,
+      errors: { ...none, positions: true },
+      accountKey: "a",
+    });
+
+    expect(track).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenCalledWith("positions");
+  });
+
+  it("does not report again when Home unmounts and remounts with the error still held", () => {
+    const props = {
+      activeTab: TabType.TOKENS,
+      errors: { ...none, tokens: true },
+      accountKey: "a",
+    };
+    const first = render(props);
+    first.unmount();
+
+    render(props);
+
+    expect(track).toHaveBeenCalledTimes(1);
   });
 });

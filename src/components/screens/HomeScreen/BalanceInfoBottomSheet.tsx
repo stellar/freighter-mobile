@@ -9,6 +9,7 @@ import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
 import React, { useCallback, useEffect, useRef } from "react";
 import { View } from "react-native";
+import { trackHomeTotalInfoOpened } from "services/analytics/home";
 
 const REASON_ICON_SIZE = 16;
 
@@ -135,9 +136,14 @@ export const useBalanceInfoSheet = (total: HomeTotal) => {
   const modalRef = useRef<BottomSheetModal>(null);
   const hasReasons = total.reasons.length > 0;
 
+  const { look, reasons } = total;
   const open = useCallback(() => {
+    // The tappable looks only; the sheet is not reachable from the others.
+    if (look === "partial" || look === "partialLoading" || look === "unknown") {
+      trackHomeTotalInfoOpened({ look, reasons });
+    }
     modalRef.current?.present();
-  }, []);
+  }, [look, reasons]);
 
   useEffect(() => {
     if (!hasReasons) {

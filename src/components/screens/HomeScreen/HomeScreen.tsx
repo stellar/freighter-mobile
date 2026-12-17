@@ -54,7 +54,7 @@ import {
 import { TokenTypeWithCustomToken } from "config/types";
 import { useAccountsFiatTotalsStore } from "ducks/accountsFiatTotals";
 import { useAuthenticationStore } from "ducks/auth";
-import { useBalancesStore } from "ducks/balances";
+import { balancesKeyFor, useBalancesStore } from "ducks/balances";
 import { useCollectiblesStore } from "ducks/collectibles";
 import { EarnSource } from "ducks/earn";
 import { TabType, useHomeTabsStore } from "ducks/homeTabs";
@@ -70,7 +70,10 @@ import { useFilteredCollectibles } from "hooks/useFilteredCollectibles";
 import { useFloatingTabBarClearance } from "hooks/useFloatingTabBarClearance";
 import useGetActiveAccount from "hooks/useGetActiveAccount";
 import { useHomeHeaders } from "hooks/useHomeHeaders";
-import { useHomeTabErrors } from "hooks/useHomeTabErrors";
+import {
+  useHomeTabErrors,
+  useTrackHomeTabErrorShown,
+} from "hooks/useHomeTabErrors";
 import { useRefreshOnReconnect } from "hooks/useRefreshOnReconnect";
 import { useScrollUnderHeader } from "hooks/useScrollUnderHeader";
 import { useSyncAccountsFiatTotals } from "hooks/useSyncAccountsFiatTotals";
@@ -190,6 +193,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
       (state) => state.isInitialized,
     );
     const activeTab = useHomeTabsStore((state) => state.activeTab);
+    useTrackHomeTabErrorShown({
+      activeTab,
+      errors: tabErrors,
+      accountKey: balancesKeyFor(account?.publicKey ?? "", network),
+    });
     const setActiveTab = useHomeTabsStore((state) => state.setActiveTab);
     const fetchPositions = usePositionsStore((state) => state.fetchPositions);
     const fetchPools = usePositionsStore((state) => state.fetchPools);

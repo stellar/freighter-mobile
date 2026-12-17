@@ -7,6 +7,11 @@ import {
 import { HomeTotal, HomeTotalReason } from "helpers/homeTotal";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
+import { trackHomeTotalInfoOpened } from "services/analytics/home";
+
+jest.mock("services/analytics/home", () => ({
+  trackHomeTotalInfoOpened: jest.fn(),
+}));
 
 jest.mock("components/BottomSheet", () => {
   // eslint-disable-next-line global-require, @typescript-eslint/no-var-requires
@@ -134,5 +139,58 @@ describe("useBalanceInfoSheet", () => {
 
     rerender({ total: totalWith([]) });
     expect(modal.dismiss).toHaveBeenCalledTimes(1);
+  });
+
+  describe("analytics", () => {
+    beforeEach(() => {
+      (trackHomeTotalInfoOpened as jest.Mock).mockClear();
+    });
+
+    it("tracks an open once, with the reasons in sheet order, before presenting", () => {
+      const { result } = renderHook(() =>
+        useBalanceInfoSheet(totalWith(["positions_unpriced", "prices_failed"])),
+      );
+      const modal = attachModal(result);
+      modal.present.mockImplementation(() => {
+        expect(trackHomeTotalInfoOpened).toHaveBeenCalledTimes(1);
+      });
+
+      result.current.open();
+
+      expect(trackHomeTotalInfoOpened).toHaveBeenCalledTimes(1);
+      expect(trackHomeTotalInfoOpened).toHaveBeenCalledWith({
+        look: "partial",
+        reasons: ["positions_unpriced", "prices_failed"],
+      });
+      expect(modal.present).toHaveBeenCalledTimes(1);
+    });
+
+    it("tracks each open as its own event", () => {
+      const { result } = renderHook(() =>
+        useBalanceInfoSheet(totalWith(["prices_failed"])),
+      );
+      attachModal(result);
+
+      result.current.open();
+      result.current.open();
+
+      expect(trackHomeTotalInfoOpened).toHaveBeenCalledTimes(2);
+    });
+
+    it("tracks nothing for rerenders and reason changes while open", () => {
+      const { result, rerender } = renderHook(
+        ({ total }: { total: HomeTotal }) => useBalanceInfoSheet(total),
+        { initialProps: { total: totalWith(["prices_failed"]) } },
+      );
+      attachModal(result);
+      result.current.open();
+      (trackHomeTotalInfoOpened as jest.Mock).mockClear();
+
+      rerender({ total: totalWith(["prices_failed"]) });
+      rerender({ total: totalWith(["prices_failed", "tokens_failed"]) });
+      rerender({ total: totalWith([]) });
+
+      expect(trackHomeTotalInfoOpened).not.toHaveBeenCalled();
+    });
   });
 });

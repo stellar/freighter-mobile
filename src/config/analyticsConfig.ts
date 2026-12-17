@@ -220,6 +220,12 @@ export enum AnalyticsEvent {
   POSITIONS_ACTIVITY_ROW_SELECTED = "positions.activity_row_selected",
   POSITIONS_ACTIVITY_DETAILS_ACTION_SELECTED = "positions.activity_details_action_selected",
 
+  // Home's total and tab error panels (services/analytics/home.ts), named as
+  // the extension's events are. The first carries look and reasons, the
+  // second the tab.
+  HOME_TOTAL_INFO_OPENED = "home.total_info_opened",
+  HOME_TAB_ERROR_SHOWN = "home.tab_error_shown",
+
   // Send collectible
   SEND_COLLECTIBLE_SUCCESS = "collectible_send.completed",
   // carries reason_code
