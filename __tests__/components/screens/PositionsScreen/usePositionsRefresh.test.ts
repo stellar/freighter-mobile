@@ -14,6 +14,7 @@ import {
 } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
 import { BlendPoolPosition } from "config/blendTypes";
 import { NETWORKS } from "config/constants";
+import { useNetworkStore } from "ducks/networkInfo";
 import { positionsKeyFor, usePositionsStore } from "ducks/positions";
 import {
   AppState,
@@ -72,6 +73,7 @@ describe("usePositionsRefresh", () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
+    useNetworkStore.setState({ isOffline: false });
     usePositionsStore.getState().reset();
     mockGetBlendPositions.mockResolvedValue({
       totalValueUsd: 0,
@@ -118,6 +120,18 @@ describe("usePositionsRefresh", () => {
     renderHook(() => usePositionsRefresh(params));
     await advance(POSITIONS_REFRESH_MS);
 
+    expect(mockGetBlendPositions).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips the round while offline, and reads again at the next interval once back online", async () => {
+    useNetworkStore.setState({ isOffline: true });
+    renderHook(() => usePositionsRefresh(params));
+    await advance(0);
+    await advance(POSITIONS_REFRESH_MS);
+    expect(mockGetBlendPositions).not.toHaveBeenCalled();
+
+    useNetworkStore.setState({ isOffline: false });
+    await advance(POSITIONS_REFRESH_MS);
     expect(mockGetBlendPositions).toHaveBeenCalledTimes(1);
   });
 
@@ -179,6 +193,7 @@ describe("useBlendCatalogs", () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
+    useNetworkStore.setState({ isOffline: false });
     usePositionsStore.getState().reset();
     mockGetBlendPools.mockResolvedValue([]);
     mockGetBlendEarnOptions.mockResolvedValue([]);
@@ -203,6 +218,18 @@ describe("useBlendCatalogs", () => {
 
     await advance(CATALOGS_REFRESH_MS);
     expect(reads()).toEqual([2, 2]);
+  });
+
+  it("skips the round while offline, and reads both catalogs at the next interval once back online", async () => {
+    useNetworkStore.setState({ isOffline: true });
+    focus();
+    await advance(0);
+    await advance(CATALOGS_REFRESH_MS);
+    expect(reads()).toEqual([0, 0]);
+
+    useNetworkStore.setState({ isOffline: false });
+    await advance(CATALOGS_REFRESH_MS);
+    expect(reads()).toEqual([1, 1]);
   });
 
   it("waits out the interval after a recent read, as on coming back to Home", async () => {
@@ -330,6 +357,7 @@ describe("useAwaitedPositionChangeFollow", () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
+    useNetworkStore.setState({ isOffline: false });
     usePositionsStore.getState().reset();
   });
 

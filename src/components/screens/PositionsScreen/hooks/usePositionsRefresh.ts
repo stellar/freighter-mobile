@@ -8,6 +8,7 @@ import {
   NETWORKS,
   mapNetworkToNetworkDetails,
 } from "config/constants";
+import { useNetworkStore } from "ducks/networkInfo";
 import { positionsKeyFor, usePositionsStore } from "ducks/positions";
 import { useCallback, useEffect } from "react";
 import { AppState } from "react-native";
@@ -68,6 +69,9 @@ export const useBlendCatalogs = ({
 
       // The store reports its own failures.
       const read = () => {
+        if (useNetworkStore.getState().isOffline) {
+          return;
+        }
         fetchPools(network);
         fetchEarnOptions(network);
       };
@@ -129,6 +133,9 @@ export const usePositionsRefresh = ({
       }
 
       const read = () => {
+        if (useNetworkStore.getState().isOffline) {
+          return;
+        }
         fetchPositions({ publicKey, network }).catch(() => {
           // The store reports its own failures.
         });

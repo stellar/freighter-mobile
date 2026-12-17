@@ -1,6 +1,7 @@
 import { BALANCES_FETCH_POLLING_INTERVAL, NETWORKS } from "config/constants";
 import { useBalancesStore } from "ducks/balances";
 import { collectiblesKeyFor, useCollectiblesStore } from "ducks/collectibles";
+import { useNetworkStore } from "ducks/networkInfo";
 import { useFocusedPolling } from "hooks/useFocusedPolling";
 import { useCallback } from "react";
 
@@ -25,6 +26,12 @@ export const usePricedBalancesPolling = ({
   const fetchCollectibles = useCollectiblesStore((s) => s.fetchCollectibles);
 
   const handlePoll = useCallback(() => {
+    // Nothing to fetch without a connection; the screen refreshes once when
+    // it returns.
+    if (useNetworkStore.getState().isOffline) {
+      return;
+    }
+
     fetchAccountBalances({
       publicKey,
       network,

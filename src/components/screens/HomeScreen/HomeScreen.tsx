@@ -21,6 +21,7 @@ import {
   useBalanceInfoSheet,
 } from "components/screens/HomeScreen/BalanceInfoBottomSheet";
 import ConnectedApps from "components/screens/HomeScreen/ConnectedApps";
+import { HomeOfflineNotice } from "components/screens/HomeScreen/HomeOfflineNotice";
 import { HomeTotal } from "components/screens/HomeScreen/HomeTotal";
 import ManageAccounts from "components/screens/HomeScreen/ManageAccounts";
 import { PositionsTab } from "components/screens/PositionsScreen/components/PositionsTab";
@@ -70,6 +71,7 @@ import { useFloatingTabBarClearance } from "hooks/useFloatingTabBarClearance";
 import useGetActiveAccount from "hooks/useGetActiveAccount";
 import { useHomeHeaders } from "hooks/useHomeHeaders";
 import { useHomeTabErrors } from "hooks/useHomeTabErrors";
+import { useRefreshOnReconnect } from "hooks/useRefreshOnReconnect";
 import { useScrollUnderHeader } from "hooks/useScrollUnderHeader";
 import { useSyncAccountsFiatTotals } from "hooks/useSyncAccountsFiatTotals";
 import { useTotalBalance } from "hooks/useTotalBalance";
@@ -488,6 +490,40 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
       allAccounts,
     ]);
 
+    // Home's polls pause while offline, so the sections are read once when the
+    // connection returns rather than waiting out the next interval. The same
+    // calls as a pull to refresh makes for them; the rest is left to its own
+    // schedule.
+    const refreshSections = useCallback(() => {
+      if (!account?.publicKey) return;
+
+      fetchAccountBalances({ publicKey: account.publicKey, network });
+      if (arePositionsAvailable) {
+        fetchPositions({ publicKey: account.publicKey, network }).catch(() => {
+          // The store reports its own failures.
+        });
+      }
+      if (areBlendCatalogsNeeded) {
+        fetchPools(network);
+        fetchEarnOptions(network);
+      }
+      if (tabErrors.collectibles) {
+        fetchCollectibles({ publicKey: account.publicKey, network });
+      }
+    }, [
+      account?.publicKey,
+      network,
+      fetchAccountBalances,
+      arePositionsAvailable,
+      fetchPositions,
+      areBlendCatalogsNeeded,
+      fetchPools,
+      fetchEarnOptions,
+      tabErrors.collectibles,
+      fetchCollectibles,
+    ]);
+    useRefreshOnReconnect(refreshSections);
+
     return (
       <BaseLayout
         testID="home-screen"
@@ -523,6 +559,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
             paddingBottom: tabBarClearance,
           }}
         >
+          <HomeOfflineNotice />
+
           {/* HomeTotal keeps its box at the Display lg line height, so
               swapping looks never shifts the layout below. Only the
               header's height pads it above: the bar's own bottom padding is

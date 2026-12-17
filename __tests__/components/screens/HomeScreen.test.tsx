@@ -34,13 +34,14 @@ import {
 import { DEFAULT_COLOR_SCHEME } from "config/theme";
 import { useEarnStore } from "ducks/earn";
 import { TabType, useHomeTabsStore } from "ducks/homeTabs";
+import { useNetworkStore } from "ducks/networkInfo";
 import { usePositionsStore } from "ducks/positions";
 import { HomeTotal } from "helpers/homeTotal";
 import { hostParentOf, renderWithProviders } from "helpers/testUtils";
 import React from "react";
 import * as RN from "react-native";
 import { StyleSheet } from "react-native";
-import { ReactTestInstance } from "react-test-renderer";
+import { ReactTestInstance, ReactTestRendererJSON } from "react-test-renderer";
 import {
   trackPositionsEmptyCtaSelected,
   trackPositionsPoolSelected,
@@ -438,6 +439,7 @@ describe("HomeScreen", () => {
     mockBottomInset = 0;
     mockRemoteConfig = defaultMockRemoteConfig();
     mockBalances = {};
+    useNetworkStore.setState({ isOffline: false });
     // Home's open tab outlives Home, so a test must not inherit the last's.
     useHomeTabsStore.setState({ activeTab: TabType.TOKENS });
   });
@@ -759,6 +761,127 @@ describe("HomeScreen", () => {
       "test-public-key",
       "TESTNET",
     );
+  });
+
+  describe("offline", () => {
+    const goOffline = () =>
+      act(() => {
+        useNetworkStore.setState({ isOffline: true });
+      });
+    const comeBack = () =>
+      act(() => {
+        useNetworkStore.setState({ isOffline: false });
+      });
+
+    it("shows the notice above the total while offline", () => {
+      useNetworkStore.setState({ isOffline: true });
+
+      const { getByTestId, getByText, toJSON } = renderHomeScreen();
+
+      expect(getByTestId("home-offline-notice")).toBeTruthy();
+      expect(getByText("home.offline")).toBeTruthy();
+      // The notice is the scroll content's first child, so the total sits
+      // below it.
+      const testIds: string[] = [];
+      const collect = (node: unknown) => {
+        if (!node || typeof node !== "object") return;
+        if (Array.isArray(node)) {
+          node.forEach(collect);
+          return;
+        }
+        const { props, children } = node as ReactTestRendererJSON;
+        if (props?.testID) testIds.push(props.testID as string);
+        children?.forEach(collect);
+      };
+      collect(toJSON());
+      expect(testIds.indexOf("home-offline-notice")).toBeGreaterThan(-1);
+      expect(testIds.indexOf("home-offline-notice")).toBeLessThan(
+        testIds.indexOf("home-total-amount"),
+      );
+    });
+
+    it("shows no notice while online", () => {
+      const { queryByTestId } = renderHomeScreen();
+
+      expect(queryByTestId("home-offline-notice")).toBeNull();
+    });
+
+    describe("on reconnecting", () => {
+      let fetchPositions: jest.Mock;
+      let fetchPools: jest.Mock;
+      let fetchEarnOptions: jest.Mock;
+
+      beforeEach(() => {
+        mockRemoteConfig = {
+          ...defaultMockRemoteConfig(),
+          positions_enabled: true,
+        };
+        fetchPositions = jest.fn().mockResolvedValue(null);
+        fetchPools = jest.fn().mockResolvedValue(true);
+        fetchEarnOptions = jest.fn().mockResolvedValue(true);
+        usePositionsStore.setState({
+          fetchPositions,
+          fetchPools,
+          fetchEarnOptions,
+        });
+      });
+
+      it("refreshes balances, positions and the catalogs once, and nothing else", () => {
+        useNetworkStore.setState({ isOffline: true });
+        renderHomeScreen();
+        mockFetchAccountBalances.mockClear();
+
+        comeBack();
+
+        expect(mockFetchAccountBalances).toHaveBeenCalledTimes(1);
+        expect(mockFetchAccountBalances).toHaveBeenCalledWith({
+          publicKey: "test-public-key",
+          network: "TESTNET",
+        });
+        expect(fetchPositions).toHaveBeenCalledTimes(1);
+        expect(fetchPools).toHaveBeenCalledTimes(1);
+        expect(fetchEarnOptions).toHaveBeenCalledTimes(1);
+        expect(mockFetchCollectibles).not.toHaveBeenCalled();
+        expect(mockFetchActiveSessions).not.toHaveBeenCalled();
+        expect(mockFetchAccountsFiatTotals).not.toHaveBeenCalledWith(
+          expect.objectContaining({ forceRefresh: true }),
+        );
+      });
+
+      it("reads the collectibles too when that tab is in error", () => {
+        mockCollectiblesError = "boom";
+        mockCollectiblesFetchedKey = "test-public-key:TESTNET";
+        renderHomeScreen();
+        goOffline();
+
+        comeBack();
+
+        expect(mockFetchCollectibles).toHaveBeenCalledTimes(1);
+      });
+
+      it("leaves Positions and the catalogs alone when they are off", () => {
+        mockRemoteConfig = {
+          ...defaultMockRemoteConfig(),
+          earn_deposit: false,
+          positions_enabled: false,
+        };
+        renderHomeScreen();
+        goOffline();
+
+        comeBack();
+
+        expect(fetchPositions).not.toHaveBeenCalled();
+        expect(fetchPools).not.toHaveBeenCalled();
+        expect(fetchEarnOptions).not.toHaveBeenCalled();
+      });
+
+      it("reads nothing on mount while online", () => {
+        renderHomeScreen();
+
+        expect(fetchPositions).not.toHaveBeenCalled();
+        expect(fetchPools).not.toHaveBeenCalled();
+      });
+    });
   });
 
   it("warms up the wallets-list fiat totals once the balances fetch settles", () => {

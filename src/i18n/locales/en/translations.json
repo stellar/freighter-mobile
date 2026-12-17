@@ -1,7 +1,6 @@
 {
   "wallet": "Wallet",
   "network": "Network",
-  "noInternetConnection": "No internet connection",
   "accountAddressCopied": "Account address copied!",
   "tokenAddress": "Token Address",
   "amountCard": {
@@ -48,6 +47,7 @@
     "stellarNetwork": "Stellar Network"
   },
   "home": {
+    "offline": "No internet connection. Your balances and prices may be out of date or unavailable.",
     "title": "Home",
     "buy": "Add",
     "send": "Send",

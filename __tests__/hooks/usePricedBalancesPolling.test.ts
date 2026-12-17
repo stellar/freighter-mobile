@@ -2,6 +2,7 @@ import { renderHook } from "@testing-library/react-hooks";
 import { NETWORKS } from "config/constants";
 import { useBalancesStore } from "ducks/balances";
 import { collectiblesKeyFor, useCollectiblesStore } from "ducks/collectibles";
+import { useNetworkStore } from "ducks/networkInfo";
 import { usePricedBalancesPolling } from "hooks/usePricedBalancesPolling";
 
 const PK = "GDNF5WJ2BEPABVBXCF4C7KZKM3XYXP27VUE3SCGPZA3VXWWZ7OFA3VPM";
@@ -29,6 +30,7 @@ describe("usePricedBalancesPolling", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockOnPoll = undefined;
+    useNetworkStore.setState({ isOffline: false });
     useBalancesStore.setState({
       fetchAccountBalances: mockFetchAccountBalances,
     });
@@ -98,5 +100,28 @@ describe("usePricedBalancesPolling", () => {
     poll();
 
     expect(mockFetchCollectibles).not.toHaveBeenCalled();
+  });
+
+  it("reads neither the balances nor the collectibles while offline", () => {
+    useNetworkStore.setState({ isOffline: true });
+    useCollectiblesStore.setState({
+      error: "boom",
+      fetchedKey: collectiblesKeyFor(PK, NETWORKS.PUBLIC),
+    });
+
+    poll();
+
+    expect(mockFetchAccountBalances).not.toHaveBeenCalled();
+    expect(mockFetchCollectibles).not.toHaveBeenCalled();
+  });
+
+  it("reads again on the first poll after the connection returns", () => {
+    useNetworkStore.setState({ isOffline: true });
+    poll();
+    useNetworkStore.setState({ isOffline: false });
+
+    mockOnPoll?.();
+
+    expect(mockFetchAccountBalances).toHaveBeenCalledTimes(1);
   });
 });
