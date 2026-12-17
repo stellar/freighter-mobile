@@ -9,7 +9,8 @@ import {
   TransactionContext,
 } from "config/constants";
 import {
-  selectIsLoadingWithoutBalances,
+  balancesKeyFor,
+  isLoadingFirstBalances,
   useBalancesStore,
 } from "ducks/balances";
 import { TabType } from "ducks/homeTabs";
@@ -140,8 +141,8 @@ export const TokensCollectiblesTabs: React.FC<Props> = React.memo(
 
     // The token list's spinner fills the tab, so the Add token button stands
     // down with it rather than sit under it.
-    const isTokensSpinnerShown = useBalancesStore(
-      selectIsLoadingWithoutBalances,
+    const isTokensSpinnerShown = useBalancesStore((state) =>
+      isLoadingFirstBalances(state, balancesKeyFor(publicKey, network)),
     );
 
     const [ownTab, setOwnTab] = useState<TabType>(defaultTab);

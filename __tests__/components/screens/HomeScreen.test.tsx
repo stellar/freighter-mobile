@@ -183,8 +183,8 @@ jest.mock("ducks/balances", () => ({
   balancesKeyFor: (publicKey: string, network: string) =>
     `${publicKey}:${network}`,
   // The real rule, so the list's spinner and the Add token button agree.
-  selectIsLoadingWithoutBalances:
-    jest.requireActual("ducks/balances").selectIsLoadingWithoutBalances,
+  isLoadingFirstBalances:
+    jest.requireActual("ducks/balances").isLoadingFirstBalances,
   useBalancesStore: jest.fn((selector) => {
     const mockState = {
       balances: mockBalances,
@@ -366,8 +366,18 @@ jest.mock("hooks/useBalancesList", () => ({
     error: null,
     // An unfunded account has no balances, hence the empty state.
     noBalances: !mockIsFunded,
-    // The duck's mock lists no priced balances, so any read shows the spinner.
-    isLoadingWithoutBalances: mockIsLoadingBalances,
+    // The duck's rule over its mock, which lists no priced balances: a read
+    // shows the spinner until something loaded for the account.
+    isLoadingFirstBalances: jest
+      .requireMock("ducks/balances")
+      .isLoadingFirstBalances(
+        {
+          isLoading: mockIsLoadingBalances,
+          pricedBalances: {},
+          loadedKey: mockBalancesLoadedKey,
+        },
+        `test-public-key:${mockNetwork}`,
+      ),
     isRefreshing: false,
     isFunded: mockIsFunded,
     handleRefresh: jest.fn(),
@@ -1055,6 +1065,34 @@ describe("HomeScreen", () => {
 
       expect(queryByTestId("balances-list-spinner")).toBeNull();
       expect(getByTestId("home-add-token-button")).toBeTruthy();
+    });
+
+    // An unfunded account lists nothing even once loaded, so only the
+    // loaded mark tells its refresh (pull to refresh, the poll) from its
+    // first load.
+    describe("unfunded account", () => {
+      beforeEach(() => {
+        mockIsFunded = false;
+      });
+
+      it("shows the spinner during its first load", () => {
+        mockIsLoadingBalances = true;
+
+        const { getByTestId, queryByTestId } = renderHomeScreen();
+
+        expect(getByTestId("balances-list-spinner")).toBeTruthy();
+        expect(queryByTestId("unfunded-account-empty-state")).toBeNull();
+      });
+
+      it("keeps its card, with no spinner, while a refresh runs", () => {
+        mockBalancesLoadedKey = "test-public-key:TESTNET";
+        mockIsLoadingBalances = true;
+
+        const { getByTestId, queryByTestId } = renderHomeScreen();
+
+        expect(getByTestId("unfunded-account-empty-state")).toBeTruthy();
+        expect(queryByTestId("balances-list-spinner")).toBeNull();
+      });
     });
 
     it("shows no Add token button while the account is unfunded", () => {

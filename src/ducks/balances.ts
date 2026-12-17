@@ -33,17 +33,21 @@ export const balancesKeyFor = (publicKey: string, network: NETWORKS) =>
   `${publicKey}:${network}`;
 
 /**
- * A balances read is running with nothing to list yet, which is when the
- * tokens list shows its spinner: the first load for an account (after unlock,
- * or a switch to another account) until its balances are priced. Whatever
- * must stand down with that spinner, like Home's Add token button, reads this
- * too. A refresh over listed balances updates them in place.
+ * A balances read is running with nothing listed and nothing loaded yet for
+ * this account and network (`key`), which is when the tokens list shows its
+ * spinner: the first load for an account (after unlock, or a switch to
+ * another account) until its balances are priced. Whatever must stand down
+ * with that spinner, like Home's Add token button, reads this too. A read
+ * over loaded balances (Home's pull to refresh, the poll) updates them in
+ * place, an unfunded account's empty ones included.
  */
-export const selectIsLoadingWithoutBalances = (state: {
-  isLoading: boolean;
-  pricedBalances: PricedBalanceMap;
-}): boolean =>
-  state.isLoading && Object.keys(state.pricedBalances).length === 0;
+export const isLoadingFirstBalances = (
+  state: Pick<BalancesState, "isLoading" | "pricedBalances" | "loadedKey">,
+  key: string,
+): boolean =>
+  state.isLoading &&
+  Object.keys(state.pricedBalances).length === 0 &&
+  state.loadedKey !== key;
 
 /**
  * The account and network of the fetch started last, and a generation that

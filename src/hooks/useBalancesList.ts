@@ -2,7 +2,8 @@ import Blockaid from "@blockaid/client";
 import { DEFAULT_REFRESH_DELAY, NETWORKS } from "config/constants";
 import { PricedBalance, TokenTypeWithCustomToken } from "config/types";
 import {
-  selectIsLoadingWithoutBalances,
+  balancesKeyFor,
+  isLoadingFirstBalances,
   useBalancesStore,
 } from "ducks/balances";
 import { getTokenType } from "helpers/balances";
@@ -31,8 +32,8 @@ interface UseBalancesListResult {
   isLoading: boolean;
   error: string | null;
   noBalances: boolean;
-  /** The list shows its spinner (see `selectIsLoadingWithoutBalances`). */
-  isLoadingWithoutBalances: boolean;
+  /** The list shows its spinner (see `isLoadingFirstBalances`). */
+  isLoadingFirstBalances: boolean;
   isRefreshing: boolean;
   isFunded: boolean;
   /**
@@ -69,16 +70,17 @@ export const useBalancesList = ({
     isLoading: isBalancesLoading,
     error: balancesError,
     isFunded,
+    loadedKey,
     localOnlyTokenIds,
     hiddenTokenIds,
     fetchAccountBalances,
   } = useBalancesStore();
 
   const noBalances = Object.keys(pricedBalances).length === 0;
-  const isLoadingWithoutBalances = selectIsLoadingWithoutBalances({
-    isLoading: isBalancesLoading,
-    pricedBalances,
-  });
+  const isLoadingFirst = isLoadingFirstBalances(
+    { isLoading: isBalancesLoading, pricedBalances, loadedKey },
+    balancesKeyFor(publicKey, network),
+  );
 
   const handleRefresh = useCallback(() => {
     setIsRefreshing(true);
@@ -162,7 +164,7 @@ export const useBalancesList = ({
       isLoading: isBalancesLoading,
       error: balancesError,
       noBalances,
-      isLoadingWithoutBalances,
+      isLoadingFirstBalances: isLoadingFirst,
       isRefreshing,
       isFunded,
       localOnlyTokenIds,
@@ -175,7 +177,7 @@ export const useBalancesList = ({
       isBalancesLoading,
       balancesError,
       noBalances,
-      isLoadingWithoutBalances,
+      isLoadingFirst,
       isRefreshing,
       isFunded,
       localOnlyTokenIds,

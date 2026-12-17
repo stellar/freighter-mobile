@@ -370,7 +370,11 @@ describe("TokensCollectiblesTabs", () => {
 
     afterEach(() => {
       act(() => {
-        useBalancesStore.setState({ isLoading: false, pricedBalances: {} });
+        useBalancesStore.setState({
+          isLoading: false,
+          pricedBalances: {},
+          loadedKey: null,
+        });
       });
     });
 

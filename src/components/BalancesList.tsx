@@ -113,7 +113,7 @@ export const BalancesList: React.FC<BalancesListProps> = ({
   const {
     balanceItems: allBalanceItems,
     scanResults,
-    isLoadingWithoutBalances,
+    isLoadingFirstBalances,
     noBalances,
     isRefreshing,
     isFunded,
@@ -156,8 +156,9 @@ export const BalancesList: React.FC<BalancesListProps> = ({
     network,
   );
 
-  // If no balances and still loading, show the spinner
-  if (isLoadingWithoutBalances) {
+  // Only a first load with nothing listed shows the spinner. A refresh keeps
+  // what is on screen, an unfunded account's card included.
+  if (isLoadingFirstBalances) {
     return (
       <SpinnerWrapper>
         <Spinner
