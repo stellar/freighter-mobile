@@ -65,6 +65,20 @@
     },
     "account": {
       "imported": "Importada"
+    },
+    "totalInfo": {
+      "title": "Informações do saldo",
+      "intro": "O saldo total pode estar incompleto ou impreciso pelos seguintes motivos:",
+      "reasons": {
+        "positionsLoading": "Suas posições ainda estão carregando.",
+        "positionsUpdating": "Suas posições estão sendo atualizadas.",
+        "tokensLoading": "Seus tokens ainda estão carregando.",
+        "positionsFailed": "Não foi possível carregar suas posições.",
+        "positionsUnpriced": "Algumas das suas posições estão sem preço no momento.",
+        "pricesFailed": "Não foi possível carregar os preços dos seus tokens.",
+        "tokensFailed": "Não foi possível carregar seus tokens."
+      },
+      "callout": "Isso não afeta seus fundos reais."
     }
   },
   "tabBar": {

@@ -65,6 +65,20 @@
     },
     "account": {
       "imported": "Imported"
+    },
+    "totalInfo": {
+      "title": "Balance information",
+      "intro": "The total balance may be incomplete or inaccurate for the following reasons:",
+      "reasons": {
+        "positionsLoading": "Your positions are still loading.",
+        "positionsUpdating": "Your positions are updating.",
+        "tokensLoading": "Your tokens are still loading.",
+        "positionsFailed": "We couldn't load your positions.",
+        "positionsUnpriced": "Some of your positions don't have a price right now.",
+        "pricesFailed": "Your token prices couldn't be loaded.",
+        "tokensFailed": "Your tokens couldn't be loaded."
+      },
+      "callout": "This does not affect your actual funds."
     }
   },
   "tabBar": {

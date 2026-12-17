@@ -1,0 +1,138 @@
+import { fireEvent, renderHook } from "@testing-library/react-native";
+import {
+  BalanceInfoBottomSheet,
+  BalanceInfoSheet,
+  useBalanceInfoSheet,
+} from "components/screens/HomeScreen/BalanceInfoBottomSheet";
+import { HomeTotal, HomeTotalReason } from "helpers/homeTotal";
+import { renderWithProviders } from "helpers/testUtils";
+import React from "react";
+
+jest.mock("components/BottomSheet", () => {
+  // eslint-disable-next-line global-require, @typescript-eslint/no-var-requires
+  const { View: RNView } = require("react-native");
+  return {
+    __esModule: true,
+    default: (props: any) => (
+      <RNView testID="mock-bottom-sheet">{props.customContent}</RNView>
+    ),
+  };
+});
+
+const renderSheet = (reasons: HomeTotalReason[]) => {
+  const onClose = jest.fn();
+  const utils = renderWithProviders(
+    <BalanceInfoBottomSheet reasons={reasons} onClose={onClose} />,
+  );
+  return { ...utils, onClose };
+};
+
+const totalWith = (reasons: HomeTotalReason[]): HomeTotal => ({
+  look: reasons.length ? "partial" : "complete",
+  totalUsd: null,
+  reasons,
+});
+
+describe("BalanceInfoBottomSheet", () => {
+  it("renders the title, intro, callout and Got it", () => {
+    const { getByText } = renderSheet(["prices_failed"]);
+
+    expect(getByText("Balance information")).toBeTruthy();
+    expect(
+      getByText(
+        "The total balance may be incomplete or inaccurate for the following reasons:",
+      ),
+    ).toBeTruthy();
+    expect(getByText("This does not affect your actual funds.")).toBeTruthy();
+    expect(getByText("Got it")).toBeTruthy();
+  });
+
+  it("lists exactly the given reasons, in order, with the info icon", () => {
+    const { getByTestId, queryByTestId, getAllByTestId } = renderSheet([
+      "positions_unpriced",
+      "prices_failed",
+    ]);
+
+    const lines = getAllByTestId(/^balance-info-reason-[a-z_]+$/);
+    expect(lines.map((l) => l.props.testID)).toEqual([
+      "balance-info-reason-positions_unpriced",
+      "balance-info-reason-prices_failed",
+    ]);
+    expect(
+      getByTestId("balance-info-reason-positions_unpriced").findByProps({
+        children: "Some of your positions don't have a price right now.",
+      }),
+    ).toBeTruthy();
+    expect(getByTestId("balance-info-reason-prices_failed-icon")).toBeTruthy();
+    expect(queryByTestId("balance-info-reason-tokens_failed")).toBeNull();
+  });
+
+  it("uses the loading icon for a loading reason", () => {
+    const { getByTestId, getByText } = renderSheet(["positions_loading"]);
+
+    expect(getByText("Your positions are still loading.")).toBeTruthy();
+    expect(
+      getByTestId("balance-info-reason-positions_loading-icon"),
+    ).toBeTruthy();
+  });
+
+  it("closes with Got it and with the X", () => {
+    const { getByTestId, onClose } = renderSheet(["tokens_failed"]);
+
+    fireEvent.press(getByTestId("balance-info-sheet-action"));
+    fireEvent.press(getByTestId("balance-info-sheet-close"));
+
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows new reasons as they change while open", () => {
+    const modalRef = { current: null };
+    const { getByText, queryByText, rerender } = renderWithProviders(
+      <BalanceInfoSheet modalRef={modalRef} reasons={["tokens_loading"]} />,
+    );
+    expect(getByText("Your tokens are still loading.")).toBeTruthy();
+
+    rerender(
+      <BalanceInfoSheet modalRef={modalRef} reasons={["tokens_failed"]} />,
+    );
+
+    expect(queryByText("Your tokens are still loading.")).toBeNull();
+    expect(getByText("Your tokens couldn't be loaded.")).toBeTruthy();
+  });
+});
+
+describe("useBalanceInfoSheet", () => {
+  const attachModal = (result: { current: { modalRef: any } }) => {
+    const modal = { present: jest.fn(), dismiss: jest.fn() };
+    Object.assign(result.current.modalRef, { current: modal });
+    return modal;
+  };
+
+  it("presents on open", () => {
+    const { result } = renderHook(() =>
+      useBalanceInfoSheet(totalWith(["prices_failed"])),
+    );
+    const modal = attachModal(result);
+
+    result.current.open();
+
+    expect(modal.present).toHaveBeenCalledTimes(1);
+  });
+
+  it("dismisses once the total has no reasons, and not before", () => {
+    const { result, rerender } = renderHook(
+      ({ total }: { total: HomeTotal }) => useBalanceInfoSheet(total),
+      { initialProps: { total: totalWith(["prices_failed"]) } },
+    );
+    const modal = attachModal(result);
+
+    rerender({ total: totalWith(["prices_failed"]) });
+    expect(modal.dismiss).not.toHaveBeenCalled();
+
+    rerender({ total: totalWith(["prices_failed", "tokens_failed"]) });
+    expect(modal.dismiss).not.toHaveBeenCalled();
+
+    rerender({ total: totalWith([]) });
+    expect(modal.dismiss).toHaveBeenCalledTimes(1);
+  });
+});

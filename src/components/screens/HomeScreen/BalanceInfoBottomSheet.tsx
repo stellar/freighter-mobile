@@ -1,0 +1,149 @@
+import { BottomSheetModal } from "@gorhom/bottom-sheet";
+import BottomSheet from "components/BottomSheet";
+import { BottomSheetHeader } from "components/BottomSheetHeader";
+import { Button } from "components/sds/Button";
+import Icon from "components/sds/Icon";
+import { Text } from "components/sds/Typography";
+import { HomeTotal, HomeTotalReason, isLoadingReason } from "helpers/homeTotal";
+import useAppTranslation from "hooks/useAppTranslation";
+import useColors from "hooks/useColors";
+import React, { useCallback, useEffect, useRef } from "react";
+import { View } from "react-native";
+
+const REASON_ICON_SIZE = 16;
+
+const REASON_KEYS = {
+  positions_loading: "home.totalInfo.reasons.positionsLoading",
+  positions_updating: "home.totalInfo.reasons.positionsUpdating",
+  tokens_loading: "home.totalInfo.reasons.tokensLoading",
+  positions_failed: "home.totalInfo.reasons.positionsFailed",
+  positions_unpriced: "home.totalInfo.reasons.positionsUnpriced",
+  prices_failed: "home.totalInfo.reasons.pricesFailed",
+  tokens_failed: "home.totalInfo.reasons.tokensFailed",
+} as const satisfies Record<HomeTotalReason, string>;
+
+export interface BalanceInfoBottomSheetProps {
+  /** In the order the sheet lists them. */
+  reasons: HomeTotalReason[];
+  onClose: () => void;
+}
+
+/**
+ * Why the Home total may fall short of the whole: one line per reason, then
+ * a note that funds are unaffected. Its one button only closes it.
+ */
+export const BalanceInfoBottomSheet: React.FC<BalanceInfoBottomSheetProps> = ({
+  reasons,
+  onClose,
+}) => {
+  const { t } = useAppTranslation();
+  const { themeColors } = useColors();
+
+  return (
+    <View className="gap-[24px]" testID="balance-info-sheet">
+      <BottomSheetHeader
+        title={t("home.totalInfo.title")}
+        onClose={onClose}
+        closeTestID="balance-info-sheet-close"
+      />
+
+      <View className="gap-[16px]">
+        <Text sm regular secondary>
+          {t("home.totalInfo.intro")}
+        </Text>
+
+        <View className="gap-[12px]">
+          {reasons.map((reason) => {
+            const ReasonIcon = isLoadingReason(reason)
+              ? Icon.Loading01
+              : Icon.InfoCircle;
+            return (
+              <View
+                key={reason}
+                className="flex-row items-center gap-[8px]"
+                testID={`balance-info-reason-${reason}`}
+              >
+                <ReasonIcon
+                  testID={`balance-info-reason-${reason}-icon`}
+                  size={REASON_ICON_SIZE}
+                  color={themeColors.text.secondary}
+                />
+                <View className="flex-1">
+                  <Text sm medium primary>
+                    {t(REASON_KEYS[reason])}
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+
+        <View
+          className="rounded-[12px] border p-[16px]"
+          style={{
+            backgroundColor: themeColors.background.secondary,
+            borderColor: themeColors.border.primary,
+          }}
+        >
+          <Text sm primary>
+            {t("home.totalInfo.callout")}
+          </Text>
+        </View>
+      </View>
+
+      <Button
+        secondary
+        xl
+        isFullWidth
+        onPress={onClose}
+        testID="balance-info-sheet-action"
+      >
+        {t("earnPoolFrozen.sheet.gotIt")}
+      </Button>
+    </View>
+  );
+};
+
+/**
+ * The Balance information sheet, for Home to render once and open with
+ * `useBalanceInfoSheet`'s `open`. It follows `reasons` while open.
+ */
+export const BalanceInfoSheet: React.FC<{
+  modalRef: React.RefObject<BottomSheetModal | null>;
+  reasons: HomeTotalReason[];
+}> = ({ modalRef, reasons }) => {
+  const handleClose = useCallback(() => {
+    modalRef.current?.dismiss();
+  }, [modalRef]);
+
+  return (
+    <BottomSheet
+      modalRef={modalRef}
+      customContent={
+        <BalanceInfoBottomSheet reasons={reasons} onClose={handleClose} />
+      }
+    />
+  );
+};
+
+/**
+ * The `modalRef` for Home's `BalanceInfoSheet`, and `open`, which presents
+ * it. The sheet closes itself once the total has no reason left; dismissing
+ * a sheet that is already closed does nothing.
+ */
+export const useBalanceInfoSheet = (total: HomeTotal) => {
+  const modalRef = useRef<BottomSheetModal>(null);
+  const hasReasons = total.reasons.length > 0;
+
+  const open = useCallback(() => {
+    modalRef.current?.present();
+  }, []);
+
+  useEffect(() => {
+    if (!hasReasons) {
+      modalRef.current?.dismiss();
+    }
+  }, [hasReasons]);
+
+  return { modalRef, open };
+};
