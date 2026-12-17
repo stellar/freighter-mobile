@@ -1,10 +1,11 @@
 import Avatar from "components/sds/Avatar";
 import Icon from "components/sds/Icon";
+import Shimmer from "components/sds/Shimmer";
 import { Text } from "components/sds/Typography";
 import { DEFAULT_PRESS_DELAY } from "config/constants";
 import { Account } from "config/types";
 import { AccountFiatTotal } from "ducks/accountsFiatTotals";
-import { getTotalUsdLabel } from "helpers/balances";
+import { pxValue } from "helpers/dimensions";
 import { truncateAddress } from "helpers/stellar";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
@@ -16,6 +17,9 @@ import {
   StyleSheet,
 } from "react-native";
 
+const TOTAL_SHIMMER_WIDTH = 64;
+const TOTAL_SHIMMER_HEIGHT = 20;
+
 interface AccountItemRowProps {
   account: Account;
   handleSelectAccount: (publicKey: string) => Promise<void>;
@@ -24,9 +28,8 @@ interface AccountItemRowProps {
   isSwitchingToThisAccount: boolean;
   /**
    * The account's total USD value, already resolved to what should be shown —
-   * an amount, "$0.00" or "--" — by {@link getTotalUsdLabel} in the accounts
-   * fiat totals store. `undefined` means not fetched yet, which renders a
-   * spinner while `isLoadingFiatTotal` and a zero total once loading settles.
+   * an amount or "--" — by the accounts fiat totals store. `undefined` means
+   * not fetched yet, which renders the shimmer, never a zero.
    */
   fiatTotal?: AccountFiatTotal;
   isLoadingFiatTotal?: boolean;
@@ -36,7 +39,7 @@ interface AccountItemRowProps {
 /**
  * One wallet row in the manage-accounts list: avatar with a selected badge,
  * name, truncated address (plus an "Imported" tag when applicable) and the
- * account's USD total — a spinner while the total is loading, and a
+ * account's USD total — a shimmer while the total is loading, and a
  * switching overlay while this account is being switched to.
  */
 const AccountItemRow: React.FC<AccountItemRowProps> = ({
@@ -55,23 +58,12 @@ const AccountItemRow: React.FC<AccountItemRowProps> = ({
   const truncatedPublicKey = truncateAddress(account.publicKey);
   const showSelectedBadge =
     isSwitchingToThisAccount || (isSelected && !isAccountSwitching);
-  // Spins only while a fetch is actually in flight for a row that has no
-  // successful value: never fetched, or failed and now being retried. Once a
-  // cycle settles, a failed row shows "--" rather than spinning forever, and a
-  // row that already has a total keeps showing it across refreshes.
+  // Shimmers for a row with no entry yet, and for a failed one while it is
+  // retried. Once a cycle settles, a failed row shows "--" rather than
+  // shimmering forever, and a row that already has a total keeps showing it
+  // across refreshes.
   const isTotalLoading =
-    isLoadingFiatTotal && (fiatTotal == null || fiatTotal.hasError);
-  // No entry yet (idle before the first cycle) means nothing is known about
-  // this account, so route that through the same helper rather than hardcoding
-  // a second zero string.
-  const fiatTotalLabel =
-    fiatTotal?.label ??
-    getTotalUsdLabel({
-      hasError: false,
-      hasPriceFeed: false,
-      isFunded: false,
-      hasPrices: false,
-    });
+    fiatTotal == null || (isLoadingFiatTotal && fiatTotal.hasError);
 
   // Announce what the row shows — name, imported marker and USD total (only
   // once one is actually displayed, never a placeholder $0.00 mid-load).
@@ -80,7 +72,7 @@ const AccountItemRow: React.FC<AccountItemRowProps> = ({
   const rowAccessibilityLabel = [
     account.name,
     account.importedFromSecretKey ? t("home.account.imported") : null,
-    isTotalLoading ? null : fiatTotalLabel,
+    isTotalLoading ? null : fiatTotal?.label,
   ]
     .filter(Boolean)
     .join(", ");
@@ -90,19 +82,19 @@ const AccountItemRow: React.FC<AccountItemRowProps> = ({
   }, [account.publicKey, handleSelectAccount]);
 
   const renderFiatTotal = () => {
-    if (isTotalLoading) {
+    if (isTotalLoading || fiatTotal == null) {
       return (
-        <ActivityIndicator
-          size="small"
-          color={themeColors.foreground.primary}
-          testID={testID ? `${testID}-total-spinner` : undefined}
+        <Shimmer
+          width={pxValue(TOTAL_SHIMMER_WIDTH)}
+          height={pxValue(TOTAL_SHIMMER_HEIGHT)}
+          testID={testID ? `${testID}-total-shimmer` : undefined}
         />
       );
     }
 
     return (
       <Text md medium primary testID={testID ? `${testID}-total` : undefined}>
-        {fiatTotalLabel}
+        {fiatTotal.label}
       </Text>
     );
   };

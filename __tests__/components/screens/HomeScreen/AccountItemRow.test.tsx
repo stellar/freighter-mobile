@@ -66,12 +66,29 @@ describe("AccountItemRow", () => {
     expect(getByText("$1,149.23")).toBeTruthy();
   });
 
-  it("shows a spinner while the fiat total is loading", () => {
+  it("shows the shimmer while the fiat total is loading", () => {
     const { getByTestId, queryByText } = renderWithProviders(
       <AccountItemRow {...defaultProps} isLoadingFiatTotal />,
     );
 
-    expect(getByTestId("account-row-0-total-spinner")).toBeTruthy();
+    expect(
+      getByTestId("account-row-0-total-shimmer", {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy();
+    expect(queryByText("$0.00")).toBeNull();
+  });
+
+  it("keeps the shimmer for a row with no entry, never a zero", () => {
+    const { getByTestId, queryByText } = renderWithProviders(
+      <AccountItemRow {...defaultProps} />,
+    );
+
+    expect(
+      getByTestId("account-row-0-total-shimmer", {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy();
     expect(queryByText("$0.00")).toBeNull();
   });
 
@@ -86,10 +103,14 @@ describe("AccountItemRow", () => {
     // A zero here would claim the account is empty when its balances are
     // simply unknown.
     expect(getByText("--")).toBeTruthy();
-    expect(queryByTestId("account-row-0-total-spinner")).toBeNull();
+    expect(
+      queryByTestId("account-row-0-total-shimmer", {
+        includeHiddenElements: true,
+      }),
+    ).toBeNull();
   });
 
-  it("shows the spinner while a failed total is being retried", () => {
+  it("shows the shimmer while a failed total is being retried", () => {
     const { getByTestId, queryByText } = renderWithProviders(
       <AccountItemRow
         {...defaultProps}
@@ -98,7 +119,11 @@ describe("AccountItemRow", () => {
       />,
     );
 
-    expect(getByTestId("account-row-0-total-spinner")).toBeTruthy();
+    expect(
+      getByTestId("account-row-0-total-shimmer", {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy();
     expect(queryByText("--")).toBeNull();
   });
 
@@ -112,15 +137,22 @@ describe("AccountItemRow", () => {
     );
 
     expect(getByText("$1,149.23")).toBeTruthy();
-    expect(queryByTestId("account-row-0-total-spinner")).toBeNull();
+    expect(
+      queryByTestId("account-row-0-total-shimmer", {
+        includeHiddenElements: true,
+      }),
+    ).toBeNull();
   });
 
-  it("shows a zero fiat total when none was fetched and nothing is loading", () => {
-    const { getByText } = renderWithProviders(
-      <AccountItemRow {...defaultProps} />,
+  it("shows a partial total as plain primary text", () => {
+    const { getByTestId } = renderWithProviders(
+      <AccountItemRow
+        {...defaultProps}
+        fiatTotal={{ label: "$1,437.32", hasError: false }}
+      />,
     );
 
-    expect(getByText("$0.00")).toBeTruthy();
+    expect(getByTestId("account-row-0-total").props.children).toBe("$1,437.32");
   });
 
   it("shows no selected badge on unselected accounts", () => {
@@ -198,7 +230,7 @@ describe("AccountItemRow", () => {
       "my account 1, Imported, $1,149.23",
     );
 
-    // While the total is loading (spinner), no placeholder $0.00 is spoken.
+    // While the total is loading (shimmer), no placeholder $0.00 is spoken.
     rerender(
       <AccountItemRow
         {...defaultProps}

@@ -70,6 +70,7 @@ import { useFloatingTabBarClearance } from "hooks/useFloatingTabBarClearance";
 import useGetActiveAccount from "hooks/useGetActiveAccount";
 import { useHomeHeaders } from "hooks/useHomeHeaders";
 import { useScrollUnderHeader } from "hooks/useScrollUnderHeader";
+import { useSyncAccountsFiatTotals } from "hooks/useSyncAccountsFiatTotals";
 import { useTotalBalance } from "hooks/useTotalBalance";
 import { useWarmUpAccountsFiatTotals } from "hooks/useWarmUpAccountsFiatTotals";
 import React, {
@@ -131,6 +132,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     const { t } = useAppTranslation();
 
     const total = useTotalBalance();
+    // Home stays mounted under the tab navigator, so the active account's row
+    // in the manage-accounts sheet follows the total on every tab.
+    useSyncAccountsFiatTotals({
+      publicKey: account?.publicKey ?? "",
+      network,
+      total,
+    });
     const { modalRef: balanceInfoRef, open: openBalanceInfo } =
       useBalanceInfoSheet(total);
     const { balances, isFunded, fetchAccountBalances } = useBalancesStore();
