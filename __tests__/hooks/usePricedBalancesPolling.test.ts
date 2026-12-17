@@ -1,5 +1,6 @@
 import { renderHook } from "@testing-library/react-hooks";
 import { NETWORKS } from "config/constants";
+import { logger } from "config/logger";
 import { useBalancesStore } from "ducks/balances";
 import { collectiblesKeyFor, useCollectiblesStore } from "ducks/collectibles";
 import { useNetworkStore } from "ducks/networkInfo";
@@ -17,6 +18,8 @@ jest.mock("hooks/useFocusedPolling", () => ({
 }));
 
 const mockFetchAccountBalances = jest.fn();
+jest.mock("config/logger", () => ({ logger: { error: jest.fn() } }));
+
 const mockFetchCollectibles = jest.fn();
 
 const poll = () => {
@@ -29,6 +32,7 @@ const poll = () => {
 describe("usePricedBalancesPolling", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockFetchCollectibles.mockResolvedValue(undefined);
     mockOnPoll = undefined;
     useNetworkStore.setState({ isOffline: false });
     useBalancesStore.setState({
@@ -66,6 +70,24 @@ describe("usePricedBalancesPolling", () => {
       publicKey: PK,
       network: NETWORKS.PUBLIC,
     });
+  });
+
+  it("logs a rejected collectibles retry instead of leaving it floating", async () => {
+    const error = new Error("boom");
+    mockFetchCollectibles.mockRejectedValue(error);
+    useCollectiblesStore.setState({
+      error: "boom",
+      fetchedKey: collectiblesKeyFor(PK, NETWORKS.PUBLIC),
+    });
+
+    poll();
+    await Promise.resolve();
+
+    expect(logger.error).toHaveBeenCalledWith(
+      "usePricedBalancesPolling",
+      "Failed to retry collectibles",
+      error,
+    );
   });
 
   it("leaves the collectibles alone when they loaded", () => {

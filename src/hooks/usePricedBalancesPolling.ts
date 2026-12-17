@@ -1,4 +1,5 @@
 import { BALANCES_FETCH_POLLING_INTERVAL, NETWORKS } from "config/constants";
+import { logger } from "config/logger";
 import { useBalancesStore } from "ducks/balances";
 import { collectiblesKeyFor, useCollectiblesStore } from "ducks/collectibles";
 import { useNetworkStore } from "ducks/networkInfo";
@@ -46,7 +47,14 @@ export const usePricedBalancesPolling = ({
       collectibles.fetchedKey === collectiblesKeyFor(publicKey, network) &&
       !collectibles.isLoading
     ) {
-      fetchCollectibles({ publicKey, network });
+      // The store records its own error; log so the retry is never floating.
+      fetchCollectibles({ publicKey, network }).catch((error) => {
+        logger.error(
+          "usePricedBalancesPolling",
+          "Failed to retry collectibles",
+          error,
+        );
+      });
     }
   }, [publicKey, network, fetchAccountBalances, fetchCollectibles]);
 

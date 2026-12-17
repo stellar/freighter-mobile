@@ -7,7 +7,7 @@ import { Text } from "components/sds/Typography";
 import { HomeTotal, HomeTotalReason, isLoadingReason } from "helpers/homeTotal";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
-import React, { useCallback, useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import { View } from "react-native";
 import { trackHomeTotalInfoOpened } from "services/analytics/home";
 
@@ -151,5 +151,5 @@ export const useBalanceInfoSheet = (total: HomeTotal) => {
     }
   }, [hasReasons]);
 
-  return { modalRef, open };
+  return useMemo(() => ({ modalRef, open }), [open]);
 };

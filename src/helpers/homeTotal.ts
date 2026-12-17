@@ -39,6 +39,7 @@ const LOADING_REASONS: readonly HomeTotalReason[] = [
   "tokens_loading",
 ];
 
+/** A reason that means a read behind the total is still in flight. */
 export const isLoadingReason = (reason: HomeTotalReason): boolean =>
   LOADING_REASONS.includes(reason);
 

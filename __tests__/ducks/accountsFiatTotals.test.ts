@@ -639,6 +639,14 @@ describe("accountsFiatTotals duck", () => {
       ).toBeUndefined();
     });
 
+    it("writes nothing while a partialLoading total has no figure", () => {
+      sync(totalOf("partialLoading", null, ["tokens_loading"]));
+
+      expect(
+        useAccountsFiatTotalsStore.getState().fiatTotals[PK_1],
+      ).toBeUndefined();
+    });
+
     it("writes a partialLoading figure", () => {
       sync(totalOf("partialLoading", "795.10", ["positions_loading"]));
 

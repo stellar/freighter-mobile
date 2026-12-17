@@ -505,9 +505,13 @@ export const useAccountsFiatTotalsStore = create<AccountsFiatTotalsState>(
           return;
         }
 
-        // Nothing countable yet: the row keeps shimmering rather than
+        // No figure yet while still loading (`loading`, or `partialLoading`
+        // with nothing countable): the row keeps shimmering rather than
         // taking a placeholder.
-        if (total.look === "loading") {
+        if (
+          total.look === "loading" ||
+          (total.look === "partialLoading" && total.totalUsd === null)
+        ) {
           return;
         }
 
