@@ -94,7 +94,7 @@ describe("useAnalyticsPermissions — auth-transition identity reconciliation", 
   });
 });
 
-describe("useAnalyticsPermissions — identify when analytics turns on", () => {
+describe("useAnalyticsPermissions — identify when analytics turns on or off", () => {
   // `analytics` is globally mocked in jest.setup.js.
   const { analytics } = jest.requireMock<{
     analytics: { identifyUser: jest.Mock };
@@ -122,7 +122,7 @@ describe("useAnalyticsPermissions — identify when analytics turns on", () => {
     unmount();
   });
 
-  it("does not identify again when analytics changes from on to off", async () => {
+  it("identifies again when analytics changes from on to off (clears the id)", async () => {
     useAnalyticsStore.setState({ isEnabled: true });
     const { unmount } = renderHook(() => useAnalyticsPermissions());
     await act(async () => {
@@ -135,7 +135,7 @@ describe("useAnalyticsPermissions — identify when analytics turns on", () => {
       await flushMicrotasks();
     });
 
-    expect(analytics.identifyUser).not.toHaveBeenCalled();
+    expect(analytics.identifyUser).toHaveBeenCalledTimes(1);
     unmount();
   });
 });

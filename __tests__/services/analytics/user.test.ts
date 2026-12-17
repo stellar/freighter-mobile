@@ -116,14 +116,31 @@ describe("analytics user identity", () => {
       expect(amplitude.setUserId).toHaveBeenCalledWith(WALLET_ID);
     });
 
-    it("does nothing while analytics is disabled", async () => {
+    it("clears the Amplitude user id while analytics is disabled", async () => {
       mockStoreState.isEnabled = false;
       mockGetItem.mockResolvedValue(WALLET_ID);
+      mockSdkUserId = WALLET_ID; // the SDK restored a persisted id
       const { identifyUser } = loadUser();
 
       await identifyUser();
 
-      expect(amplitude.setUserId).not.toHaveBeenCalled();
+      expect(amplitude.setUserId).not.toHaveBeenCalledWith(WALLET_ID);
+      expect(mockSdkUserId).toBeUndefined();
+    });
+
+    it("sends the wallet id again when analytics turns back on", async () => {
+      mockGetItem.mockResolvedValue(WALLET_ID);
+      const { identifyUser } = loadUser();
+      await identifyUser();
+      expect(mockSdkUserId).toBe(WALLET_ID);
+
+      mockStoreState.isEnabled = false;
+      await identifyUser();
+      expect(mockSdkUserId).toBeUndefined();
+
+      mockStoreState.isEnabled = true;
+      await identifyUser();
+      expect(mockSdkUserId).toBe(WALLET_ID);
     });
   });
 

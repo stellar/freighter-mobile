@@ -354,16 +354,17 @@ export const useAnalyticsPermissions = ({
     }
   }, [authStatus]);
 
-  // Identify again when analytics turns on after launch (the Android settings
-  // toggle, or ATT consent granted later on iOS). identifyUser does nothing
-  // while analytics is off, so an onboarding that ran with analytics off left
-  // the wallet id unsent. Only the off-to-on change triggers this: the launch
-  // path above already identifies once init has run.
+  // Identify again when analytics turns on or off after launch (the Android
+  // settings toggle, or ATT consent changed on iOS). On, identifyUser sends
+  // the wallet id: an onboarding that ran with analytics off left it unsent.
+  // Off, identifyUser clears the Amplitude user id, so the Experiment client
+  // does not send it. Only a change triggers this: the launch path above
+  // already identifies once init has run.
   const wasEnabledRef = useRef(isEnabled);
   useEffect(() => {
     const wasEnabled = wasEnabledRef.current;
     wasEnabledRef.current = isEnabled;
-    if (isEnabled && !wasEnabled) {
+    if (isEnabled !== wasEnabled) {
       // identifyUser never throws and bails until analytics is initialized.
       analytics.identifyUser();
     }

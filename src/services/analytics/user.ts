@@ -170,7 +170,27 @@ export const identifyUser = async (): Promise<void> => {
     userId: currentUserId,
   } = useAnalyticsStore.getState();
 
-  if (!isEnabled || !isInitialized()) {
+  if (!isInitialized()) {
+    return;
+  }
+
+  if (!isEnabled) {
+    // No consent: the Amplitude SDK must not hold the wallet id. setOptOut
+    // stops event uploads, but the Experiment client
+    // (initializeWithAmplitudeAnalytics) reads the SDK user id and sends it
+    // with each flag fetch. The SDK also persists the id across launches.
+    // Reset the dedup, so the id goes back when consent returns.
+    lastIdentifiedUserId = null;
+    try {
+      amplitude.setUserId(undefined);
+    } catch (amplitudeError) {
+      logger.warn(
+        DEBUG_CONFIG.LOG_PREFIX,
+        "Failed to clear the Amplitude user ID",
+        amplitudeError,
+      );
+    }
+
     return;
   }
 
