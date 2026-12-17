@@ -105,14 +105,19 @@ export const BalanceInfoBottomSheet: React.FC<BalanceInfoBottomSheetProps> = ({
   );
 };
 
+interface BalanceInfoSheetProps {
+  modalRef: React.RefObject<BottomSheetModal | null>;
+  reasons: HomeTotalReason[];
+}
+
 /**
  * The Balance information sheet, for Home to render once and open with
  * `useBalanceInfoSheet`'s `open`. It follows `reasons` while open.
  */
-export const BalanceInfoSheet: React.FC<{
-  modalRef: React.RefObject<BottomSheetModal | null>;
-  reasons: HomeTotalReason[];
-}> = ({ modalRef, reasons }) => {
+export const BalanceInfoSheet: React.FC<BalanceInfoSheetProps> = ({
+  modalRef,
+  reasons,
+}) => {
   const handleClose = useCallback(() => {
     modalRef.current?.dismiss();
   }, [modalRef]);

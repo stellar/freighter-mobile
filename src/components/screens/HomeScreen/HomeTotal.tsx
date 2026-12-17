@@ -28,11 +28,15 @@ const SPINNER_PERIOD_MS = 1000;
 const MARKER_SIZE = 20;
 const SHIMMER_WIDTH = 160;
 
+interface RingSpinnerProps {
+  color: string;
+}
+
 /**
  * A ring with one open side, turning. Under reduced motion it stays still:
  * its presence, not its turning, says something is loading.
  */
-const RingSpinner: React.FC<{ color: string }> = ({ color }) => {
+const RingSpinner: React.FC<RingSpinnerProps> = ({ color }) => {
   const isReduceMotionEnabled = useIsReduceMotionEnabled();
   const rotation = useSharedValue(0);
 
