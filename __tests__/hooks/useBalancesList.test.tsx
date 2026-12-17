@@ -12,6 +12,8 @@ const KALE_ID = "KALE:GBDVX4VELCDSQ54KQJYTNHXAHFLBCA77ZY2USQBM4CSHDAD2NQMLQ5AE";
 let mockBalancesState: Record<string, unknown> = {};
 
 jest.mock("ducks/balances", () => ({
+  selectIsLoadingWithoutBalances:
+    jest.requireActual("ducks/balances").selectIsLoadingWithoutBalances,
   useBalancesStore: () => mockBalancesState,
 }));
 
@@ -95,6 +97,26 @@ describe("useBalancesList", () => {
     expect(result.current.isLoading).toBe(true);
     expect(result.current.error).toBe("Failed to fetch balances");
   });
+
+  // The list's spinner, and Home's Add token button standing down with it.
+  it.each([
+    ["loading with nothing listed", true, {}, true],
+    ["loading over listed balances (a refresh)", true, undefined, false],
+    ["settled with nothing listed", false, {}, false],
+  ])(
+    "reports isLoadingWithoutBalances while %s",
+    (_case, isLoading, pricedBalances, expected) => {
+      mockBalancesState = {
+        ...mockBalancesState,
+        isLoading,
+        ...(pricedBalances ? { pricedBalances } : {}),
+      };
+
+      const { result } = renderList();
+
+      expect(result.current.isLoadingWithoutBalances).toBe(expected);
+    },
+  );
 
   it("applies the search term after the hidden filter", () => {
     const { result } = renderList({ searchTerm: "kale" });

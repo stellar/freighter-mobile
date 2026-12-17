@@ -8,6 +8,10 @@ import {
   NETWORKS,
   TransactionContext,
 } from "config/constants";
+import {
+  selectIsLoadingWithoutBalances,
+  useBalancesStore,
+} from "ducks/balances";
 import { TabType } from "ducks/homeTabs";
 import { pxValue } from "helpers/dimensions";
 import useAppTranslation from "hooks/useAppTranslation";
@@ -68,7 +72,8 @@ interface Props {
   onAddTokenPress?: () => void;
   /**
    * End the tokens list with the inline Add token button. It also needs
-   * `onAddTokenPress`, and stays off by default.
+   * `onAddTokenPress`, stays off by default, and stands down while the list
+   * shows its loading spinner.
    */
   showAddTokenButton?: boolean;
   /**
@@ -133,6 +138,12 @@ export const TokensCollectiblesTabs: React.FC<Props> = React.memo(
     const { t } = useAppTranslation();
     const { themeColors } = useColors();
 
+    // The token list's spinner fills the tab, so the Add token button stands
+    // down with it rather than sit under it.
+    const isTokensSpinnerShown = useBalancesStore(
+      selectIsLoadingWithoutBalances,
+    );
+
     const [ownTab, setOwnTab] = useState<TabType>(defaultTab);
     const selectedTab = controlledTab ?? ownTab;
     const hasPositions = positionsContent !== undefined;
@@ -183,7 +194,9 @@ export const TokensCollectiblesTabs: React.FC<Props> = React.memo(
                 feeContext={feeContext}
                 balanceRowTestIDPrefix={balanceRowTestIDPrefix}
               />
-              {showAddTokenButton && onAddTokenPress ? (
+              {showAddTokenButton &&
+              onAddTokenPress &&
+              !isTokensSpinnerShown ? (
                 <InlineAddButton
                   label={t("balancesList.addTokenButton")}
                   onPress={onAddTokenPress}
@@ -204,6 +217,7 @@ export const TokensCollectiblesTabs: React.FC<Props> = React.memo(
         balanceRowTestIDPrefix,
         showAddTokenButton,
         onAddTokenPress,
+        isTokensSpinnerShown,
         isTokensError,
         t,
       ],

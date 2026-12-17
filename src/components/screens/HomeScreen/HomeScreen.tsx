@@ -616,7 +616,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
             onAddCollectiblePress={handleAddCollectiblePress}
             // Adding a token creates a trustline, which needs XLM for the
             // reserve + fee — so its button is only useful once the account is
-            // funded.
+            // funded. The tabs also hide it while the list shows its spinner.
             onAddTokenPress={handleAddTokenPress}
             showAddTokenButton={isFunded}
             // Stands down while the grid's empty card carries its own button,

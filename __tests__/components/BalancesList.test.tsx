@@ -148,6 +148,7 @@ describe("BalancesList", () => {
       isLoading: true,
       error: null,
       noBalances: true,
+      isLoadingWithoutBalances: true,
       isRefreshing: false,
       isFunded: true,
       handleRefresh: jest.fn(),
@@ -450,7 +451,7 @@ describe("BalancesList", () => {
     it.each([
       [
         "loading",
-        { isLoading: true },
+        { isLoading: true, isLoadingWithoutBalances: true },
         () => screen.getByTestId("balances-list-spinner"),
         1,
       ],

@@ -1,7 +1,10 @@
 import Blockaid from "@blockaid/client";
 import { DEFAULT_REFRESH_DELAY, NETWORKS } from "config/constants";
 import { PricedBalance, TokenTypeWithCustomToken } from "config/types";
-import { useBalancesStore } from "ducks/balances";
+import {
+  selectIsLoadingWithoutBalances,
+  useBalancesStore,
+} from "ducks/balances";
 import { getTokenType } from "helpers/balances";
 import { useCallback, useMemo, useState } from "react";
 
@@ -28,6 +31,8 @@ interface UseBalancesListResult {
   isLoading: boolean;
   error: string | null;
   noBalances: boolean;
+  /** The list shows its spinner (see `selectIsLoadingWithoutBalances`). */
+  isLoadingWithoutBalances: boolean;
   isRefreshing: boolean;
   isFunded: boolean;
   /**
@@ -70,6 +75,10 @@ export const useBalancesList = ({
   } = useBalancesStore();
 
   const noBalances = Object.keys(pricedBalances).length === 0;
+  const isLoadingWithoutBalances = selectIsLoadingWithoutBalances({
+    isLoading: isBalancesLoading,
+    pricedBalances,
+  });
 
   const handleRefresh = useCallback(() => {
     setIsRefreshing(true);
@@ -153,6 +162,7 @@ export const useBalancesList = ({
       isLoading: isBalancesLoading,
       error: balancesError,
       noBalances,
+      isLoadingWithoutBalances,
       isRefreshing,
       isFunded,
       localOnlyTokenIds,
@@ -165,6 +175,7 @@ export const useBalancesList = ({
       isBalancesLoading,
       balancesError,
       noBalances,
+      isLoadingWithoutBalances,
       isRefreshing,
       isFunded,
       localOnlyTokenIds,

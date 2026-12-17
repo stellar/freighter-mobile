@@ -113,7 +113,7 @@ export const BalancesList: React.FC<BalancesListProps> = ({
   const {
     balanceItems: allBalanceItems,
     scanResults,
-    isLoading,
+    isLoadingWithoutBalances,
     noBalances,
     isRefreshing,
     isFunded,
@@ -157,7 +157,7 @@ export const BalancesList: React.FC<BalancesListProps> = ({
   );
 
   // If no balances and still loading, show the spinner
-  if (noBalances && isLoading) {
+  if (isLoadingWithoutBalances) {
     return (
       <SpinnerWrapper>
         <Spinner

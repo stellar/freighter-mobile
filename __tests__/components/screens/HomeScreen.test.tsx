@@ -182,6 +182,9 @@ let mockBalances: Record<string, unknown> = {};
 jest.mock("ducks/balances", () => ({
   balancesKeyFor: (publicKey: string, network: string) =>
     `${publicKey}:${network}`,
+  // The real rule, so the list's spinner and the Add token button agree.
+  selectIsLoadingWithoutBalances:
+    jest.requireActual("ducks/balances").selectIsLoadingWithoutBalances,
   useBalancesStore: jest.fn((selector) => {
     const mockState = {
       balances: mockBalances,
@@ -360,6 +363,8 @@ jest.mock("hooks/useBalancesList", () => ({
     error: null,
     // An unfunded account has no balances, hence the empty state.
     noBalances: !mockIsFunded,
+    // The duck's mock lists no priced balances, so any read shows the spinner.
+    isLoadingWithoutBalances: mockIsLoadingBalances,
     isRefreshing: false,
     isFunded: mockIsFunded,
     handleRefresh: jest.fn(),
@@ -1028,6 +1033,26 @@ describe("HomeScreen", () => {
         expect(queryByTestId("home-add-collectible-button")).toBeNull();
       },
     );
+
+    // A funded account's first load (after unlock, or an account switch)
+    // fills the tab with the list's spinner until its balances are priced.
+    it("hides Add token while the token list shows its spinner, and shows it once the balances land", () => {
+      mockIsLoadingBalances = true;
+
+      const { getByTestId, queryByTestId, rerender } = renderWithProviders(
+        <HomeScreen {...buildProps()} />,
+      );
+
+      expect(getByTestId("balances-list-spinner")).toBeTruthy();
+      expect(queryByTestId("home-add-token-button")).toBeNull();
+
+      mockIsLoadingBalances = false;
+      // Fresh props so React.memo doesn't bail out of the re-render.
+      rerender(<HomeScreen {...buildProps()} />);
+
+      expect(queryByTestId("balances-list-spinner")).toBeNull();
+      expect(getByTestId("home-add-token-button")).toBeTruthy();
+    });
 
     it("shows no Add token button while the account is unfunded", () => {
       mockIsFunded = false;

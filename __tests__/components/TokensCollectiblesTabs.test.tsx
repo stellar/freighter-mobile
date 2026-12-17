@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -11,6 +12,8 @@ import {
 import { getThemeColors } from "config/colors";
 import { NETWORKS } from "config/constants";
 import { DEFAULT_COLOR_SCHEME } from "config/theme";
+import { PricedBalanceMap } from "config/types";
+import { useBalancesStore } from "ducks/balances";
 import { hostParentOf } from "helpers/testUtils";
 import React from "react";
 import { StyleSheet, TouchableOpacity, View as mockView } from "react-native";
@@ -351,6 +354,48 @@ describe("TokensCollectiblesTabs", () => {
       rerender(tabs({ onAddTokenPress, showAddTokenButton: false }));
 
       expect(screen.queryByTestId("home-add-token-button")).toBeNull();
+    });
+  });
+
+  // The token list's spinner fills the tab (BalancesList), so the button
+  // stands down while it shows: a read with nothing listed yet.
+  describe("Add token button while the tokens load", () => {
+    const pricedXlm = {
+      XLM: { tokenCode: "XLM" },
+    } as unknown as PricedBalanceMap;
+    const withAddToken = {
+      showAddTokenButton: true,
+      onAddTokenPress: jest.fn(),
+    };
+
+    afterEach(() => {
+      act(() => {
+        useBalancesStore.setState({ isLoading: false, pricedBalances: {} });
+      });
+    });
+
+    it("is left out while a read runs with nothing listed, and shows once the balances land", () => {
+      useBalancesStore.setState({ isLoading: true, pricedBalances: {} });
+      renderTabs(withAddToken);
+
+      expect(screen.queryByTestId("home-add-token-button")).toBeNull();
+
+      act(() => {
+        useBalancesStore.setState({
+          isLoading: false,
+          pricedBalances: pricedXlm,
+        });
+      });
+
+      expect(screen.getByTestId("home-add-token-button")).toBeTruthy();
+    });
+
+    // A refresh (Home's pull to refresh, a poll) updates the list in place.
+    it("stays while a refresh runs over listed balances", () => {
+      useBalancesStore.setState({ isLoading: true, pricedBalances: pricedXlm });
+      renderTabs(withAddToken);
+
+      expect(screen.getByTestId("home-add-token-button")).toBeTruthy();
     });
   });
 
