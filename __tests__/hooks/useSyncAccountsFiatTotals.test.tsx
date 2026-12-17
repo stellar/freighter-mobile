@@ -1,4 +1,4 @@
-import { renderHook } from "@testing-library/react-hooks";
+import { renderHook } from "@testing-library/react-native";
 import { BigNumber } from "bignumber.js";
 import { NETWORKS } from "config/constants";
 import { HomeTotal } from "helpers/homeTotal";
@@ -48,7 +48,7 @@ describe("useSyncAccountsFiatTotals", () => {
       }),
     );
 
-    rerender();
+    rerender({});
 
     expect(mockSyncAccountFiatTotal).toHaveBeenCalledTimes(1);
   });

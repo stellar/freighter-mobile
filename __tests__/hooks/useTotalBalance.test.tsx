@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react-hooks";
+import { act, renderHook } from "@testing-library/react-native";
 import { poolPosition, supplyRow } from "__tests__/support/positionFixtures";
 import { setLoadedPositions } from "__tests__/support/positionsStore";
 import { BigNumber } from "bignumber.js";
