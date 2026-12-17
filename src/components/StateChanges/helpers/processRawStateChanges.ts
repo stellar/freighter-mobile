@@ -1,5 +1,9 @@
 import BigNumber from "bignumber.js";
 import {
+  getTokenDisplayCode,
+  makeAddressLabel,
+} from "components/StateChanges/helpers/labels";
+import {
   OwnAccount,
   StateChangeGroup,
   StateChangeRow,
@@ -7,7 +11,7 @@ import {
   StateChangeTone,
   StateChangeValue,
 } from "components/StateChanges/types";
-import { CLASSIC_TOKEN_MAX_AMOUNT } from "config/constants";
+import { CLASSIC_TOKEN_MAX_AMOUNT, DEFAULT_DECIMALS } from "config/constants";
 import { formatTokenForDisplay, toWholeUnits } from "helpers/formatAmount";
 import { truncateAddress } from "helpers/stellar";
 import {
@@ -29,7 +33,6 @@ export interface ProcessRawStateChangesParams {
   getFiatValue?: (token: SimulatedToken, amount: BigNumber) => string | null;
 }
 
-const TRUSTLINE_LIMIT_DECIMALS = 7;
 const ARROW = "→";
 
 const DEBIT_REASONS = new Set(["DEBIT", "BURN"]);
@@ -116,12 +119,10 @@ export const processRawStateChanges = ({
   t,
   getFiatValue,
 }: ProcessRawStateChangesParams): StateChangeGroup[] => {
-  const accountNames = new Map(
-    ownAccounts.map((account) => [account.publicKey, account.name]),
-  );
+  const addressLabel = makeAddressLabel(ownAccounts);
 
   const tokenCode = (token: SimulatedToken): string =>
-    token.code || token.symbol || token.name || truncateAddress(token.token_id);
+    getTokenDisplayCode(token) || truncateAddress(token.token_id);
 
   const resolveToken = (tokenId: string): SimulatedToken =>
     tokens.get(tokenId) ?? { token_id: tokenId, decimals: 0 };
@@ -130,13 +131,13 @@ export const processRawStateChanges = ({
     address: string,
     secondary?: string,
   ): StateChangeValue => {
-    const name = accountNames.get(address);
+    const { text, isOwnAccount } = addressLabel(address);
 
     return {
-      text: name ?? truncateAddress(address),
+      text,
       tone: StateChangeTone.DEFAULT,
       secondary,
-      ownAccountAddress: name === undefined ? undefined : address,
+      ownAccountAddress: isOwnAccount ? address : undefined,
     };
   };
 
@@ -179,7 +180,7 @@ export const processRawStateChanges = ({
   };
 
   const formatLimit = (limit: string): string => {
-    const whole = toWholeUnits(limit, TRUSTLINE_LIMIT_DECIMALS);
+    const whole = toWholeUnits(limit, DEFAULT_DECIMALS);
 
     return whole.isEqualTo(CLASSIC_TOKEN_MAX_AMOUNT)
       ? t("stateChanges.unlimited")

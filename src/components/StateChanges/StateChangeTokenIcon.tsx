@@ -1,7 +1,12 @@
+import { getTokenDisplayCode } from "components/StateChanges/helpers/labels";
 import { TokenIcon } from "components/TokenIcon";
-import { NATIVE_TOKEN_CODE, NETWORKS } from "config/constants";
+import {
+  NATIVE_TOKEN_CODE,
+  NETWORKS,
+  mapNetworkToNetworkDetails,
+} from "config/constants";
 import { Token, TokenTypeWithCustomToken } from "config/types";
-import { getNativeContractDetails } from "helpers/soroban";
+import { isNativeContract } from "helpers/assetIdentity";
 import React, { useMemo } from "react";
 import { SimulatedToken } from "services/simulateStateChanges/types";
 
@@ -10,11 +15,16 @@ export const toIconToken = (
   token: SimulatedToken,
   network: NETWORKS,
 ): Token => {
-  if (token.token_id === getNativeContractDetails(network).contract) {
+  if (
+    isNativeContract(
+      token.token_id,
+      mapNetworkToNetworkDetails(network).networkPassphrase,
+    )
+  ) {
     return { type: TokenTypeWithCustomToken.NATIVE, code: NATIVE_TOKEN_CODE };
   }
 
-  const code = token.code || token.symbol || token.name || "";
+  const code = getTokenDisplayCode(token);
   if (token.issuer) {
     return { code, issuer: { key: token.issuer } };
   }
