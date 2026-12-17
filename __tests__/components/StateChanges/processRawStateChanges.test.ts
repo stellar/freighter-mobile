@@ -359,6 +359,29 @@ describe("processRawStateChanges", () => {
     ]);
   });
 
+  it("leaves out the authorization a new trustline starts with", () => {
+    const authorization = (reason: string, token_id: string) =>
+      row({
+        variant: "BalanceAuthorizationChange",
+        reason,
+        token_id,
+        flags: ["AUTHORIZED"],
+      });
+
+    const groups = build([
+      row({ variant: "TrustlineAddedChange", token_id: USDC, limit: "1" }),
+      authorization("SET", USDC),
+      authorization("CLEAR", USDC),
+      authorization("SET", XLM),
+    ]);
+
+    expect(groups.flatMap((group) => group.rows)).toMatchObject([
+      { label: "Trustline added", values: [{ text: "USDC" }] },
+      { label: "Balance unauthorized", values: [{ text: "USDC" }] },
+      { label: "Balance authorized", values: [{ text: "XLM" }] },
+    ]);
+  });
+
   it("shows a home domain below its label", () => {
     const groups = build([
       row({ variant: "HomeDomainSetChange", home_domain: "example.com" }),

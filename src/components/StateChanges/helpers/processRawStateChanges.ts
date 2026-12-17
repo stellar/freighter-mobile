@@ -140,6 +140,21 @@ export const processRawStateChanges = ({
     };
   };
 
+  const trustlineKey = (change: {
+    token_id?: string;
+    liquidity_pool_id?: string;
+  }): string | undefined => change.token_id ?? change.liquidity_pool_id;
+
+  // A new trustline comes with its starting authorization, which is not a
+  // change worth a row of its own.
+  const addedTrustlines = new Set(
+    changes.flatMap((change) =>
+      change.variant === StateChangeVariant.TRUSTLINE_ADDED
+        ? [trustlineKey(change)]
+        : [],
+    ),
+  );
+
   /** The token of a trustline or balance authorization row. */
   const trustlineValue = (
     change: { token_id?: string; liquidity_pool_id?: string },
@@ -427,6 +442,7 @@ export const processRawStateChanges = ({
       case StateChangeVariant.BALANCE_AUTHORIZATION: {
         const isSet = change.reason === SET_REASON;
         if (!isSet && change.reason !== CLEAR_REASON) return null;
+        if (isSet && addedTrustlines.has(trustlineKey(change))) return null;
         if (
           change.flags?.length &&
           !change.flags.some((flag) => AUTHORIZED_FLAGS.has(flag))
