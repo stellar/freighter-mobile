@@ -40,5 +40,5 @@ export const StateChangeTokenIcon: React.FC<StateChangeTokenIconProps> = ({
     [token, network],
   );
 
-  return <TokenIcon token={iconToken} size="sm" singleLetterFallback />;
+  return <TokenIcon token={iconToken} size="md" singleLetterFallback />;
 };
