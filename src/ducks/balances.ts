@@ -33,11 +33,11 @@ export const balancesKeyFor = (publicKey: string, network: NETWORKS) =>
   `${publicKey}:${network}`;
 
 /**
- * The account and network of the fetch started last. A fetch for any other
- * one that is still running (an account or network switch since it started)
- * writes nothing when it lands.
+ * The id of the fetch started last. Any older fetch that is still running (an
+ * account or network switch, or a refresh, since it started) writes nothing
+ * when it lands.
  */
-let latestFetchKey: string | null = null;
+let latestFetchId = 0;
 
 /**
  * Balances State Interface
@@ -216,8 +216,8 @@ const getUpdatedPricedBalances = (
 /**
  * Fetches and processes priced balances with a timeout for price fetching
  *
- * @param isStale - Whether a fetch for another account or network has
- *   started since, so this one must not write
+ * @param isStale - Whether a newer fetch has started since, so this one
+ *   must not write
  * @returns The priced balances, and whether the price fetch succeeded. On a
  *   price error the balances keep their old prices, so only `pricesOk` tells
  *   the two cases apart.
@@ -388,8 +388,9 @@ export const useBalancesStore = create<BalancesState>((set, get) => ({
     if (!params.publicKey) return;
 
     const key = balancesKeyFor(params.publicKey, params.network);
-    latestFetchKey = key;
-    const isStale = () => latestFetchKey !== key;
+    latestFetchId += 1;
+    const fetchId = latestFetchId;
+    const isStale = () => latestFetchId !== fetchId;
 
     try {
       // A first load's error holds through its retries; another account's

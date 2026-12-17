@@ -1226,6 +1226,119 @@ describe("balances duck", () => {
         await fetchB;
       });
     });
+
+    describe("an older fetch for the same account and network", () => {
+      const paramsTestnet = {
+        ...mockParamsPubnet,
+        network: NETWORKS.TESTNET,
+      };
+      const KEY_TESTNET = balancesKeyFor(
+        mockParamsPubnet.publicKey,
+        NETWORKS.TESTNET,
+      );
+
+      it("writes nothing when it lands after a round trip through another network", async () => {
+        const pricesM1 = deferred<boolean>();
+        pricesAnswer(() => pricesM1.promise);
+        const forM2 = deferred<BalancesResponse>();
+        mockFetchBalances
+          .mockResolvedValueOnce({ balances: mockBalances, isFunded: true })
+          .mockResolvedValueOnce({ balances: {}, isFunded: false })
+          .mockReturnValueOnce(forM2.promise);
+
+        // M1 has written its raw balances and waits on its prices.
+        const m1 = fetchFor(mockParamsPubnet);
+        await flush();
+        expect(store().fetchedNetwork).toBe(NETWORKS.PUBLIC);
+
+        // Testnet completes; M1 already holds its own price request.
+        pricesAnswer();
+        await fetchFor(paramsTestnet);
+        expect(store().loadedKey).toBe(KEY_TESTNET);
+        const afterTestnet = store();
+
+        // Back on mainnet: M2 starts while M1 is still waiting.
+        const m2 = fetchFor(mockParamsPubnet);
+        await flush();
+        pricesM1.resolve(true);
+        await m1;
+
+        expect(store().loadedKey).toBe(KEY_TESTNET);
+        expect(store().fetchedNetwork).toBe(NETWORKS.TESTNET);
+        expect(store().isFunded).toBe(false);
+        expect(store().balances).toBe(afterTestnet.balances);
+        expect(store().pricedBalances).toBe(afterTestnet.pricedBalances);
+
+        forM2.resolve({ balances: mockBalances, isFunded: true } as never);
+        await m2;
+
+        expect(store()).toMatchObject({
+          loadedKey: KEY_A,
+          fetchedNetwork: NETWORKS.PUBLIC,
+          isFunded: true,
+          isLoading: false,
+        });
+        expect(store().balances).toEqual(mockBalances);
+      });
+
+      it("is dropped for the newer fetch's result when both are for one key", async () => {
+        pricesAnswer();
+        const older = deferred<BalancesResponse>();
+        const newer = deferred<BalancesResponse>();
+        mockFetchBalances
+          .mockReturnValueOnce(older.promise)
+          .mockReturnValueOnce(newer.promise);
+
+        const fetchOlder = fetchFor(mockParamsPubnet);
+        await flush();
+        const fetchNewer = fetchFor(mockParamsPubnet);
+        await flush();
+
+        older.resolve({ balances: mockBalances, isFunded: true } as never);
+        await fetchOlder;
+
+        expect(store()).toMatchObject({
+          balances: {},
+          pricedBalances: {},
+          loadedKey: null,
+          isLoading: true,
+        });
+
+        newer.resolve({ balances: balancesB, isFunded: true } as never);
+        await fetchNewer;
+
+        expect(store().balances).toEqual(balancesB);
+        expect(store()).toMatchObject({ loadedKey: KEY_A, isLoading: false });
+      });
+
+      it("keeps the last good data and stops loading when the newer one fails", async () => {
+        pricesAnswer();
+        mockFetchBalances.mockResolvedValueOnce({
+          balances: mockBalances,
+          isFunded: true,
+        });
+        await fetchFor(mockParamsPubnet);
+        expect(store().loadedKey).toBe(KEY_A);
+
+        const older = deferred<BalancesResponse>();
+        mockFetchBalances
+          .mockReturnValueOnce(older.promise)
+          .mockRejectedValueOnce(new Error("Network error"));
+        const fetchOlder = fetchFor(mockParamsPubnet);
+        await flush();
+        await fetchFor(mockParamsPubnet);
+
+        older.resolve({ balances: balancesB, isFunded: true } as never);
+        await fetchOlder;
+
+        expect(store().balances).toEqual(mockBalances);
+        expect(store()).toMatchObject({
+          isLoading: false,
+          error: null,
+          loadedKey: KEY_A,
+        });
+      });
+    });
   });
 
   describe("account.funded hook point", () => {
