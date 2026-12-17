@@ -11,7 +11,9 @@ import { deriveAuthKeypair } from "services/auth/deriveAuthKeypair";
 // Dedupe concurrent first-derivations: the balances / prices / history calls
 // that fire on unlock would otherwise each run a full PBKDF2 derivation. Shared
 // while in flight, then dropped — the warm cache serves everything after.
-let inFlight: Promise<Keypair | null> | null = null;
+// Scoped to the cache epoch: after an eviction (lock, logout, wipe), a new
+// caller starts a fresh derivation and does not join the stale one.
+let inFlight: { epoch: number; promise: Promise<Keypair | null> } | null = null;
 
 /**
  * Returns the session's backend auth keypair, deriving and caching it on first
@@ -29,21 +31,27 @@ export const getAuthKeypair = async (): Promise<Keypair | null> => {
     const cached = getCachedAuthKeypair();
     if (cached) return cached;
 
-    if (!inFlight) {
-      inFlight = (async () => {
-        // A lock or a wipe during the derivation evicts the cache. Then the
-        // keypair is not written back, and the caller gets null.
-        const epoch = getAuthKeypairCacheEpoch();
-        const mnemonic = await getActiveMnemonicPhrase();
-        if (!mnemonic) return null;
-        const { keypair } = await deriveAuthKeypair(mnemonic);
-        return setCachedAuthKeypairIfCurrent(keypair, epoch) ? keypair : null;
-      })();
+    const epoch = getAuthKeypairCacheEpoch();
+    let current = inFlight;
+    if (!current || current.epoch !== epoch) {
+      current = {
+        epoch,
+        promise: (async () => {
+          const mnemonic = await getActiveMnemonicPhrase();
+          if (!mnemonic) return null;
+          const { keypair } = await deriveAuthKeypair(mnemonic);
+          // A lock or a wipe during the derivation evicts the cache. Then
+          // the keypair is not written back, and the caller gets null.
+          return setCachedAuthKeypairIfCurrent(keypair, epoch) ? keypair : null;
+        })(),
+      };
+      inFlight = current;
     }
     try {
-      return await inFlight;
+      return await current.promise;
     } finally {
-      inFlight = null;
+      // Clear only this derivation. A newer one can have replaced it.
+      if (inFlight === current) inFlight = null;
     }
   } catch (error) {
     logger.error("getAuthKeypair", "Failed to derive auth keypair", error);

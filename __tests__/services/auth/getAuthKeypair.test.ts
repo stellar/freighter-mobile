@@ -77,6 +77,31 @@ describe("getAuthKeypair", () => {
     expect(getCachedAuthKeypair()).toBeNull();
   });
 
+  it("a caller after a lock and unlock does not join the stale derivation", async () => {
+    let resolveFirst: (value: string) => void = () => {};
+    mockMnemonic.mockReturnValueOnce(
+      new Promise<string>((resolve) => {
+        resolveFirst = resolve;
+      }),
+    );
+
+    const stale = getAuthKeypair(); // waits for the mnemonic
+    await Promise.resolve();
+    await Promise.resolve();
+    clearAuthKeypairCache(); // lock, then unlock
+    mockMnemonic.mockResolvedValueOnce(M.mnemonic);
+    const fresh = getAuthKeypair(); // must start a new derivation
+
+    const freshResult = await fresh;
+    resolveFirst(M.mnemonic);
+
+    expect(await stale).toBeNull();
+    expect(freshResult).not.toBeNull();
+    expect(xdr.encodeBytes(freshResult!.rawPublicKey(), "hex")).toBe(M.userId);
+    expect(getCachedAuthKeypair()).toBe(freshResult);
+    expect(mockMnemonic).toHaveBeenCalledTimes(2);
+  });
+
   it("returns null when AUTHENTICATED but no mnemonic available", async () => {
     mockMnemonic.mockResolvedValue(null);
     expect(await getAuthKeypair()).toBeNull();
