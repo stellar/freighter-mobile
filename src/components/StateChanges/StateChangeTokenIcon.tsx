@@ -91,7 +91,7 @@ export const StateChangeTokenIcon: React.FC<StateChangeTokenIconProps> = ({
 
   return (
     <View className="relative z-0">
-      <TokenIcon token={iconToken} size="sm" singleLetterFallback />
+      <TokenIcon token={iconToken} size="md" singleLetterFallback />
       {legitimacy && <LegitimacyBadge legitimacy={legitimacy} />}
     </View>
   );
