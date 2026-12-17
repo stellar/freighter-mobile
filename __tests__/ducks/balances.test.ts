@@ -10,7 +10,11 @@ import {
   TokenTypeWithCustomToken,
   BalanceMap,
 } from "config/types";
-import { balancesKeyFor, useBalancesStore } from "ducks/balances";
+import {
+  balancesKeyFor,
+  invalidateBalancesFetches,
+  useBalancesStore,
+} from "ducks/balances";
 import { usePricesStore } from "ducks/prices";
 import { useRemoteConfigStore } from "ducks/remoteConfig";
 import { reportActiveAccountBalances } from "services/analytics/accountFunding";
@@ -1345,6 +1349,39 @@ describe("balances duck", () => {
           isLoading: false,
           error: null,
           loadedKey: KEY_A,
+        });
+      });
+
+      it("writes nothing when it lands after the balances were cleared", async () => {
+        const prices = deferred<boolean>();
+        pricesAnswer(() => prices.promise);
+        mockFetchBalances.mockResolvedValueOnce({
+          balances: mockBalances,
+          isFunded: true,
+        });
+        const read = fetchFor(mockParamsPubnet);
+        await flush();
+        expect(store().balances).toEqual(mockBalances);
+
+        // What clearAccountData does on an account switch
+        invalidateBalancesFetches();
+        useBalancesStore.setState({
+          balances: {},
+          pricedBalances: {},
+          isFunded: false,
+          isLoading: false,
+          loadedKey: null,
+          errorKey: null,
+        });
+
+        prices.resolve(true);
+        await read;
+
+        expect(store()).toMatchObject({
+          balances: {},
+          pricedBalances: {},
+          isFunded: false,
+          loadedKey: null,
         });
       });
 

@@ -42,6 +42,15 @@ let latestFetchKey: string | null = null;
 let fetchGeneration = 0;
 
 /**
+ * Makes every fetch still running write nothing when it lands, for when the
+ * store is cleared under them (an account switch, a new or imported account).
+ */
+export const invalidateBalancesFetches = () => {
+  latestFetchKey = null;
+  fetchGeneration += 1;
+};
+
+/**
  * Balances State Interface
  *
  * Defines the structure of the balances state store using Zustand.
@@ -452,9 +461,8 @@ export const useBalancesStore = create<BalancesState>((set, get) => ({
         fetchedPublicKey: params.publicKey,
         fetchedNetwork: params.network,
         // The raw fields now belong to this key, so another key's
-        // loaded mark (and error) must not sit over them.
+        // loaded mark must not sit over them.
         ...(state.loadedKey === key ? {} : { loadedKey: null }),
-        ...(state.errorKey === key ? {} : { error: null, errorKey: null }),
         localOnlyTokenIds: localOnlyTokenIds ?? [],
         hiddenTokenIds: isSnapshotFor(state, params.publicKey, params.network)
           ? state.hiddenTokenIds
