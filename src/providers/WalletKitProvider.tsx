@@ -154,6 +154,12 @@ export const WalletKitProvider: React.FC<WalletKitProviderProps> = ({
   // hasRespondedRef in the teardown.
   const approvalInFlightRef = useRef(false);
 
+  // True while the request sheet is still loading its state changes.
+  const isStateChangesLoadingRef = useRef(false);
+  const handleStateChangesLoadingChange = useCallback((isLoading: boolean) => {
+    isStateChangesLoadingRef.current = isLoading;
+  }, []);
+
   const xdr = useMemo(
     () =>
       (requestEvent?.params.request.params as StellarSignXDRParams)?.xdr ?? "",
@@ -677,6 +683,11 @@ export const WalletKitProvider: React.FC<WalletKitProviderProps> = ({
         "Blocked approval of a request whose details can't be displayed",
         new Error("Undisplayable dApp request approval blocked"),
       );
+      return;
+    }
+
+    // The user sees the state changes before any path can approve.
+    if (isStateChangesLoadingRef.current) {
       return;
     }
 
@@ -1412,6 +1423,7 @@ export const WalletKitProvider: React.FC<WalletKitProviderProps> = ({
             pinnedSlots={
               isRequestSheetScrollable ? requestSheetPinnedSlots : undefined
             }
+            onStateChangesLoadingChange={handleStateChangesLoadingChange}
           />
         }
       />
