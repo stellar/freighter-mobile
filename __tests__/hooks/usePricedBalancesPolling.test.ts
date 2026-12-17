@@ -1,4 +1,4 @@
-import { renderHook } from "@testing-library/react-hooks";
+import { renderHook } from "@testing-library/react-native";
 import { NETWORKS } from "config/constants";
 import { logger } from "config/logger";
 import { useBalancesStore } from "ducks/balances";

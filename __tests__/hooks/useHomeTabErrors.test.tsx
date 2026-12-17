@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react-hooks";
+import { act, renderHook } from "@testing-library/react-native";
 import { setLoadedPositions } from "__tests__/support/positionsStore";
 import { NETWORKS } from "config/constants";
 import { useAuthenticationStore } from "ducks/auth";
@@ -152,7 +152,7 @@ describe("useHomeTabErrors", () => {
     act(() => {
       useBalancesStore.setState({ isLoading: true });
     });
-    rerender();
+    rerender({});
 
     expect(result.current).toBe(first);
   });

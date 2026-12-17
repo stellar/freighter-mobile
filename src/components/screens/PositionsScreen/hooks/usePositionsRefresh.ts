@@ -67,10 +67,24 @@ export const useBlendCatalogs = ({
         return undefined;
       }
 
+      const hasBothCatalogs = () => {
+        const state = usePositionsStore.getState();
+        return (
+          state.poolsNetwork === network && state.earnOptionsNetwork === network
+        );
+      };
+
+      // Offline, only the first read for this network goes ahead, so a
+      // failure shows as for any first read; the rounds after it wait.
+      let triedOffline = false;
+
       // The store reports its own failures.
       const read = () => {
         if (useNetworkStore.getState().isOffline) {
-          return;
+          if (hasBothCatalogs() || triedOffline) {
+            return;
+          }
+          triedOffline = true;
         }
         fetchPools(network);
         fetchEarnOptions(network);
@@ -132,8 +146,15 @@ export const usePositionsRefresh = ({
         return undefined;
       }
 
+      const key = positionsKeyFor(publicKey, network);
+
       const read = () => {
-        if (useNetworkStore.getState().isOffline) {
+        // Offline, only the rounds after a key's first read wait: the first
+        // one runs, as the balances' does, so its failure shows.
+        if (
+          useNetworkStore.getState().isOffline &&
+          usePositionsStore.getState().fetchedKey === key
+        ) {
           return;
         }
         fetchPositions({ publicKey, network }).catch(() => {
@@ -143,8 +164,7 @@ export const usePositionsRefresh = ({
 
       const { fetchedKey: lastKey, lastReadStartedAt } =
         usePositionsStore.getState();
-      const lastReadAt =
-        lastKey === positionsKeyFor(publicKey, network) ? lastReadStartedAt : 0;
+      const lastReadAt = lastKey === key ? lastReadStartedAt : 0;
       // Never longer than the interval, even after the device's clock went
       // back past the last read.
       const wait = Math.min(

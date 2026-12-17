@@ -124,6 +124,11 @@ describe("usePositionsRefresh", () => {
   });
 
   it("skips the round while offline, and reads again at the next interval once back online", async () => {
+    // A key already read, so these are repeat rounds.
+    usePositionsStore.setState({
+      fetchedKey: positionsKeyFor(PUBLIC_KEY, NETWORKS.PUBLIC),
+      lastReadStartedAt: Date.now() - POSITIONS_REFRESH_MS * 2,
+    });
     useNetworkStore.setState({ isOffline: true });
     renderHook(() => usePositionsRefresh(params));
     await advance(0);
@@ -131,6 +136,18 @@ describe("usePositionsRefresh", () => {
     expect(mockGetBlendPositions).not.toHaveBeenCalled();
 
     useNetworkStore.setState({ isOffline: false });
+    await advance(POSITIONS_REFRESH_MS);
+    expect(mockGetBlendPositions).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads a new account's positions while offline, then skips the next interval round", async () => {
+    mockGetBlendPositions.mockRejectedValue(new Error("offline"));
+    useNetworkStore.setState({ isOffline: true });
+    renderHook(() => usePositionsRefresh(params));
+    await advance(0);
+    expect(mockGetBlendPositions).toHaveBeenCalledTimes(1);
+    expect(usePositionsStore.getState().error).not.toBeNull();
+
     await advance(POSITIONS_REFRESH_MS);
     expect(mockGetBlendPositions).toHaveBeenCalledTimes(1);
   });
@@ -221,6 +238,7 @@ describe("useBlendCatalogs", () => {
   });
 
   it("skips the round while offline, and reads both catalogs at the next interval once back online", async () => {
+    readAgo(CATALOGS_REFRESH_MS * 2);
     useNetworkStore.setState({ isOffline: true });
     focus();
     await advance(0);
@@ -228,6 +246,16 @@ describe("useBlendCatalogs", () => {
     expect(reads()).toEqual([0, 0]);
 
     useNetworkStore.setState({ isOffline: false });
+    await advance(CATALOGS_REFRESH_MS);
+    expect(reads()).toEqual([1, 1]);
+  });
+
+  it("reads catalogs never read for the network while offline, then skips the next interval round", async () => {
+    useNetworkStore.setState({ isOffline: true });
+    focus();
+    await advance(0);
+    expect(reads()).toEqual([1, 1]);
+
     await advance(CATALOGS_REFRESH_MS);
     expect(reads()).toEqual([1, 1]);
   });
