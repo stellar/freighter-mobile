@@ -1,0 +1,179 @@
+import * as amplitude from "@amplitude/analytics-react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { STORAGE_KEYS } from "services/analytics/constants";
+
+// jest.setup.js stubs this module for every suite. This suite tests the real
+// implementation.
+jest.unmock("services/analytics/user");
+
+jest.mock("@react-native-async-storage/async-storage", () => ({
+  getItem: jest.fn(),
+  setItem: jest.fn(),
+  removeItem: jest.fn(),
+}));
+
+// The SDK's current user id. setUserId writes it and getUserId reads it, the
+// same as the real SDK (which also persists it).
+let mockSdkUserId: string | undefined;
+jest.mock("@amplitude/analytics-react-native", () => ({
+  setUserId: jest.fn((id: string | undefined) => {
+    mockSdkUserId = id;
+  }),
+  getUserId: jest.fn(() => mockSdkUserId),
+}));
+
+jest.mock("services/analytics/core", () => ({
+  isInitialized: jest.fn(() => true),
+}));
+
+const mockStoreState = {
+  isEnabled: true,
+  userId: null as string | null,
+  setUserId: jest.fn((userId: string | null) => {
+    mockStoreState.userId = userId;
+  }),
+};
+jest.mock("ducks/analytics", () => ({
+  useAnalyticsStore: { getState: () => mockStoreState },
+}));
+
+const WALLET_ID = "ab".repeat(32);
+const NUMERIC_ID = "5731829350482309";
+
+const mockGetItem = AsyncStorage.getItem as jest.Mock;
+const mockSetItem = AsyncStorage.setItem as jest.Mock;
+const mockRemoveItem = AsyncStorage.removeItem as jest.Mock;
+
+// Load after the mocks, and fresh per test, so module-level caches reset.
+const loadUser = (): typeof import("services/analytics/user") => {
+  let mod: typeof import("services/analytics/user");
+  jest.isolateModules(() => {
+    mod = jest.requireActual("services/analytics/user");
+  });
+  return mod!;
+};
+
+describe("analytics user identity", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockSdkUserId = undefined;
+    mockStoreState.isEnabled = true;
+    mockStoreState.userId = null;
+    mockGetItem.mockResolvedValue(null);
+    mockSetItem.mockResolvedValue(undefined);
+    mockRemoveItem.mockResolvedValue(undefined);
+  });
+
+  describe("identifyUser", () => {
+    it("leaves a fresh install anonymous in Amplitude, but keeps an id for Sentry", async () => {
+      const { identifyUser } = loadUser();
+
+      await identifyUser();
+
+      expect(amplitude.setUserId).not.toHaveBeenCalled();
+      // The random id is still created and stored for Sentry.
+      expect(mockSetItem).toHaveBeenCalledWith(
+        STORAGE_KEYS.METRICS_USER_ID,
+        expect.stringMatching(/^\d+$/),
+      );
+      expect(mockStoreState.setUserId).toHaveBeenCalledWith(
+        expect.stringMatching(/^\d+$/),
+      );
+    });
+
+    it("never sends a numeric placeholder id, and clears one the SDK kept", async () => {
+      mockGetItem.mockResolvedValue(NUMERIC_ID);
+      mockSdkUserId = NUMERIC_ID;
+      const { identifyUser } = loadUser();
+
+      await identifyUser();
+
+      expect(amplitude.setUserId).toHaveBeenCalledTimes(1);
+      expect(amplitude.setUserId).toHaveBeenCalledWith(undefined);
+      expect(mockStoreState.setUserId).toHaveBeenCalledWith(NUMERIC_ID);
+    });
+
+    it("sends the stored wallet id", async () => {
+      mockGetItem.mockResolvedValue(WALLET_ID);
+      const { identifyUser } = loadUser();
+
+      await identifyUser();
+
+      expect(amplitude.setUserId).toHaveBeenCalledWith(WALLET_ID);
+    });
+
+    it("does nothing while analytics is disabled", async () => {
+      mockStoreState.isEnabled = false;
+      mockGetItem.mockResolvedValue(WALLET_ID);
+      const { identifyUser } = loadUser();
+
+      await identifyUser();
+
+      expect(amplitude.setUserId).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("adoptWalletUserId", () => {
+    it("persists the wallet id and sends it to Amplitude", async () => {
+      mockGetItem.mockResolvedValueOnce(NUMERIC_ID);
+      const { identifyUser, adoptWalletUserId } = loadUser();
+      await identifyUser();
+      mockGetItem.mockResolvedValue(WALLET_ID);
+
+      await adoptWalletUserId(WALLET_ID);
+
+      expect(mockSetItem).toHaveBeenCalledWith(
+        STORAGE_KEYS.METRICS_USER_ID,
+        WALLET_ID,
+      );
+      expect(mockSdkUserId).toBe(WALLET_ID);
+      expect(mockStoreState.userId).toBe(WALLET_ID);
+    });
+
+    it("still sends the id for this session when the write fails", async () => {
+      mockSetItem.mockRejectedValue(new Error("disk full"));
+      mockGetItem.mockRejectedValue(new Error("storage down"));
+      const { adoptWalletUserId } = loadUser();
+
+      await expect(adoptWalletUserId(WALLET_ID)).resolves.toBeUndefined();
+
+      expect(mockSdkUserId).toBe(WALLET_ID);
+    });
+  });
+
+  describe("clearWalletUserId", () => {
+    it("removes the stored id and clears only the Amplitude user id", async () => {
+      mockGetItem.mockResolvedValue(WALLET_ID);
+      const { identifyUser, clearWalletUserId } = loadUser();
+      await identifyUser();
+      expect(mockSdkUserId).toBe(WALLET_ID);
+
+      await clearWalletUserId();
+
+      expect(mockRemoveItem).toHaveBeenCalledWith(STORAGE_KEYS.METRICS_USER_ID);
+      expect(mockSdkUserId).toBeUndefined();
+      expect(mockStoreState.userId).toBeNull();
+    });
+
+    it("never throws", async () => {
+      mockRemoveItem.mockRejectedValue(new Error("storage down"));
+      (amplitude.setUserId as jest.Mock).mockImplementationOnce(() => {
+        throw new Error("sdk down");
+      });
+      mockSdkUserId = WALLET_ID;
+      const { clearWalletUserId } = loadUser();
+
+      await expect(clearWalletUserId()).resolves.toBeUndefined();
+    });
+  });
+
+  describe("isWalletUserId", () => {
+    it("accepts only a 64-char lowercase hex id", () => {
+      const { isWalletUserId } = loadUser();
+      expect(isWalletUserId(WALLET_ID)).toBe(true);
+      expect(isWalletUserId(NUMERIC_ID)).toBe(false);
+      expect(isWalletUserId(WALLET_ID.toUpperCase())).toBe(false);
+      expect(isWalletUserId(null)).toBe(false);
+    });
+  });
+});

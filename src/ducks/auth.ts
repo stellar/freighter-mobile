@@ -62,7 +62,12 @@ import { AppState, Keyboard } from "react-native";
 import ReactNativeBiometrics from "react-native-biometrics";
 import * as Keychain from "react-native-keychain";
 import { analytics } from "services/analytics";
-import { clearAuthKeypairCache } from "services/auth/authKeypairCache";
+import { getAccountIdHash } from "services/analytics/core";
+import {
+  clearAuthKeypairCache,
+  setCachedAuthKeypair,
+} from "services/auth/authKeypairCache";
+import { deriveAuthKeypair } from "services/auth/deriveAuthKeypair";
 import {
   clearBackgroundedAt,
   getAutoLockTimer,
@@ -1584,6 +1589,35 @@ const signIn = async ({
 };
 
 /**
+ * Sets the new wallet's id as the Amplitude user id as soon as the wallet
+ * exists (create or import), before the completion events. Amplitude then
+ * merges the anonymous onboarding events into this user, and onboarding and
+ * post-onboarding events share one user. The derivation is the same one the
+ * backend auth uses (getAuthKeypair), so the id does not change. The keypair
+ * goes into the in-memory auth cache, so the unlock reconcile and the first
+ * backend calls do not derive it again. Never throws: if it fails, the
+ * unlock reconcile sets the id later.
+ *
+ * @param {string} mnemonicPhrase - The new wallet's mnemonic phrase
+ * @returns {Promise<void>}
+ */
+const identifyNewWalletForAnalytics = async (
+  mnemonicPhrase: string,
+): Promise<void> => {
+  try {
+    const { userId, keypair } = await deriveAuthKeypair(mnemonicPhrase);
+    setCachedAuthKeypair(keypair);
+    await analytics.adoptWalletUserId(userId);
+  } catch (error) {
+    logger.warn(
+      "identifyNewWalletForAnalytics",
+      "Failed to set the wallet analytics user id",
+      error,
+    );
+  }
+};
+
+/**
  * Signs up a new user with the provided credentials
  *
  * Creates a new wallet from the mnemonic phrase, generates a key pair,
@@ -1595,7 +1629,7 @@ const signIn = async ({
 const signUp = async ({
   mnemonicPhrase,
   password,
-}: SignUpParams): Promise<void> => {
+}: SignUpParams): Promise<string> => {
   try {
     const keyPair = deriveKeyPair({ mnemonicPhrase });
 
@@ -1608,6 +1642,8 @@ const signUp = async ({
       password,
       keyPair,
     });
+
+    return keyPair.publicKey;
   } catch (error) {
     // Clean up any partial data on error
     clearAccountData();
@@ -1648,6 +1684,10 @@ const importWallet = async ({
       password,
       AUTH_STATUS.AUTHENTICATED,
     );
+
+    // The wallet exists now: set its id as the Amplitude user id before the
+    // completion event (see identifyNewWalletForAnalytics).
+    await identifyNewWalletForAnalytics(mnemonicPhrase);
 
     // Restoring a wallet from a recovery phrase is account_recovery.*, NOT
     // account.import* (that is the secret-key path). This corrects a
@@ -2260,6 +2300,10 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
             clearDerivedKeyCache();
             clearAuthKeypairCache();
 
+            // Forget the erased wallet's analytics id, so the next wallet's
+            // onboarding is not sent under the erased wallet's user.
+            await analytics.clearWalletUserId();
+
             // A reset leads into onboarding, which must not show the rebrand
             // announcement or the Ethena launch promo. Written first so a
             // failed or interrupted wipe cannot leave either pending.
@@ -2393,7 +2437,12 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
       // Fresh wallet: reset auto-lock to the default before the hash key is
       // generated so it doesn't inherit a previous wallet's timer.
       await resetAutoLockForNewWallet();
-      await signUp(params);
+      const publicKey = await signUp(params);
+      // The wallet exists now: set its id as the Amplitude user id before
+      // onboarding.completed (see identifyNewWalletForAnalytics). Without
+      // this, the id changed only after AUTHENTICATED (reconcile), so
+      // onboarding.completed and the later events were on two Amplitude users.
+      await identifyNewWalletForAnalytics(params.mnemonicPhrase);
       // Mirror the extension's onboarding.password_created (createAccount.fulfilled)
       // so the create-password funnel has a success side on mobile (was fail-only).
       analytics.track(AnalyticsEvent.CREATE_PASSWORD_SUCCESS);
@@ -2402,7 +2451,13 @@ export const useAuthenticationStore = create<AuthStore>()((set, get) => ({
       // four UI-site emits (recovery-phrase / biometrics screens) that risked
       // double-counting. The import/recover flow emits account_recovery.completed
       // instead (see module importWallet), matching the extension's split.
-      analytics.track(AnalyticsEvent.ACCOUNT_CREATOR_FINISHED);
+      // The active account is not in the store yet (fetchActiveAccount runs
+      // below), so the common context has no account_id_hash. Add it here.
+      const accountIdHash = getAccountIdHash(publicKey);
+      analytics.track(
+        AnalyticsEvent.ACCOUNT_CREATOR_FINISHED,
+        accountIdHash ? { account_id_hash: accountIdHash } : undefined,
+      );
       set({
         ...initialState,
         navigationRef: get().navigationRef,

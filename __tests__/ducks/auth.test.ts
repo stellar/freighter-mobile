@@ -2075,6 +2075,81 @@ describe("auth duck", () => {
         });
       });
 
+      it("sets the new wallet's analytics id before onboarding.completed, and adds account_id_hash", async () => {
+        const deriveModule = jest.requireActual<
+          typeof import("services/auth/deriveAuthKeypair")
+        >("services/auth/deriveAuthKeypair");
+        const walletUserId = "ab".repeat(32);
+        const deriveSpy = jest
+          .spyOn(deriveModule, "deriveAuthKeypair")
+          .mockResolvedValue({
+            userId: walletUserId,
+            keypair: Keypair.random(),
+          });
+        const { analytics } = jest.requireMock<{
+          analytics: { adoptWalletUserId: jest.Mock; track: jest.Mock };
+        }>("services/analytics");
+        const order: string[] = [];
+        analytics.adoptWalletUserId.mockImplementationOnce(() => {
+          order.push("adoptWalletUserId");
+          return Promise.resolve();
+        });
+        analytics.track.mockImplementation((event: string) => {
+          order.push(event);
+        });
+
+        act(() => {
+          useAuthenticationStore.setState({
+            signUp: originalStoreMethods.signUp,
+            fetchActiveAccount: originalStoreMethods.fetchActiveAccount,
+            getAuthStatus: originalStoreMethods.getAuthStatus,
+            softLock: originalStoreMethods.softLock,
+          });
+        });
+
+        await act(async () => {
+          await useAuthenticationStore.getState().signUp({
+            mnemonicPhrase: mockMnemonicPhrase,
+            password: mockPassword,
+          });
+        });
+
+        expect(deriveSpy).toHaveBeenCalledWith(mockMnemonicPhrase);
+        expect(analytics.adoptWalletUserId).toHaveBeenCalledWith(walletUserId);
+        expect(order.indexOf("adoptWalletUserId")).toBeGreaterThanOrEqual(0);
+        expect(order.indexOf("adoptWalletUserId")).toBeLessThan(
+          order.indexOf("onboarding.completed"),
+        );
+        expect(analytics.track).toHaveBeenCalledWith("onboarding.completed", {
+          account_id_hash: expect.stringMatching(/^hash-G/),
+        });
+
+        deriveSpy.mockRestore();
+        analytics.track.mockReset();
+      });
+
+      it("forgets the erased wallet's analytics id on a wipe", async () => {
+        const { analytics } = jest.requireMock<{
+          analytics: { clearWalletUserId: jest.Mock };
+        }>("services/analytics");
+
+        act(() => {
+          useAuthenticationStore.setState({
+            authStatus: AUTH_STATUS.LOCKED,
+            logout: originalStoreMethods.logout,
+          });
+        });
+
+        await act(async () => {
+          useAuthenticationStore.getState().logout(true);
+          await new Promise((resolve) => {
+            setTimeout(resolve, 300);
+          });
+        });
+
+        expect(analytics.clearWalletUserId).toHaveBeenCalled();
+      });
+
       it("doesn't lock a wallet imported after it", async () => {
         // Import checks the recovery phrase's accounts against the network.
         // With real keys already in the session it finds them all stored

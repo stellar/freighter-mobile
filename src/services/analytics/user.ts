@@ -13,13 +13,26 @@ import { isInitialized } from "services/analytics/core";
 let sessionUserId: string | null = null;
 
 /**
+ * The wallet-level analytics user id is the lowercase hex auth public key
+ * (64 chars). Only this id goes to Amplitude as `user_id`.
+ */
+const WALLET_USER_ID_PATTERN = /^[0-9a-f]{64}$/;
+
+/** Tells if an id is the wallet-level (seed-derived) analytics user id. */
+export const isWalletUserId = (id: string | null | undefined): id is string =>
+  !!id && WALLET_USER_ID_PATTERN.test(id);
+
+/**
  * Generates a random user ID using the same format as the extension.
+ * Only Sentry gets this id. Amplitude only gets the wallet id (see
+ * identifyUser).
  */
 const generateRandomUserId = (): string =>
   Math.random().toString().split(".")[1];
 
 /**
- * Gets user ID with fallback strategy:
+ * Gets the persisted user ID (the wallet id after the first unlock, else a
+ * random per-install id) with fallback strategy:
  * 1. Try to get from AsyncStorage
  * 2. Generate new one and store it
  * 3. Use session-only ID if storage fails
@@ -112,8 +125,18 @@ export const identifyUser = async (): Promise<void> => {
     }
 
     try {
-      amplitude.setUserId(userId);
+      // Amplitude merges anonymous (device-only) events into the first user
+      // id it sees, but never merges two user ids. Thus send a user id only
+      // when it is the wallet id. Before the wallet exists, events stay
+      // anonymous. This also clears a random placeholder id that older
+      // versions persisted in the SDK storage. Do NOT call amplitude.reset():
+      // the device id must stay the same so Amplitude can merge.
+      const amplitudeUserId = isWalletUserId(userId) ? userId : undefined;
+      if (amplitude.getUserId() !== amplitudeUserId) {
+        amplitude.setUserId(amplitudeUserId);
+      }
 
+      // The store id feeds Sentry, which keeps the per-install id.
       setUserId(userId);
 
       lastIdentifiedUserId = userId;
@@ -145,6 +168,63 @@ export const identifyUser = async (): Promise<void> => {
         userIdError,
         analyticsEnabled: isEnabled,
       },
+    );
+  }
+};
+
+/**
+ * Adopts a wallet id as the canonical analytics/Sentry user id: persists it,
+ * then sends it to Amplitude (consent-gated in identifyUser). Onboarding
+ * calls this as soon as the new wallet exists, before `onboarding.completed`,
+ * so onboarding and post-onboarding events share one Amplitude user. Never
+ * throws.
+ */
+export const adoptWalletUserId = async (
+  walletUserId: string,
+): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(STORAGE_KEYS.METRICS_USER_ID, walletUserId);
+  } catch (setError) {
+    logger.warn(
+      DEBUG_CONFIG.LOG_PREFIX,
+      "Failed to persist wallet user ID; identifying for this session only",
+      setError,
+    );
+  }
+  sessionUserId = walletUserId;
+
+  await identifyUser();
+};
+
+/**
+ * Forgets the wallet id when the wallet is wiped, so the next wallet's
+ * onboarding is not sent under the erased wallet's Amplitude user. Clears
+ * only the user id. It does not call amplitude.reset(), so the device id
+ * stays the same. Never throws.
+ */
+export const clearWalletUserId = async (): Promise<void> => {
+  try {
+    await AsyncStorage.removeItem(STORAGE_KEYS.METRICS_USER_ID);
+  } catch (removeError) {
+    logger.warn(
+      DEBUG_CONFIG.LOG_PREFIX,
+      "Failed to remove wallet user ID",
+      removeError,
+    );
+  }
+  sessionUserId = null;
+  lastIdentifiedUserId = null;
+  useAnalyticsStore.getState().setUserId(null);
+
+  try {
+    if (isInitialized() && amplitude.getUserId() !== undefined) {
+      amplitude.setUserId(undefined);
+    }
+  } catch (amplitudeError) {
+    logger.warn(
+      DEBUG_CONFIG.LOG_PREFIX,
+      "Failed to clear the Amplitude user ID",
+      amplitudeError,
     );
   }
 };
