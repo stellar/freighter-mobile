@@ -502,6 +502,8 @@ const UNTHROTTLED_EVENTS: ReadonlySet<AnalyticsEventName> = new Set([
   AnalyticsEvent.TOKEN_CHART_BRUSHED,
   // Each pick is a distinct change; quick consecutive picks must all report.
   AnalyticsEvent.THEME_CHANGED,
+  // One event per simulated request; requests settling together must all report.
+  AnalyticsEvent.STATE_CHANGES_SIMULATED,
 ]);
 
 const getThrottleKey = (
