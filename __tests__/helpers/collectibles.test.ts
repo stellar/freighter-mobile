@@ -781,6 +781,11 @@ describe("collectibles helpers", () => {
       expect(compareTokenIds("abc", "abc")).toBe(0);
     });
 
+    it("orders different non-numeric IDs by code unit", () => {
+      expect(compareTokenIds("B", "a")).toBeLessThan(0);
+      expect(compareTokenIds("a", "B")).toBeGreaterThan(0);
+    });
+
     it("orders same-value IDs by their raw strings", () => {
       expect(compareTokenIds("007", "7")).toBeLessThan(0);
       expect(compareTokenIds("7", "007")).toBeGreaterThan(0);

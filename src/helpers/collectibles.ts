@@ -237,7 +237,7 @@ const NON_NEGATIVE_INTEGER = /^\d+$/;
  * Compares two token IDs for a stable display order. Non-negative integer IDs
  * compare numerically (length, then lexicographically, so huge IDs work and
  * "2" sorts before "10"); they come before non-numeric IDs, which fall back to
- * localeCompare.
+ * code-unit order.
  */
 export const compareTokenIds = (a: string, b: string): number => {
   const aNumeric = NON_NEGATIVE_INTEGER.test(a);
@@ -265,7 +265,12 @@ export const compareTokenIds = (a: string, b: string): number => {
   if (bNumeric) {
     return 1;
   }
-  return a.localeCompare(b);
+  // Code-unit order, not localeCompare: it never ties two different IDs and
+  // doesn't depend on the locale, so both apps order them the same way.
+  if (a === b) {
+    return 0;
+  }
+  return a < b ? -1 : 1;
 };
 
 /**
