@@ -249,10 +249,15 @@ export const compareTokenIds = (a: string, b: string): number => {
     if (aDigits.length !== bDigits.length) {
       return aDigits.length - bDigits.length;
     }
-    if (aDigits === bDigits) {
+    if (aDigits !== bDigits) {
+      return aDigits < bDigits ? -1 : 1;
+    }
+    // Same value ("7" and "007"): the raw strings decide, so the order never
+    // depends on the order the backend returned them in.
+    if (a === b) {
       return 0;
     }
-    return aDigits < bDigits ? -1 : 1;
+    return a < b ? -1 : 1;
   }
   if (aNumeric) {
     return -1;
