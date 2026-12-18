@@ -191,7 +191,10 @@ export interface BlendSupplyPosition {
   /** Supply interest rate, without emissions; null when unavailable. */
   apy: number | null;
   emissionsApr: number | null;
-  /** Interest accrued on the position, in raw units. */
+  /**
+   * Interest held in what is still supplied, in raw units. A withdrawal takes
+   * its share with it; a full withdrawal resets it to 0.
+   */
   interestEarned: string;
   interestEarnedUsd: number | null;
   priceUsd: number | null;
