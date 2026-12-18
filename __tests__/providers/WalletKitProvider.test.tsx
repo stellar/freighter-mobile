@@ -245,6 +245,19 @@ describe("WalletKitProvider: a dApp request whose details can't be displayed", (
     expect(logger.error).toHaveBeenCalledWith(...BLOCKED_APPROVAL);
   });
 
+  it("refuses to approve while the state changes are loading", async () => {
+    render(provider());
+    await deliver(signXdrRequest(1, sacTransferTransactionXdr()));
+
+    act(() => requestSheet().onStateChangesLoadingChange?.(true));
+    act(() => requestSheet().onConfirm());
+    expect(walletKitUtil.approveSessionRequest).not.toHaveBeenCalled();
+
+    act(() => requestSheet().onStateChangesLoadingChange?.(false));
+    await actAndSettle(() => requestSheet().onConfirm());
+    expect(walletKitUtil.approveSessionRequest).toHaveBeenCalledTimes(1);
+  });
+
   it("approves a displayable XDR request", async () => {
     render(provider());
     await deliver(signXdrRequest(1, sacTransferTransactionXdr()));

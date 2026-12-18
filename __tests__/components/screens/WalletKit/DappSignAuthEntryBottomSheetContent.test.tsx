@@ -3,6 +3,7 @@ import { sacTransferPreimageXdr } from "__tests__/support/sacTransferFixtures";
 import { DappSignAuthEntryBottomSheetContent } from "components/screens/WalletKit/DappSignAuthEntryBottomSheetContent";
 import { TESTNET_NETWORK_DETAILS } from "config/constants";
 import { ActiveAccount } from "ducks/auth";
+import { useRemoteConfigStore } from "ducks/remoteConfig";
 import {
   StellarRpcChains,
   StellarRpcMethods,
@@ -105,6 +106,7 @@ describe("DappSignAuthEntryBottomSheetContent", () => {
     jest.clearAllMocks();
     mockDetailsButtonProps = undefined;
     mockDetailsSheetProps = undefined;
+    useRemoteConfigStore.setState({ sign_state_changes_enabled: false });
   });
 
   it("offers only Cancel, which rejects, when the auth entry can't be displayed", () => {
@@ -166,18 +168,14 @@ describe("DappSignAuthEntryBottomSheetContent", () => {
       isMalicious: true,
     });
 
-    expect(
-      queryByText("dappConnectionBottomSheetContent.maliciousFlag"),
-    ).toBeNull();
+    expect(queryByText("blockaid.security.transaction.malicious")).toBeNull();
     expect(queryByTestId("dapp-request-buttons")).toBeNull();
   });
 
   it("shows the Blockaid banner on a flagged auth entry it can display", () => {
     const { getByTestId, getByText } = renderSheet({ isMalicious: true });
 
-    expect(
-      getByText("dappConnectionBottomSheetContent.maliciousFlag"),
-    ).toBeTruthy();
+    expect(getByText("blockaid.security.transaction.malicious")).toBeTruthy();
     expect(getByTestId("dapp-request-buttons")).toBeTruthy();
   });
 

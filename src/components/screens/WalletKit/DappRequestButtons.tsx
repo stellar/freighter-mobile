@@ -12,6 +12,8 @@ interface DappRequestButtonsProps {
   isSigning: boolean;
   isValidatingMemo?: boolean;
   isMemoMissing?: boolean;
+  /** Keeps Confirm off while the request's state changes are loading. */
+  isConfirmDisabled?: boolean;
   onCancelRequest: () => void;
   onConfirm: () => void;
 }
@@ -24,6 +26,7 @@ export const DappRequestButtons: React.FC<DappRequestButtonsProps> = ({
   isSigning,
   isValidatingMemo,
   isMemoMissing,
+  isConfirmDisabled,
   onCancelRequest,
   onConfirm,
 }) => {
@@ -52,7 +55,12 @@ export const DappRequestButtons: React.FC<DappRequestButtonsProps> = ({
             isFullWidth
             onPress={() => onConfirm()}
             isLoading={isSigning || !!isValidatingMemo}
-            disabled={!!isMemoMissing || isSigning || !!isValidatingMemo}
+            disabled={
+              !!isMemoMissing ||
+              isSigning ||
+              !!isValidatingMemo ||
+              !!isConfirmDisabled
+            }
             testID="dapp-request-confirm-button"
           >
             {t("dappRequestBottomSheetContent.confirm")}
@@ -84,7 +92,12 @@ export const DappRequestButtons: React.FC<DappRequestButtonsProps> = ({
             isFullWidth
             onPress={() => onConfirm()}
             isLoading={isSigning || !!isValidatingMemo}
-            disabled={!!isMemoMissing || isSigning || !!isValidatingMemo}
+            disabled={
+              !!isMemoMissing ||
+              isSigning ||
+              !!isValidatingMemo ||
+              !!isConfirmDisabled
+            }
           >
             {t("common.continue")}
           </Button>
@@ -93,7 +106,8 @@ export const DappRequestButtons: React.FC<DappRequestButtonsProps> = ({
     );
   }
 
-  const isDisabled = isSigning || !!isValidatingMemo || isMemoMissing;
+  const isDisabled =
+    isSigning || !!isValidatingMemo || isMemoMissing || !!isConfirmDisabled;
 
   return (
     <View className="flex-col gap-3">

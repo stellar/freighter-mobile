@@ -1399,6 +1399,7 @@
         "unfundedDestination": "Esta é uma nova conta e precisa de 1 XLM para começar. Qualquer transação para enviar não-XLM para uma conta não financiada falhará.",
         "unfundedDestinationNative": "Esta é uma nova conta e precisa de pelo menos 1 XLM para ser criada. Enviar menos de 1 XLM para criá-la falhará.",
         "malicious": "Esta transação foi marcada como maliciosa",
+        "suspicious": "Esta transação foi marcada como suspeita",
         "warning": "Esta transação foi marcada como aviso",
         "unableToSimulate": "Não foi possível simular a transação",
         "noBalanceChanges": "Nenhuma mudança de saldo detectada"
@@ -1627,5 +1628,60 @@
       "deposit": "Depositar",
       "withdraw": "Sacar"
     }
+  },
+  "stateChanges": {
+    "title": "Alterações estimadas",
+    "notice": "Estas alterações são estimativas e podem estar incompletas ou diferir dos resultados reais.",
+    "noticeAuthEntry": "Estas alterações são estimativas e mostram apenas o que esta autorização permite. A transação que a utiliza pode fazer mais.",
+    "noRows": "Esta prévia pode não mostrar todas as alterações na sua conta.",
+    "noRowsAuthEntry": "Esta prévia pode não mostrar todas as alterações que esta autorização permite.",
+    "mayFail": "Esta transação pode falhar",
+    "mayFailAuthEntry": "Esta autorização pode falhar",
+    "unavailable": "Não foi possível prever as alterações",
+    "youSend": "Você envia",
+    "youReceive": "Você recebe",
+    "youApprove": "Você aprova",
+    "allowanceRevoked": "Permissão revogada",
+    "spender": "Gastador",
+    "accountMerged": "Conta mesclada",
+    "destination": "Destino",
+    "signerAdded": "Signatário adicionado",
+    "signerUpdated": "Signatário atualizado",
+    "signerRemoved": "Signatário removido",
+    "weight": "Peso: {{weight}}",
+    "previousWeight": "Peso anterior: {{weight}}",
+    "thresholdUpdated": "Limite de assinatura atualizado",
+    "thresholds": {
+      "low": "Baixo",
+      "medium": "Médio",
+      "high": "Alto"
+    },
+    "flagsSet": "Flags definidas",
+    "flagsCleared": "Flags removidas",
+    "flags": {
+      "authRequired": "Autorização obrigatória",
+      "authRevocable": "Autorização revogável",
+      "authImmutable": "Autorização imutável",
+      "clawbackEnabled": "Clawback ativado"
+    },
+    "homeDomainSet": "Domínio definido",
+    "homeDomainUpdated": "Domínio atualizado",
+    "homeDomainRemoved": "Domínio removido",
+    "dataEntryAdded": "Entrada de dados adicionada",
+    "dataEntryUpdated": "Entrada de dados atualizada",
+    "dataEntryRemoved": "Entrada de dados removida",
+    "dataEntryKey": "Chave",
+    "dataEntryValue": "Valor",
+    "trustlineAdded": "Trustline adicionada",
+    "trustlineUpdated": "Trustline atualizada",
+    "trustlineRemoved": "Trustline removida",
+    "limit": "Limite: {{limit}}",
+    "unlimited": "Ilimitado",
+    "liquidityPool": "Pool de liquidez",
+    "balanceAuthorized": "Saldo autorizado",
+    "balanceUnauthorized": "Saldo não autorizado",
+    "account": "Conta",
+    "confirmAuthorization": "Confirmar autorização",
+    "authorizationDetails": "Detalhes da autorização"
   }
 }

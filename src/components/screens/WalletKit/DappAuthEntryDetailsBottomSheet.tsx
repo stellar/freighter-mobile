@@ -1,5 +1,6 @@
 import { PinnedBottomSheetHeader } from "components/BottomSheetHeader";
 import { DappAuthEntryDisplay } from "components/screens/WalletKit/DappAuthEntryDisplay";
+import { useRemoteConfigStore } from "ducks/remoteConfig";
 import useAppTranslation from "hooks/useAppTranslation";
 import React from "react";
 import { View } from "react-native";
@@ -23,10 +24,17 @@ export const DappAuthEntryDetailsHeader: React.FC<{
   onDismiss: () => void;
 }> = ({ onDismiss }) => {
   const { t } = useAppTranslation();
+  const hasStateChanges = useRemoteConfigStore(
+    (state) => state.sign_state_changes_enabled,
+  );
 
   return (
     <PinnedBottomSheetHeader
-      title={t("dappRequestBottomSheetContent.authEntryDetails")}
+      title={
+        hasStateChanges
+          ? t("stateChanges.authorizationDetails")
+          : t("dappRequestBottomSheetContent.authEntryDetails")
+      }
       layout="centered"
       onClose={onDismiss}
       closeTestID="dapp-auth-entry-details-close-button"

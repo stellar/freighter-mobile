@@ -1,4 +1,5 @@
 import Blockaid from "@blockaid/client";
+import { PinnedSlots } from "components/BottomSheetPinnedSlots";
 import { SignTransactionDetailsInterface } from "components/screens/SignTransactionDetails/types";
 import { DappSignAuthEntryBottomSheetContent } from "components/screens/WalletKit/DappSignAuthEntryBottomSheetContent";
 import { DappSignMessageBottomSheetContent } from "components/screens/WalletKit/DappSignMessageBottomSheetContent";
@@ -35,6 +36,10 @@ interface DappRequestBottomSheetContentProps {
   isUndisplayable?: boolean;
   /** Called when the request's details throw while rendering. */
   onDetailsRenderError?: () => void;
+  /** Set when the sheet scrolls, to pin the header and the buttons. */
+  pinnedSlots?: PinnedSlots;
+  /** Reports whether the request's state changes are still loading. */
+  onStateChangesLoadingChange?: (isLoading: boolean) => void;
 }
 
 /**

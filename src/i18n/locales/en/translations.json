@@ -1399,6 +1399,7 @@
         "unfundedDestination": "This is a new account and needs 1 XLM in order to get started. Any transaction to send non-XLM to an unfunded account will fail.",
         "unfundedDestinationNative": "This is a new account and needs at least 1 XLM to be created. Sending less than 1 XLM to create it will fail.",
         "malicious": "This transaction was flagged as malicious",
+        "suspicious": "This transaction was flagged as suspicious",
         "warning": "This transaction was flagged as warning",
         "unableToSimulate": "Unable to simulate transaction",
         "noBalanceChanges": "No balance changes detected"
@@ -1627,5 +1628,60 @@
       "deposit": "Deposit",
       "withdraw": "Withdraw"
     }
+  },
+  "stateChanges": {
+    "title": "Estimated changes",
+    "notice": "These changes are estimates and may be incomplete or differ from actual results.",
+    "noticeAuthEntry": "These changes are estimates and show only what this authorization allows. The transaction that uses it can do more.",
+    "noRows": "This preview may not show all changes to your account.",
+    "noRowsAuthEntry": "This preview may not show all changes this authorization allows.",
+    "mayFail": "This transaction may fail",
+    "mayFailAuthEntry": "This authorization may fail",
+    "unavailable": "Unable to preview changes",
+    "youSend": "You send",
+    "youReceive": "You receive",
+    "youApprove": "You approve",
+    "allowanceRevoked": "Allowance revoked",
+    "spender": "Spender",
+    "accountMerged": "Account merged",
+    "destination": "Destination",
+    "signerAdded": "Signer added",
+    "signerUpdated": "Signer updated",
+    "signerRemoved": "Signer removed",
+    "weight": "Weight: {{weight}}",
+    "previousWeight": "Previous weight: {{weight}}",
+    "thresholdUpdated": "Threshold updated",
+    "thresholds": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High"
+    },
+    "flagsSet": "Flags set",
+    "flagsCleared": "Flags cleared",
+    "flags": {
+      "authRequired": "Auth required",
+      "authRevocable": "Auth revocable",
+      "authImmutable": "Auth immutable",
+      "clawbackEnabled": "Clawback enabled"
+    },
+    "homeDomainSet": "Home domain set",
+    "homeDomainUpdated": "Home domain updated",
+    "homeDomainRemoved": "Home domain removed",
+    "dataEntryAdded": "Data entry added",
+    "dataEntryUpdated": "Data entry updated",
+    "dataEntryRemoved": "Data entry removed",
+    "dataEntryKey": "Key",
+    "dataEntryValue": "Value",
+    "trustlineAdded": "Trustline added",
+    "trustlineUpdated": "Trustline updated",
+    "trustlineRemoved": "Trustline removed",
+    "limit": "Limit: {{limit}}",
+    "unlimited": "Unlimited",
+    "liquidityPool": "Liquidity pool",
+    "balanceAuthorized": "Balance authorized",
+    "balanceUnauthorized": "Balance unauthorized",
+    "account": "Account",
+    "confirmAuthorization": "Confirm authorization",
+    "authorizationDetails": "Authorization details"
   }
 }
