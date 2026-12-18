@@ -423,6 +423,23 @@ describe("SendSearchContacts", () => {
       expect(await screen.findByText("Pasted address")).toBeTruthy();
     });
 
+    it("does not label a previous result as the newly pasted address", async () => {
+      renderWithProviders(
+        <NavigationContainer>
+          <SendSearchContacts navigation={mockNavigation} route={mockRoute} />
+        </NavigationContainer>,
+      );
+
+      const input = await screen.findByPlaceholderText("Enter address");
+      fireEvent.changeText(input, mockSearchResults[0].address);
+      expect(await screen.findByText("Pasted address")).toBeTruthy();
+
+      // The store still has the first lookup while the second is in flight.
+      fireEvent.changeText(input, mockRecentAddresses[0].address);
+      expect(screen.queryByText("Pasted address")).toBeNull();
+      expect(screen.queryByTestId("search-suggestion-0")).toBeNull();
+    });
+
     it("says Entered address when the address is typed", async () => {
       renderWithProviders(
         <NavigationContainer>
@@ -432,7 +449,7 @@ describe("SendSearchContacts", () => {
 
       await userEvent.type(
         await screen.findByPlaceholderText("Enter address"),
-        "GBLS",
+        mockSearchResults[0].address,
       );
 
       expect(await screen.findByText("Entered address")).toBeTruthy();

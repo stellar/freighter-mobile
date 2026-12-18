@@ -53,9 +53,9 @@ const SCAN_ICON_SIZE = 24;
  * the recent addresses that match what they have typed so far.
  */
 const RESULTS_HEADERS = {
-  pasted: { icon: Icon.Clipboard, title: "sendPaymentScreen.pastedAddress" },
-  entered: { icon: Icon.Keyboard01, title: "sendPaymentScreen.enteredAddress" },
-  suggestions: { icon: Icon.SearchMd, title: "sendPaymentScreen.suggestions" },
+  pasted: "sendPaymentScreen.pastedAddress",
+  entered: "sendPaymentScreen.enteredAddress",
+  suggestions: "sendPaymentScreen.suggestions",
 } as const;
 
 /**
@@ -390,14 +390,21 @@ const SendSearchContacts: React.FC<SendSearchContactsProps> = ({
 
   const listData = useMemo<ContactListItem[]>(() => {
     const items: ContactListItem[] = [];
-    const isTyping = address.trim().length > 0;
+    const input = address.trim();
+    // A previous lookup can finish after the user has replaced the input.
+    const matches = searchResults.filter(
+      (result) =>
+        result.address === input ||
+        (isFederationAddress(input) &&
+          result.name?.toLowerCase() === input.toLowerCase()),
+    );
 
-    if (isTyping && searchResults.length > 0) {
+    if (input && matches.length > 0) {
       items.push({
         type: ContactListItemType.ResultsHeader,
         kind: isPasted ? "pasted" : "entered",
       });
-      searchResults.forEach((result, itemIndex) => {
+      matches.forEach((result, itemIndex) => {
         items.push({
           type: ContactListItemType.Suggestion,
           ...result,
@@ -452,15 +459,11 @@ const SendSearchContacts: React.FC<SendSearchContactsProps> = ({
   const renderContactItem = useCallback(
     ({ item }: ListRenderItemInfo<ContactListItem>) => {
       if (item.type === ContactListItemType.ResultsHeader) {
-        const { icon: HeaderIcon, title } = RESULTS_HEADERS[item.kind];
         return (
           <View className="mb-[24px]">
-            <View className="flex-row items-center gap-[8px]">
-              <HeaderIcon size={16} color={themeColors.text.secondary} />
-              <Text md medium secondary>
-                {t(title)}
-              </Text>
-            </View>
+            <Text md medium secondary>
+              {t(RESULTS_HEADERS[item.kind])}
+            </Text>
           </View>
         );
       }
