@@ -291,6 +291,10 @@ export enum AnalyticsEvent {
   // both platforms (e.g. transaction.submitted, dapp_access.blocked).
   BLOCKAID_WARNING_REPORTED = "blockaid.warning_reported",
 
+  // Sign view state change simulation. Carries request_type (transaction | auth_entry),
+  // result, timed_out and duration_ms.
+  STATE_CHANGES_SIMULATED = "state_changes.simulated",
+
   // Token price chart (design §7.5) — FROZEN cross-platform wire strings,
   // identical on the extension from day one. token_chart.loaded is an
   // OUTCOME event fired when the history fetch resolves (has_data: false on
