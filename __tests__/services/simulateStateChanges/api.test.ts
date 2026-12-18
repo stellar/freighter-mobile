@@ -274,7 +274,10 @@ describe("simulateStateChanges", () => {
         tokens: [
           { token_id: TOKEN, decimals: "7" },
           { token_id: TOKEN, decimals: -1 },
+          { token_id: TOKEN, decimals: 71 },
+          { token_id: TOKEN, decimals: 4294967295 },
           { token_id: TOKEN, decimals: 7, symbol: 5 },
+          { token_id: TOKEN, decimals: 70 },
         ],
       }),
     });
@@ -284,7 +287,10 @@ describe("simulateStateChanges", () => {
     if (result.status !== SimulateStateChangesStatus.OK) {
       throw new Error("expected a response");
     }
-    expect(result.response.tokens).toEqual([{ token_id: TOKEN, decimals: 7 }]);
+    expect(result.response.tokens).toEqual([
+      { token_id: TOKEN, decimals: 7 },
+      { token_id: TOKEN, decimals: 70 },
+    ]);
   });
 });
 
