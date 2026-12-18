@@ -26,6 +26,8 @@ interface PositionsTabProps {
   onDepositPress: () => void;
   /** The empty card's Start Earning. */
   onStartEarningPress: () => void;
+  /** The pool whose card says "Restricted" (see `useHomeRestrictedPool`). */
+  restrictedPoolId?: string | null;
 }
 
 /**
@@ -44,6 +46,7 @@ export const PositionsTab: React.FC<PositionsTabProps> = ({
   onPoolPress,
   onDepositPress,
   onStartEarningPress,
+  restrictedPoolId = null,
 }) => {
   const { t } = useAppTranslation();
   const { themeColors } = useColors();
@@ -121,6 +124,7 @@ export const PositionsTab: React.FC<PositionsTabProps> = ({
             isFrozen={isPoolFrozen(
               catalogPools?.find((pool) => pool.id === position.poolId),
             )}
+            isRestricted={position.poolId === restrictedPoolId}
             onPress={onPoolPress}
           />
         ))}

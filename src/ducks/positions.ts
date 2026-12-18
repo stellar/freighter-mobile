@@ -1,4 +1,4 @@
-import { AwaitedDeposit } from "components/screens/PositionsScreen/helpers/awaitedDeposit";
+import { AwaitedPositionChange } from "components/screens/PositionsScreen/helpers/awaitedPositionChange";
 import {
   BlendCatalogPool,
   BlendEarnAssetOption,
@@ -114,8 +114,8 @@ interface PositionsState {
   earnOptionsNetwork: NETWORKS | null;
   /** When the earn catalog was last read, in epoch ms; 0 before any. */
   earnOptionsReadAt: number;
-  /** A deposit Home is waiting to see (see `AwaitedDeposit`). */
-  awaitedDeposit: AwaitedDeposit | null;
+  /** A deposit or withdrawal Home is waiting to see (see `AwaitedPositionChange`). */
+  awaitedChange: AwaitedPositionChange | null;
 
   fetchPositions: (params: {
     publicKey: string;
@@ -125,7 +125,7 @@ interface PositionsState {
   fetchPools: (network: NETWORKS) => Promise<boolean>;
   /** Settles true once the earn catalog is stored, false if the read failed. */
   fetchEarnOptions: (network: NETWORKS) => Promise<boolean>;
-  setAwaitedDeposit: (awaitedDeposit: AwaitedDeposit | null) => void;
+  setAwaitedChange: (awaitedChange: AwaitedPositionChange | null) => void;
   reset: () => void;
 }
 
@@ -142,7 +142,7 @@ const initialState = {
   earnOptions: null,
   earnOptionsNetwork: null,
   earnOptionsReadAt: 0,
-  awaitedDeposit: null,
+  awaitedChange: null,
 };
 
 /**
@@ -204,7 +204,7 @@ export const usePositionsStore = create<PositionsState>()((set, get) => ({
       });
     }),
 
-  setAwaitedDeposit: (awaitedDeposit) => set({ awaitedDeposit }),
+  setAwaitedChange: (awaitedChange) => set({ awaitedChange }),
 
   reset: () => {
     positionsReadId += 1;

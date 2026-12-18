@@ -1,6 +1,5 @@
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import BigNumber from "bignumber.js";
-import BottomSheet from "components/BottomSheet";
 import { BottomSheetHeader } from "components/BottomSheetHeader";
 import { BlendPoolIcon } from "components/screens/EarnScreen/components/BlendPoolIcon";
 import {
@@ -8,21 +7,19 @@ import {
   EarnDetailsRow,
 } from "components/screens/EarnScreen/components/EarnDetailsCard";
 import {
+  EarnReviewFooter,
+  EarnTransactionDetailsRow,
+  NO_TOKEN_SCAN,
+} from "components/screens/EarnScreen/components/EarnReviewParts";
+import {
   formatRate,
   projectEarnings,
 } from "components/screens/EarnScreen/helpers";
 import { getPoolDisplayName } from "components/screens/EarnScreen/helpers/poolDisplayName";
-import SignTransactionDetailsBottomSheet, {
-  SignTransactionDetailsHeader,
-} from "components/screens/SignTransactionDetails/components/SignTransactionDetailsBottomSheet";
-import { useSignTransactionDetails } from "components/screens/SignTransactionDetails/hooks/useSignTransactionDetails";
 import { SwapReviewTokenRow } from "components/screens/SwapScreen/components/SwapReviewTokenRow";
 import { useReviewSecuritySummary } from "components/screens/SwapScreen/hooks/useReviewSecuritySummary";
 import { Banner } from "components/sds/Banner";
-import { Button } from "components/sds/Button";
-import { BUTTON_THEME } from "components/sds/Button/theme";
 import Icon from "components/sds/Icon";
-import { TextButton } from "components/sds/TextButton";
 import { Text } from "components/sds/Typography";
 import { AnalyticsEvent } from "config/analyticsConfig";
 import { mapNetworkToNetworkDetails } from "config/constants";
@@ -31,7 +28,6 @@ import { useBalancesStore } from "ducks/balances";
 import { useEarnStore } from "ducks/earn";
 import { useTransactionBuilderStore } from "ducks/transactionBuilder";
 import { getBalanceByContractId } from "helpers/balances";
-import { pxValue } from "helpers/dimensions";
 import {
   formatFiatOrUnknown,
   formatTokenForDisplay,
@@ -39,18 +35,9 @@ import {
 } from "helpers/formatAmount";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
-import React, { useCallback, useMemo, useRef } from "react";
-import { TouchableOpacity, View } from "react-native";
-import { SecurityLevel } from "services/blockaid/constants";
+import React, { useCallback, useMemo } from "react";
+import { View } from "react-native";
 import type { SecurityAssessment } from "services/blockaid/types";
-
-/** Stands in for the token scans a swap has and a deposit doesn't. */
-const NO_TOKEN_SCAN: SecurityAssessment = {
-  level: SecurityLevel.SAFE,
-  isMalicious: false,
-  isSuspicious: false,
-  isUnableToScan: false,
-};
 
 export interface EarnReviewBottomSheetProps {
   bottomSheetModalRef: React.RefObject<BottomSheetModal | null>;
@@ -118,33 +105,9 @@ export const EarnReviewBottomSheet: React.FC<EarnReviewBottomSheetProps> = ({
     (state) => state.currentPositionTokens,
   );
 
-  // "Transaction details" opens the FULL decoded transaction -- summary
-  // (fee, sequence, memo, raw XDR), auth entries, and operations -- exactly
-  // as the dapp signing review and the Send/Swap reviews do, via the shared
-  // `useSignTransactionDetails` + `SignTransactionDetailsBottomSheet` pair.
-  //
-  // It previously opened `useFeeDetailsBottomSheet`'s fee breakdown, which is
-  // a much narrower surface: the fee alone. The fee is still reachable here,
-  // as the summary's own `feeXlm` row, so nothing is lost by pointing the row
-  // at the full details instead.
+  // The staged transaction: Confirm signs it, and "Transaction details"
+  // decodes it in full (see `EarnTransactionDetailsRow`).
   const { transactionXDR } = useTransactionBuilderStore();
-  const transactionDetails = useSignTransactionDetails({
-    xdr: transactionXDR || "",
-  });
-  const transactionDetailsSheetRef = useRef<BottomSheetModal>(null);
-
-  const handleDismissTransactionDetails = useCallback(() => {
-    transactionDetailsSheetRef.current?.dismiss();
-  }, []);
-
-  const renderTransactionDetailsHeader = useCallback(
-    () => (
-      <SignTransactionDetailsHeader
-        onDismiss={handleDismissTransactionDetails}
-      />
-    ),
-    [handleDismissTransactionDetails],
-  );
 
   const networkDetails = useMemo(
     () => mapNetworkToNetworkDetails(network),
@@ -333,104 +296,21 @@ export const EarnReviewBottomSheet: React.FC<EarnReviewBottomSheetProps> = ({
 
         <EarnDetailsCard rows={detailRows} testID="earn-review-details" />
 
-        {/* Opens the full decoded transaction, the same sheet the dapp
-            signing review and the Send/Swap reviews use. */}
-        <TouchableOpacity
-          onPress={() => transactionDetailsSheetRef.current?.present()}
-          className="flex-row items-center gap-[4px] rounded-[16px] border border-gray-5 bg-background-primary px-[16px] py-[12px]"
-          testID="earn-review-transaction-details"
-        >
-          <Icon.List size={16} color={themeColors.foreground.primary} />
-          <Text md semiBold primary>
-            {t("earnReview.transactionDetails")}
-          </Text>
-        </TouchableOpacity>
+        <EarnTransactionDetailsRow
+          transactionXdr={transactionXDR || ""}
+          analyticsEvent={AnalyticsEvent.VIEW_EARN_TRANSACTION_DETAILS}
+        />
       </View>
 
-      {isTrusted ? (
-        <View className="flex-row items-center gap-[8px]">
-          {onSettingsPress && (
-            <TouchableOpacity
-              onPress={onSettingsPress}
-              disabled={isRebuilding}
-              className="items-center justify-center border border-gray-6 bg-background-primary"
-              // Sized to sit flush beside the xl Buttons next to it.
-              style={{
-                height: pxValue(BUTTON_THEME.height.xl),
-                borderRadius: pxValue(BUTTON_THEME.height.xl / 2),
-                width: pxValue(BUTTON_THEME.height.xl),
-                opacity: isRebuilding ? 0.5 : 1,
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={t("earnReview.settings")}
-              testID="earn-review-settings-button"
-            >
-              <Icon.Settings04
-                size={18}
-                color={themeColors.foreground.primary}
-              />
-            </TouchableOpacity>
-          )}
-          <View className="flex-1">
-            <Button
-              tertiary
-              xl
-              isFullWidth
-              onPress={handleCancel}
-              testID="earn-review-cancel-button"
-            >
-              {t("common.cancel")}
-            </Button>
-          </View>
-          <View className="flex-1">
-            <Button
-              biometric
-              secondary
-              xl
-              isFullWidth
-              onPress={handleConfirm}
-              disabled={!canConfirm}
-              isLoading={isRebuilding}
-              testID="earn-review-confirm-button"
-            >
-              {t("common.confirm")}
-            </Button>
-          </View>
-        </View>
-      ) : (
-        <View className="gap-[12px]">
-          <Button
-            xl
-            isFullWidth
-            destructive={isMalicious}
-            tertiary={!isMalicious}
-            onPress={handleCancel}
-            testID="earn-review-cancel-button"
-          >
-            {t("common.cancel")}
-          </Button>
-          <TextButton
-            text={t("transactionAmountScreen.confirmAnyway")}
-            onPress={handleConfirm}
-            disabled={!canConfirm}
-            variant={isMalicious ? "error" : "secondary"}
-            testID="earn-review-confirm-anyway-button"
-          />
-        </View>
-      )}
-
-      {transactionDetails && (
-        <BottomSheet
-          modalRef={transactionDetailsSheetRef}
-          scrollable
-          enablePanDownToClose={false}
-          analyticsEvent={AnalyticsEvent.VIEW_EARN_TRANSACTION_DETAILS}
-          scrollViewHeaderComponent={renderTransactionDetailsHeader}
-          customContent={
-            <SignTransactionDetailsBottomSheet data={transactionDetails} />
-          }
-        />
-      )}
+      <EarnReviewFooter
+        onSettingsPress={onSettingsPress}
+        onCancel={handleCancel}
+        onConfirm={handleConfirm}
+        canConfirm={canConfirm}
+        isConfirmLoading={isRebuilding}
+        isUntrusted={!isTrusted}
+        isMalicious={isMalicious}
+      />
     </View>
   );
 };

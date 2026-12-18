@@ -2951,12 +2951,13 @@ describe("auth duck", () => {
         hasLoaded: true,
         pools: [],
         poolsNetwork: NETWORKS.PUBLIC,
-        awaitedDeposit: {
+        awaitedChange: {
+          kind: "deposit",
           publicKey: "GA",
           network: NETWORKS.PUBLIC,
           poolId: POOL_ID,
           assetId: USDC_SAC,
-          minTokens: "1",
+          barTokens: "1",
           expiresAt: Date.now() + 30_000,
         },
       });
@@ -2976,7 +2977,7 @@ describe("auth duck", () => {
         hasLoaded: false,
         pools: null,
         poolsNetwork: null,
-        awaitedDeposit: null,
+        awaitedChange: null,
       });
       expect(useHomeTabsStore.getState().activeTab).toBe(TabType.TOKENS);
     });
@@ -2996,7 +2997,7 @@ describe("auth duck", () => {
         pools: [],
         poolsNetwork: NETWORKS.PUBLIC,
       });
-      expect(usePositionsStore.getState().awaitedDeposit).not.toBeNull();
+      expect(usePositionsStore.getState().awaitedChange).not.toBeNull();
       expect(useHomeTabsStore.getState().activeTab).toBe(TabType.POSITIONS);
     });
 

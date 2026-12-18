@@ -6,7 +6,7 @@ import { PricedBalance } from "config/types";
 import { renderWithProviders } from "helpers/testUtils";
 import { UseTokenFiatConverterResult } from "hooks/useTokenFiatConverter";
 import React from "react";
-import { Pressable, TextInput } from "react-native";
+import { Pressable, Text, TextInput } from "react-native";
 
 const mockShowToast = jest.fn();
 jest.mock("providers/ToastProvider", () => ({
@@ -369,6 +369,53 @@ describe("AmountCard", () => {
       expect(focusSpy).not.toHaveBeenCalled();
     });
 
+    it("ignores the available balance's button, which keeps its look", () => {
+      const onAvailableBalancePress = jest.fn();
+      const { getByTestId } = renderWithProviders(
+        <AmountCard
+          mode="editable"
+          label="You withdraw"
+          selectedToken={mockBalance}
+          onPickerPress={jest.fn()}
+          testID="card"
+          availableBalanceText="280 USDC available"
+          onAvailableBalancePress={onAvailableBalancePress}
+          converter={makeConverter()}
+          hasUsdPrice
+          disabled
+        />,
+      );
+
+      fireEvent.press(getByTestId("card-available-balance"));
+
+      expect(onAvailableBalancePress).not.toHaveBeenCalled();
+      expect(getByTestId("card-available-balance")).toHaveTextContent(
+        "280 USDC available",
+      );
+      expect(getByTestId("card-available-balance-info-icon")).toBeTruthy();
+    });
+
+    it("ignores a read-only card's available balance button too", () => {
+      const onAvailableBalancePress = jest.fn();
+      const { getByTestId } = renderWithProviders(
+        <AmountCard
+          mode="readonly"
+          label="You receive"
+          selectedToken={mockBalance}
+          onPickerPress={jest.fn()}
+          testID="card"
+          availableBalanceText="280 USDC available"
+          onAvailableBalancePress={onAvailableBalancePress}
+          primaryAmount="0"
+          disabled
+        />,
+      );
+
+      fireEvent.press(getByTestId("card-available-balance"));
+
+      expect(onAvailableBalancePress).not.toHaveBeenCalled();
+    });
+
     it("ignores a read-only card's picker chip", () => {
       const onPickerPress = jest.fn();
       const { getByTestId } = renderWithProviders(
@@ -514,6 +561,115 @@ describe("AmountCard", () => {
         />,
       );
       expect(getByText("100 USDC available")).toBeTruthy();
+    });
+  });
+
+  // A withdrawal's limited balance explains itself: the whole "available"
+  // text, with an info icon after it, opens the reason.
+  describe("onAvailableBalancePress", () => {
+    it("makes the available balance a button with an info icon", () => {
+      const onAvailableBalancePress = jest.fn();
+      const { getByRole, getByTestId } = renderWithProviders(
+        <AmountCard
+          mode="editable"
+          label="You withdraw"
+          selectedToken={mockBalance}
+          onPickerPress={jest.fn()}
+          testID="card"
+          availableBalanceText="280 USDC available"
+          onAvailableBalancePress={onAvailableBalancePress}
+          converter={makeConverter()}
+          hasUsdPrice
+        />,
+      );
+
+      fireEvent.press(getByRole("button", { name: "280 USDC available" }));
+
+      expect(onAvailableBalancePress).toHaveBeenCalledTimes(1);
+      expect(getByTestId("card-available-balance-info-icon")).toBeTruthy();
+    });
+
+    it("does the same on a read-only card", () => {
+      const onAvailableBalancePress = jest.fn();
+      const { getByRole, getByTestId } = renderWithProviders(
+        <AmountCard
+          mode="readonly"
+          label="You receive"
+          selectedToken={mockBalance}
+          onPickerPress={jest.fn()}
+          testID="card"
+          availableBalanceText="280 USDC available"
+          onAvailableBalancePress={onAvailableBalancePress}
+          primaryAmount="0"
+        />,
+      );
+
+      fireEvent.press(getByRole("button", { name: "280 USDC available" }));
+
+      expect(onAvailableBalancePress).toHaveBeenCalledTimes(1);
+      expect(getByTestId("card-available-balance-info-icon")).toBeTruthy();
+    });
+
+    it("leaves the available balance plain text, with no icon, without it", () => {
+      const { getByText, queryByRole, queryByTestId } = renderWithProviders(
+        <AmountCard
+          mode="editable"
+          label="Sending"
+          selectedToken={mockBalance}
+          onPickerPress={jest.fn()}
+          testID="card"
+          availableBalanceText="100 USDC available"
+          converter={makeConverter()}
+          hasUsdPrice
+        />,
+      );
+
+      expect(getByText("100 USDC available")).toBeTruthy();
+      expect(queryByRole("button", { name: "100 USDC available" })).toBeNull();
+      expect(queryByTestId("card-available-balance-info-icon")).toBeNull();
+    });
+  });
+
+  describe("belowFiatContent", () => {
+    it("renders under the fiat row", () => {
+      const { getByText, toJSON } = renderWithProviders(
+        <AmountCard
+          mode="editable"
+          label="You withdraw"
+          selectedToken={mockBalance}
+          onPickerPress={jest.fn()}
+          converter={makeConverter()}
+          hasUsdPrice
+          secondaryAmountText="$1.00"
+          belowFiatContent={<Text>Withdrawals temporarily limited</Text>}
+        />,
+      );
+
+      expect(getByText("Withdrawals temporarily limited")).toBeTruthy();
+      const tree = JSON.stringify(toJSON());
+      expect(tree.indexOf("Withdrawals temporarily limited")).toBeGreaterThan(
+        tree.indexOf("$1.00"),
+      );
+    });
+
+    it("renders under the secondary amount on a read-only card", () => {
+      const { getByText, toJSON } = renderWithProviders(
+        <AmountCard
+          mode="readonly"
+          label="You receive"
+          selectedToken={mockBalance}
+          onPickerPress={jest.fn()}
+          primaryAmount="1"
+          secondaryAmount="$1.00"
+          belowFiatContent={<Text>Withdrawals temporarily limited</Text>}
+        />,
+      );
+
+      expect(getByText("Withdrawals temporarily limited")).toBeTruthy();
+      const tree = JSON.stringify(toJSON());
+      expect(tree.indexOf("Withdrawals temporarily limited")).toBeGreaterThan(
+        tree.indexOf("$1.00"),
+      );
     });
   });
 });

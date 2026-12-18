@@ -30,6 +30,11 @@ interface PoolPositionCardProps {
   position: BlendPoolPosition;
   /** The pool takes no deposits: a "Frozen" badge on the card's right. */
   isFrozen?: boolean;
+  /**
+   * The pool is frozen and limits withdrawals of a token the account holds
+   * there: the badge says "Restricted" in place of "Frozen".
+   */
+  isRestricted?: boolean;
   onPress: (position: BlendPoolPosition) => void;
 }
 
@@ -37,11 +42,13 @@ interface PoolPositionCardProps {
  * One pool the account supplies to, on Home's Positions tab: the pool and its
  * provider, what the account holds there, its gain on principal, and the
  * pool's net APY, on a card with a blue edge. Unknown figures read "--",
- * never zero or a missing badge. A frozen pool's card says so.
+ * never zero or a missing badge. A frozen pool's card says so, and says
+ * "Restricted" instead when the pool also limits a withdrawal.
  */
 export const PoolPositionCard: React.FC<PoolPositionCardProps> = ({
   position,
   isFrozen = false,
+  isRestricted = false,
   onPress,
 }) => {
   const { t } = useAppTranslation();
@@ -133,7 +140,7 @@ export const PoolPositionCard: React.FC<PoolPositionCardProps> = ({
           </Text>
         </View>
       </View>
-      {isFrozen ? (
+      {isFrozen || isRestricted ? (
         <View
           className="flex-row items-center gap-[4px] rounded-full px-[12px] py-[4px]"
           style={{
@@ -141,14 +148,18 @@ export const PoolPositionCard: React.FC<PoolPositionCardProps> = ({
             borderWidth: 1,
             borderColor: themeColors.border.primary,
           }}
-          testID={`pool-card-frozen-${position.poolId}`}
+          testID={`pool-card-${isRestricted ? "restricted" : "frozen"}-${
+            position.poolId
+          }`}
         >
           <Icon.Snowflake01
             size={FROZEN_ICON_SIZE}
             color={themeColors.foreground.primary}
           />
           <Text xs medium secondary style={tightLineHeight("xs")}>
-            {t("earnPoolFrozen.badge")}
+            {isRestricted
+              ? t("earnWithdraw.restrictedBadge")
+              : t("earnPoolFrozen.badge")}
           </Text>
         </View>
       ) : null}

@@ -201,6 +201,8 @@ describe("toPositionTokenRows", () => {
       code: "USDC",
       issuer: USDC_ISSUER,
       suppliedTokens: "500.1223",
+      collateralTokens: "300.1223",
+      plainSupplyTokens: "200",
       suppliedUsd: 500.12,
       // Interest only: emissions are left out, as everywhere in Earn.
       apy: 0.1694,

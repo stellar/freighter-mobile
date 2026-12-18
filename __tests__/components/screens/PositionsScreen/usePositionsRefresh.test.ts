@@ -8,7 +8,7 @@ import {
 import {
   CATALOGS_REFRESH_MS,
   POSITIONS_REFRESH_MS,
-  useAwaitedDepositFollow,
+  useAwaitedPositionChangeFollow,
   useBlendCatalogs,
   usePositionsRefresh,
 } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
@@ -326,7 +326,7 @@ describe("useBlendCatalogs", () => {
   });
 });
 
-describe("useAwaitedDepositFollow", () => {
+describe("useAwaitedPositionChangeFollow", () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
@@ -337,14 +337,15 @@ describe("useAwaitedDepositFollow", () => {
     jest.useRealTimers();
   });
 
-  const awaitDeposit = (overrides = {}) =>
-    usePositionsStore.getState().setAwaitedDeposit({
+  const awaitChange = (overrides = {}) =>
+    usePositionsStore.getState().setAwaitedChange({
+      kind: "deposit",
       publicKey: PUBLIC_KEY,
       network: NETWORKS.PUBLIC,
       poolId: POOL_ID,
       assetId: USDC_SAC,
       // 500 held, 10 deposited: done at 505.
-      minTokens: "505",
+      barTokens: "505",
       expiresAt: Date.now() + 30_000,
       ...overrides,
     });
@@ -359,18 +360,18 @@ describe("useAwaitedDepositFollow", () => {
         totalValueUsd: 0,
         positions: positionsWith(510),
       });
-    awaitDeposit();
+    awaitChange();
 
-    renderHook(() => useAwaitedDepositFollow(params));
+    renderHook(() => useAwaitedPositionChangeFollow(params));
     await flush();
     expect(mockGetBlendPositions).toHaveBeenCalledTimes(1);
-    expect(usePositionsStore.getState().awaitedDeposit).not.toBeNull();
+    expect(usePositionsStore.getState().awaitedChange).not.toBeNull();
 
     await advance(3_000);
     await flush();
 
     expect(mockGetBlendPositions).toHaveBeenCalledTimes(2);
-    expect(usePositionsStore.getState().awaitedDeposit).toBeNull();
+    expect(usePositionsStore.getState().awaitedChange).toBeNull();
     expect(usePositionsStore.getState().positions).toEqual(positionsWith(510));
 
     await advance(30_000);
@@ -382,22 +383,97 @@ describe("useAwaitedDepositFollow", () => {
       totalValueUsd: 0,
       positions: positionsWith(500),
     });
-    awaitDeposit({ expiresAt: Date.now() - 1 });
+    awaitChange({ expiresAt: Date.now() - 1 });
 
-    renderHook(() => useAwaitedDepositFollow(params));
+    renderHook(() => useAwaitedPositionChangeFollow(params));
     await flush();
 
     expect(mockGetBlendPositions).toHaveBeenCalledTimes(1);
-    expect(usePositionsStore.getState().awaitedDeposit).toBeNull();
+    expect(usePositionsStore.getState().awaitedChange).toBeNull();
   });
 
   it("leaves another account's deposit alone", async () => {
-    awaitDeposit({ publicKey: "GOTHER" });
+    awaitChange({ publicKey: "GOTHER" });
 
-    renderHook(() => useAwaitedDepositFollow(params));
+    renderHook(() => useAwaitedPositionChangeFollow(params));
     await flush();
 
     expect(mockGetBlendPositions).not.toHaveBeenCalled();
-    expect(usePositionsStore.getState().awaitedDeposit).not.toBeNull();
+    expect(usePositionsStore.getState().awaitedChange).not.toBeNull();
+  });
+
+  describe("a withdrawal", () => {
+    // 500 held, 280 withdrawn: done at 360.
+    const awaitWithdrawal = (overrides = {}) =>
+      awaitChange({ kind: "withdraw", barTokens: "360", ...overrides });
+
+    it("re-reads every 3 seconds until the total drops to the bar, then stops waiting", async () => {
+      mockGetBlendPositions
+        .mockResolvedValueOnce({
+          totalValueUsd: 0,
+          positions: positionsWith(500),
+        })
+        .mockResolvedValueOnce({
+          totalValueUsd: 0,
+          positions: positionsWith(360),
+        });
+      awaitWithdrawal();
+
+      renderHook(() => useAwaitedPositionChangeFollow(params));
+      await flush();
+      expect(mockGetBlendPositions).toHaveBeenCalledTimes(1);
+      expect(usePositionsStore.getState().awaitedChange).not.toBeNull();
+
+      await advance(3_000);
+      await flush();
+
+      expect(mockGetBlendPositions).toHaveBeenCalledTimes(2);
+      expect(usePositionsStore.getState().awaitedChange).toBeNull();
+
+      await advance(30_000);
+      expect(mockGetBlendPositions).toHaveBeenCalledTimes(2);
+    });
+
+    // A failed read says nothing about the row, where an empty list would
+    // read as the pool gone: the wait goes on to the next read.
+    it("keeps waiting through a failed read, reading again on the next tick", async () => {
+      mockGetBlendPositions
+        .mockRejectedValueOnce(new Error("Network Error"))
+        .mockResolvedValueOnce({
+          totalValueUsd: 0,
+          positions: positionsWith(360),
+        });
+      awaitWithdrawal();
+
+      renderHook(() => useAwaitedPositionChangeFollow(params));
+      await flush();
+
+      expect(mockGetBlendPositions).toHaveBeenCalledTimes(1);
+      expect(usePositionsStore.getState().awaitedChange).not.toBeNull();
+
+      await advance(3_000);
+      await flush();
+
+      expect(mockGetBlendPositions).toHaveBeenCalledTimes(2);
+      expect(usePositionsStore.getState().awaitedChange).toBeNull();
+    });
+
+    it("stops waiting when the row disappears", async () => {
+      mockGetBlendPositions
+        .mockResolvedValueOnce({
+          totalValueUsd: 0,
+          positions: positionsWith(500),
+        })
+        .mockResolvedValueOnce({ totalValueUsd: 0, positions: [] });
+      awaitWithdrawal();
+
+      renderHook(() => useAwaitedPositionChangeFollow(params));
+      await flush();
+      await advance(3_000);
+      await flush();
+
+      expect(mockGetBlendPositions).toHaveBeenCalledTimes(2);
+      expect(usePositionsStore.getState().awaitedChange).toBeNull();
+    });
   });
 });

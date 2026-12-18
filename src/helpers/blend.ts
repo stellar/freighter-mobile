@@ -86,3 +86,81 @@ export const buildBlendSubmitOp = ({
     xdr.ScVal.scvVec(requests),
   );
 };
+
+/** Blend pool contract error #1207, `InvalidUtilRate`: the withdrawal would push utilization over the pool's cap. */
+export const BLEND_INVALID_UTIL_RATE = 1207;
+
+/** Stellar asset contract error #13, `TrustlineMissingError`: the user has no trustline for the token. */
+export const SAC_TRUSTLINE_MISSING = 13;
+
+export type BlendWithdrawRequest = {
+  requestType: BlendRequestType.WithdrawCollateral | BlendRequestType.Withdraw;
+  amount: bigint;
+};
+
+// ceil(bucket × 1.005)
+const overAsk = (bucket: bigint) =>
+  (bucket * BigInt(1005) + BigInt(999)) / BigInt(1000);
+
+/**
+ * The requests that withdraw `amountRaw` (raw token units) from a position
+ * held as `collateralRaw` + `plainRaw`.
+ */
+export const getBlendWithdrawRequests = ({
+  amountRaw,
+  totalRaw,
+  collateralRaw,
+  plainRaw,
+}: {
+  amountRaw: bigint;
+  totalRaw: bigint;
+  collateralRaw: bigint;
+  plainRaw: bigint;
+}): BlendWithdrawRequest[] => {
+  const zero = BigInt(0);
+  if (amountRaw <= zero || collateralRaw + plainRaw <= zero) {
+    throw new Error("Nothing to withdraw");
+  }
+
+  const requests: BlendWithdrawRequest[] = [];
+
+  // "Everything": the pool caps an over-ask at the balance and deletes the
+  // position, so no dust stays.
+  if (amountRaw >= totalRaw || amountRaw >= collateralRaw + plainRaw) {
+    if (collateralRaw > zero) {
+      requests.push({
+        requestType: BlendRequestType.WithdrawCollateral,
+        amount: overAsk(collateralRaw),
+      });
+    }
+    if (plainRaw > zero) {
+      requests.push({
+        requestType: BlendRequestType.Withdraw,
+        amount: overAsk(plainRaw),
+      });
+    }
+    return requests;
+  }
+
+  // Partial: collateral first, then plain supply for the remainder.
+  const fromCollateral = amountRaw < collateralRaw ? amountRaw : collateralRaw;
+  const rest = amountRaw - fromCollateral;
+  if (fromCollateral > zero) {
+    requests.push({
+      requestType: BlendRequestType.WithdrawCollateral,
+      amount: fromCollateral,
+    });
+  }
+  if (rest > zero) {
+    requests.push({ requestType: BlendRequestType.Withdraw, amount: rest });
+  }
+  return requests;
+};
+
+/** The contract error code in a simulation failure message, e.g. `Error(Contract, #1207)`, or null. */
+export const getBlendContractErrorCode = (
+  message: string | null | undefined,
+): number | null => {
+  const match = message?.match(/Error\(Contract, #(\d+)\)/);
+  return match ? Number(match[1]) : null;
+};

@@ -1,8 +1,8 @@
 import { useFocusEffect } from "@react-navigation/native";
 import {
-  AWAITED_DEPOSIT_POLL_MS,
-  hasDepositLanded,
-} from "components/screens/PositionsScreen/helpers/awaitedDeposit";
+  AWAITED_CHANGE_POLL_MS,
+  hasPositionChangeLanded,
+} from "components/screens/PositionsScreen/helpers/awaitedPositionChange";
 import {
   BALANCES_FETCH_POLLING_INTERVAL,
   NETWORKS,
@@ -162,33 +162,32 @@ export const usePositionsRefresh = ({
 };
 
 /**
- * Follows a deposit that just landed until Positions show it: the positions
- * indexer can trail the ledger by a few seconds, so the account's positions
- * are re-read every few seconds, each read going on screen, until the
- * deposited token reaches the balance the deposit should have brought it to,
- * or the wait expires. It always reads at least once, even after expiry.
+ * Follows a deposit or withdrawal that just landed until Positions show it:
+ * the positions indexer can trail the ledger by a few seconds, so the
+ * account's positions are re-read every few seconds, each read going on
+ * screen, until the changed token reaches the balance the change should have
+ * brought it to, or the wait expires. It always reads at least once, even
+ * after expiry.
  *
  * Runs while the caller is mounted, focused or not: Home mounts it, and a
- * deposit's Done or close returns there.
+ * deposit's or withdrawal's Done or close returns there.
  */
-export const useAwaitedDepositFollow = ({
+export const useAwaitedPositionChangeFollow = ({
   publicKey,
   network,
   isAvailable,
 }: PositionsRefreshParams) => {
-  const awaitedDeposit = usePositionsStore((state) => state.awaitedDeposit);
+  const awaitedChange = usePositionsStore((state) => state.awaitedChange);
   const fetchPositions = usePositionsStore((state) => state.fetchPositions);
-  const setAwaitedDeposit = usePositionsStore(
-    (state) => state.setAwaitedDeposit,
-  );
+  const setAwaitedChange = usePositionsStore((state) => state.setAwaitedChange);
 
   useEffect(() => {
     if (
       !isAvailable ||
       !publicKey ||
-      !awaitedDeposit ||
-      awaitedDeposit.publicKey !== publicKey ||
-      awaitedDeposit.network !== network
+      !awaitedChange ||
+      awaitedChange.publicKey !== publicKey ||
+      awaitedChange.network !== network
     ) {
       return undefined;
     }
@@ -204,20 +203,20 @@ export const useAwaitedDepositFollow = ({
       }
       if (
         positions &&
-        hasDepositLanded(positions, awaitedDeposit, networkDetails)
+        hasPositionChangeLanded(positions, awaitedChange, networkDetails)
       ) {
-        setAwaitedDeposit(null);
+        setAwaitedChange(null);
         return;
       }
-      if (Date.now() >= awaitedDeposit.expiresAt) {
-        setAwaitedDeposit(null);
+      if (Date.now() >= awaitedChange.expiresAt) {
+        setAwaitedChange(null);
         return;
       }
       timer = setTimeout(() => {
         check().catch(() => {
           // The store reports its own failures.
         });
-      }, AWAITED_DEPOSIT_POLL_MS);
+      }, AWAITED_CHANGE_POLL_MS);
     };
 
     check().catch(() => {
@@ -234,8 +233,8 @@ export const useAwaitedDepositFollow = ({
     isAvailable,
     publicKey,
     network,
-    awaitedDeposit,
+    awaitedChange,
     fetchPositions,
-    setAwaitedDeposit,
+    setAwaitedChange,
   ]);
 };

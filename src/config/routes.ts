@@ -138,6 +138,7 @@ export const SWAP_ROUTES = {
 export const EARN_ROUTES = {
   EARN_TOKEN_PICKER_SCREEN: "EarnTokenPickerScreen",
   EARN_AMOUNT_SCREEN: "EarnAmountScreen",
+  EARN_WITHDRAW_AMOUNT_SCREEN: "EarnWithdrawAmountScreen",
 } as const;
 
 /**
@@ -321,6 +322,13 @@ export type EarnStackParamList = {
   [EARN_ROUTES.EARN_TOKEN_PICKER_SCREEN]: undefined;
   [EARN_ROUTES.EARN_AMOUNT_SCREEN]: {
     /** The reserve's asset contract address. */
+    assetId: string;
+    tokenCode: string;
+  };
+  [EARN_ROUTES.EARN_WITHDRAW_AMOUNT_SCREEN]: {
+    /** The pool the position is in. */
+    poolId: string;
+    /** The supplied token's contract address. */
     assetId: string;
     tokenCode: string;
   };
