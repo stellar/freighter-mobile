@@ -1,4 +1,5 @@
 import {
+  Account,
   Asset as SdkToken,
   Contract,
   Memo,
@@ -54,7 +55,11 @@ import { t } from "i18next";
 import { analytics } from "services/analytics";
 import { SimulationTransactionType } from "services/analytics/types";
 import { isApiError } from "services/apiFactory";
-import { simulateTokenTransfer, simulateTransaction } from "services/backend";
+import {
+  fetchAccountSequence,
+  simulateTokenTransfer,
+  simulateTransaction,
+} from "services/backend";
 import { stellarSdkServer } from "services/stellar";
 
 export interface BuildPaymentTransactionParams {
@@ -955,9 +960,9 @@ interface BuildBlendSubmitParams {
  * (`addInstructionMargin`). `minResourceFee` is the resource fee that XDR
  * declares, so the fee breakdown and the fee checks use what gets signed.
  *
- * The account is loaded from Horizon rather than soroban-rpc: the app does not
- * call Soroban RPC directly, which is why simulation goes through the v1
- * backend's `/simulate-tx` proxy.
+ * The account's sequence comes from backend-v2's `/ledger-key/accounts`, not
+ * Horizon, and simulation goes through the v1 backend's `/simulate-tx` proxy:
+ * the app doesn't call Soroban RPC directly.
  */
 const buildBlendSubmitTransaction = async ({
   senderAddress,
@@ -976,25 +981,26 @@ const buildBlendSubmitTransaction = async ({
 
   // Simulation goes through the Soroban RPC endpoint, matching the other two
   // simulateTransaction callers in this file (simulateContractTransfer,
-  // simulateCollectibleTransfer) — the Horizon URL used for loadAccount below
-  // is not the right URL for the RPC proxy.
+  // simulateCollectibleTransfer).
   if (!networkDetails.sorobanRpcUrl) {
     throw new Error("Soroban RPC URL is not defined for this network");
   }
 
-  const server = stellarSdkServer(networkDetails.networkUrl);
-  const sourceAccount = await server.loadAccount(senderAddress);
+  const sourceAccount = new Account(
+    senderAddress,
+    await fetchAccountSequence({ publicKey: senderAddress, network }),
+  );
 
   const builtTx = new TransactionBuilder(sourceAccount, {
     // Inclusion fee only — the prepared transaction carries the resource fee
     // once simulation reports it.
     fee: xlmToStroop(transactionFee).toString(),
-    // A finite expiry, so a transaction priced against a live APY expires
-    // rather than sitting signable. Taken from the server's clock, as the
-    // other builders do, so a phone whose clock is off can't skew it.
-    timebounds: await server.fetchTimebounds(transactionTimeout),
     networkPassphrase: networkDetails.networkPassphrase,
   })
+    // A finite expiry, so a transaction priced against a live APY expires
+    // rather than sitting signable. Set from the device's clock, as the
+    // extension's Blend build does: backend-v2 serves no server time yet.
+    .setTimeout(transactionTimeout)
     .addOperation(
       buildBlendSubmitOp({
         poolId,

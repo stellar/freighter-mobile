@@ -80,6 +80,7 @@ jest.mock("i18next", () => ({
 jest.mock("services/backend", () => ({
   simulateTransaction: jest.fn(),
   checkContractSupportsMuxed: jest.fn().mockResolvedValue(false),
+  fetchAccountSequence: jest.fn(),
 }));
 
 const CLASSIC_XLM_ISSUER =
@@ -980,6 +981,7 @@ describe("buildBlendDepositTransaction", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     simulateWithAuthCount(1);
+    (backend.fetchAccountSequence as jest.Mock).mockResolvedValue("1000");
   });
 
   it("rejects a deposit with no pool chosen", async () => {
@@ -1117,28 +1119,54 @@ describe("buildBlendDepositTransaction", () => {
     });
   });
 
-  // The other builders take their expiry from the server's clock, so a phone
-  // whose clock is off doesn't sign a deposit that has already expired, or
-  // one that stays valid too long.
-  it("expires on the server's time, not the phone's", async () => {
-    const serverMaxTime = 1700000180;
-    (stellarSdkServer as jest.Mock).mockReturnValueOnce({
-      loadAccount: mockLoadAccount,
-      fetchTimebounds: jest.fn((timeout: number) =>
-        Promise.resolve({
-          minTime: 0,
-          maxTime: serverMaxTime - 180 + timeout,
-        }),
-      ),
-    });
+  // Backend-v2 serves no server time yet, so the expiry comes from the
+  // device's clock, as the extension's Blend build does.
+  it("expires the transaction timeout after the device's time", async () => {
+    const nowMs = 1700000000000;
+    const dateNow = jest.spyOn(Date, "now").mockReturnValue(nowMs);
 
     const result = await buildBlendDepositTransaction(baseParams);
+    dateNow.mockRestore();
 
     const parsedTx = TransactionBuilder.fromXdr(
       result.xdr,
       Networks.PUBLIC,
     ) as Transaction;
-    expect(parsedTx.timeBounds?.maxTime).toBe(String(serverMaxTime));
+    expect(parsedTx.timeBounds?.maxTime).toBe(String(nowMs / 1000 + 180));
+  });
+
+  // The sequence comes from backend-v2's ledger-key read, and Horizon isn't
+  // called.
+  it("builds on the sequence backend-v2 reads for the sender", async () => {
+    // Past 2^53: a JS number would round it.
+    (backend.fetchAccountSequence as jest.Mock).mockResolvedValue(
+      "263882790666240123",
+    );
+
+    const result = await buildBlendDepositTransaction(baseParams);
+
+    expect(backend.fetchAccountSequence).toHaveBeenCalledWith({
+      publicKey: SENDER,
+      network: NETWORKS.PUBLIC,
+    });
+    expect(stellarSdkServer).not.toHaveBeenCalled();
+    expect(mockLoadAccount).not.toHaveBeenCalled();
+    const parsedTx = TransactionBuilder.fromXdr(
+      result.xdr,
+      Networks.PUBLIC,
+    ) as Transaction;
+    expect(parsedTx.sequence).toBe("263882790666240124");
+  });
+
+  it("fails when backend-v2 can't read the account, without simulating", async () => {
+    (backend.fetchAccountSequence as jest.Mock).mockRejectedValue(
+      new Error("ledger-key response is missing the account's sequence"),
+    );
+
+    await expect(buildBlendDepositTransaction(baseParams)).rejects.toThrow(
+      "ledger-key response is missing the account's sequence",
+    );
+    expect(backend.simulateTransaction).not.toHaveBeenCalled();
   });
 
   it("takes the resource fee from the prepared transaction, not the simulation response", async () => {
@@ -1191,6 +1219,7 @@ describe("buildBlendWithdrawTransaction", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     simulateWithAuthCount(1);
+    (backend.fetchAccountSequence as jest.Mock).mockResolvedValue("1000");
   });
 
   it("simulates one submit on the pool with the requests derived from the buckets", async () => {
