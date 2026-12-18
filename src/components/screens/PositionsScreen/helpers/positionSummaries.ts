@@ -142,10 +142,8 @@ export interface PositionSummary {
  * it is the balance less the interest.
  *
  * The interest is on what is still supplied, so it should not exceed the
- * balance. Positions the backend indexed before wallet-backend#856 keep their
- * old lifetime interest until it rebuilds its Blend state, and that can
- * exceed what's left; such a row reads as no principal ("0" tokens, unknown
- * USD) rather than a negative one.
+ * balance. Should a payload ever carry more, the row reads as no principal
+ * ("0" tokens, unknown USD) rather than a negative one.
  */
 const toDepositFigures = (
   row: BlendSupplyPosition,
