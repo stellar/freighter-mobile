@@ -93,9 +93,8 @@ describe("BalanceInfoBottomSheet", () => {
     const { getByTestId, getByText } = renderSheet(["positions_loading"]);
 
     expect(getByText("Your positions are still loading.")).toBeTruthy();
-    expect(
-      getByTestId("balance-info-reason-positions_loading-icon"),
-    ).toBeTruthy();
+    const icon = getByTestId("balance-info-reason-positions_loading-icon");
+    expect(icon.props.color).toBe(COLORS.gray[9]);
   });
 
   it("closes with Got it and with the X", () => {

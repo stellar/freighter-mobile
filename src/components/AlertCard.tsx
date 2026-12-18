@@ -16,10 +16,13 @@ export const ALERT_ICON_SIZE = 16;
  * text. The line grows with the OS text size and the icon doesn't, so a
  * fixed offset would float the icon above the line at larger text sizes.
  */
-export const getAlertIconOffset = (fontScale: number) =>
+export const getAlertIconOffset = (
+  fontScale: number,
+  iconSize: number = ALERT_ICON_SIZE,
+) =>
   Math.max(
     0,
-    (fsValue(TIGHT_LINE_HEIGHTS.sm) * fontScale - pxValue(ALERT_ICON_SIZE)) / 2,
+    (fsValue(TIGHT_LINE_HEIGHTS.sm) * fontScale - pxValue(iconSize)) / 2,
   );
 
 export interface AlertCardProps {

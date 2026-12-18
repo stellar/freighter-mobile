@@ -1,18 +1,18 @@
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
-import { AlertCard } from "components/AlertCard";
+import { AlertCard, getAlertIconOffset } from "components/AlertCard";
 import BottomSheet from "components/BottomSheet";
 import { BottomSheetHeader } from "components/BottomSheetHeader";
 import { Button } from "components/sds/Button";
 import Icon from "components/sds/Icon";
-import { Text } from "components/sds/Typography";
+import { Text, tightLineHeight } from "components/sds/Typography";
 import { HomeTotal, HomeTotalReason, isLoadingReason } from "helpers/homeTotal";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
 import React, { useCallback, useEffect, useMemo, useRef } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { trackHomeTotalInfoOpened } from "services/analytics/home";
 
-const REASON_ICON_SIZE = 16;
+const REASON_ICON_SIZE = 14;
 
 const REASON_KEYS = {
   positions_loading: "home.totalInfo.reasons.positionsLoading",
@@ -40,6 +40,7 @@ export const BalanceInfoBottomSheet: React.FC<BalanceInfoBottomSheetProps> = ({
 }) => {
   const { t } = useAppTranslation();
   const { themeColors } = useColors();
+  const { fontScale } = useWindowDimensions();
 
   return (
     <View className="gap-[24px]" testID="balance-info-sheet">
@@ -54,27 +55,36 @@ export const BalanceInfoBottomSheet: React.FC<BalanceInfoBottomSheetProps> = ({
           {t("home.totalInfo.intro")}
         </Text>
 
-        <View className="gap-[12px]">
+        <View className="gap-[8px] py-[8px]">
           {reasons.map((reason) => {
             const ReasonIcon = isLoadingReason(reason)
-              ? Icon.Loading01
+              ? Icon.Loading02
               : Icon.InfoCircle;
             return (
               <View
                 key={reason}
-                className="flex-row items-center gap-[8px]"
+                className="flex-row items-start gap-[8px]"
                 testID={`balance-info-reason-${reason}`}
               >
-                <ReasonIcon
-                  testID={`balance-info-reason-${reason}-icon`}
-                  size={REASON_ICON_SIZE}
-                  color={themeColors.text.secondary}
-                />
-                <View className="flex-1">
-                  <Text sm medium primary>
-                    {t(REASON_KEYS[reason])}
-                  </Text>
+                <View
+                  style={{
+                    paddingTop: getAlertIconOffset(fontScale, REASON_ICON_SIZE),
+                  }}
+                >
+                  <ReasonIcon
+                    testID={`balance-info-reason-${reason}-icon`}
+                    size={REASON_ICON_SIZE}
+                    color={themeColors.gray[9]}
+                  />
                 </View>
+                <Text
+                  sm
+                  semiBold
+                  primary
+                  style={{ ...tightLineHeight("sm"), flex: 1 }}
+                >
+                  {t(REASON_KEYS[reason])}
+                </Text>
               </View>
             );
           })}
