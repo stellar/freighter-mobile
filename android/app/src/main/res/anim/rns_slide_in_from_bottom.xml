@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Overrides react-native-screens' resource of the same name, which backs the
+     native stack's slide_from_bottom animation. Duration and curve follow the
+     bottom sheets' Android open animation (250 ms, ease out). Keep the duration
+     equal in rns_slide_out_to_bottom.xml and rns_no_animation_medium.xml: the
+     screen underneath is held with that one and both must end together. -->
+<translate xmlns:android="http://schemas.android.com/apk/res/android"
+    android:fromYDelta="100%"
+    android:toYDelta="0%"
+    android:interpolator="@android:interpolator/decelerate_quint"
+    android:duration="250" />
