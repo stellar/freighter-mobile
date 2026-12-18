@@ -446,6 +446,40 @@ describe("tokenIcons store", () => {
       });
     });
 
+    it("should keep the icon of the first list when more than one list has the token", async () => {
+      mockGetVerifiedTokens.mockResolvedValue([
+        {
+          code: "AQUA",
+          issuer: "GA789",
+          icon: "https://first.example/aqua.png",
+          contract: "C789",
+          domain: "first.example",
+          decimals: 7,
+        },
+        {
+          code: "AQUA",
+          issuer: "GA789",
+          icon: "https://second.example/aqua.png",
+          contract: "C789",
+          domain: "second.example",
+          decimals: 7,
+        },
+      ] as TokenListReponseItem[]);
+
+      await useTokenIconsStore
+        .getState()
+        .cacheTokenListIcons({ network: NETWORKS.PUBLIC });
+
+      const { icons } = useTokenIconsStore.getState();
+
+      expect(icons["AQUA:GA789"].imageUrl).toBe(
+        "https://first.example/aqua.png",
+      );
+      expect(icons["AQUA:C789"].imageUrl).toBe(
+        "https://first.example/aqua.png",
+      );
+    });
+
     it("should ignore tokens without icon field", async () => {
       mockGetVerifiedTokens.mockResolvedValue([
         {
