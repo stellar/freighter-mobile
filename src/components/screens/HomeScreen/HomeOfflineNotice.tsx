@@ -21,7 +21,10 @@ export const HomeOfflineNotice: React.FC = () => {
   return (
     <View
       testID="home-offline-notice"
-      style={{ paddingHorizontal: pxValue(DEFAULT_PADDING) }}
+      style={{
+        paddingHorizontal: pxValue(DEFAULT_PADDING),
+        marginBottom: pxValue(16),
+      }}
     >
       <AlertCard
         hasIcon
