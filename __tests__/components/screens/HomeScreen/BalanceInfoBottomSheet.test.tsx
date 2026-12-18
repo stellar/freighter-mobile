@@ -4,10 +4,14 @@ import {
   BalanceInfoSheet,
   useBalanceInfoSheet,
 } from "components/screens/HomeScreen/BalanceInfoBottomSheet";
+import { getThemeColors } from "config/colors";
+import { DEFAULT_COLOR_SCHEME } from "config/theme";
 import { HomeTotal, HomeTotalReason } from "helpers/homeTotal";
 import { renderWithProviders } from "helpers/testUtils";
 import React from "react";
 import { trackHomeTotalInfoOpened } from "services/analytics/home";
+
+const COLORS = getThemeColors(DEFAULT_COLOR_SCHEME);
 
 jest.mock("services/analytics/home", () => ({
   trackHomeTotalInfoOpened: jest.fn(),
@@ -50,6 +54,19 @@ describe("BalanceInfoBottomSheet", () => {
     ).toBeTruthy();
     expect(getByText("This does not affect your actual funds.")).toBeTruthy();
     expect(getByText("Got it")).toBeTruthy();
+  });
+
+  it("sets the callout in the neutral alert card, without an icon", () => {
+    const { getByTestId, queryByTestId } = renderSheet(["prices_failed"]);
+
+    expect(getByTestId("balance-info-callout")).toHaveStyle({
+      backgroundColor: COLORS.gray[2],
+      borderColor: COLORS.gray[6],
+    });
+    expect(getByTestId("balance-info-callout-message")).toHaveTextContent(
+      "This does not affect your actual funds.",
+    );
+    expect(queryByTestId("balance-info-callout-icon")).toBeNull();
   });
 
   it("lists exactly the given reasons, in order, with the info icon", () => {

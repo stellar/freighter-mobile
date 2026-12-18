@@ -798,6 +798,11 @@ describe("HomeScreen", () => {
 
       expect(getByTestId("home-offline-notice")).toBeTruthy();
       expect(getByText("home.offline")).toBeTruthy();
+      // In the neutral alert card, after its info icon.
+      expect(getByTestId("home-offline-notice-card-message")).toHaveTextContent(
+        "home.offline",
+      );
+      expect(getByTestId("home-offline-notice-card-icon")).toBeTruthy();
       // The notice is the scroll content's first child, so the total sits
       // below it.
       const testIds: string[] = [];

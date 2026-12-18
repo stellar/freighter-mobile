@@ -1,4 +1,5 @@
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
+import { AlertCard } from "components/AlertCard";
 import BottomSheet from "components/BottomSheet";
 import { BottomSheetHeader } from "components/BottomSheetHeader";
 import { Button } from "components/sds/Button";
@@ -79,17 +80,10 @@ export const BalanceInfoBottomSheet: React.FC<BalanceInfoBottomSheetProps> = ({
           })}
         </View>
 
-        <View
-          className="rounded-[12px] border p-[16px]"
-          style={{
-            backgroundColor: themeColors.background.secondary,
-            borderColor: themeColors.border.primary,
-          }}
-        >
-          <Text sm primary>
-            {t("home.totalInfo.callout")}
-          </Text>
-        </View>
+        <AlertCard
+          message={t("home.totalInfo.callout")}
+          testID="balance-info-callout"
+        />
       </View>
 
       <Button

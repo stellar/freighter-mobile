@@ -1,4 +1,4 @@
-import { Notification } from "components/sds/Notification";
+import { AlertCard } from "components/AlertCard";
 import { DEFAULT_PADDING } from "config/constants";
 import { useNetworkStore } from "ducks/networkInfo";
 import { pxValue } from "helpers/dimensions";
@@ -23,7 +23,11 @@ export const HomeOfflineNotice: React.FC = () => {
       testID="home-offline-notice"
       style={{ paddingHorizontal: pxValue(DEFAULT_PADDING) }}
     >
-      <Notification variant="secondary" isFilled message={t("home.offline")} />
+      <AlertCard
+        hasIcon
+        message={t("home.offline")}
+        testID="home-offline-notice-card"
+      />
     </View>
   );
 };

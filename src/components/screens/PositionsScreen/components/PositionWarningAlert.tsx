@@ -1,26 +1,9 @@
+import { ALERT_ICON_SIZE, getAlertIconOffset } from "components/AlertCard";
 import Icon from "components/sds/Icon";
-import {
-  Text,
-  TIGHT_LINE_HEIGHTS,
-  tightLineHeight,
-} from "components/sds/Typography";
-import { fsValue, pxValue } from "helpers/dimensions";
+import { Text, tightLineHeight } from "components/sds/Typography";
 import useColors from "hooks/useColors";
 import React from "react";
 import { TouchableOpacity, useWindowDimensions, View } from "react-native";
-
-const ALERT_ICON_SIZE = 16;
-
-/**
- * How far down the icon sits to center on the title's first line. The line
- * grows with the OS text size and the icon doesn't, so a fixed offset would
- * float the icon above the line at larger text sizes.
- */
-const getIconOffset = (fontScale: number) =>
-  Math.max(
-    0,
-    (fsValue(TIGHT_LINE_HEIGHTS.sm) * fontScale - pxValue(ALERT_ICON_SIZE)) / 2,
-  );
 
 export interface PositionWarningAlertProps {
   title: string;
@@ -78,7 +61,7 @@ export const PositionWarningAlert: React.FC<PositionWarningAlertProps> = ({
         {/* `items-start` with the icon pushed down to the first line, so a
             title that wraps keeps the icon beside its first line. */}
         <View className="flex-row items-start gap-[8px]">
-          <View style={{ paddingTop: getIconOffset(fontScale) }}>
+          <View style={{ paddingTop: getAlertIconOffset(fontScale) }}>
             <Icon.AlertCircle
               size={ALERT_ICON_SIZE}
               color={themeColors.amber[9]}
