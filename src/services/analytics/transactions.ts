@@ -9,6 +9,7 @@ import {
 } from "helpers/usdVolume";
 import { track } from "services/analytics/core";
 import { trackEarn } from "services/analytics/earn";
+import { swapQuoteProps } from "services/analytics/swapQuote";
 import { swapSourceProps } from "services/analytics/swapSource";
 import { TransactionOperationType } from "services/analytics/types";
 import type {
@@ -286,6 +287,7 @@ export const trackSwapSuccess = (data: SwapSuccessEvent): void => {
     to_asset_code: data.destToken,
     // Where the swap was opened from: "token_details" or "earn".
     ...swapSourceProps(data.source),
+    ...swapQuoteProps(data.route),
     ...(volume
       ? {
           ...swapAssetIdentityProps("from_", volume.identity),
@@ -358,6 +360,7 @@ export const trackTransactionError = (data: TransactionErrorEvent): void => {
       to_asset_code: data.destToken,
       reason_code: reasonCode,
       ...swapSourceProps(data.source),
+      ...swapQuoteProps(data.route),
       ...(volume
         ? {
             ...swapAssetIdentityProps("from_", volume.identity),

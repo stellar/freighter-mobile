@@ -1,5 +1,6 @@
 import BigNumber from "bignumber.js";
 import { AnalyticsEvent } from "config/analyticsConfig";
+import { SwapRoute } from "config/types";
 import { PriceFreshness, PriceSource } from "helpers/confirmationPriceSnapshot";
 import {
   AssetKind,
@@ -540,6 +541,93 @@ describe("trackSwapSuccess entry source (design §7.5)", () => {
     expect(props).toStrictEqual({
       from_asset_code: "XLM",
       to_asset_code: "USDC",
+    });
+  });
+});
+
+describe("swap quote source and venues", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  const lifiRoute: SwapRoute = {
+    source: "lifi",
+    fromAmount: "10",
+    toAmount: "9.5",
+    fees: [],
+    paths: [
+      {
+        share: "1",
+        hops: [
+          { venue: "Soroswap", from: "XLM", to: "USDC" },
+          { venue: "Aquarius", from: "USDC", to: "EURC" },
+        ],
+      },
+    ],
+  };
+
+  it("swap.completed carries quote_source and venues when the route is passed", () => {
+    trackSwapSuccess({
+      sourceToken: "XLM",
+      destToken: "EURC",
+      isSwap: true,
+      source: "home",
+      route: lifiRoute,
+    });
+
+    expect(track).toHaveBeenCalledWith(AnalyticsEvent.SWAP_SUCCESS, {
+      from_asset_code: "XLM",
+      to_asset_code: "EURC",
+      source: "home",
+      quote_source: "lifi",
+      venues: ["Soroswap", "Aquarius"],
+    });
+  });
+
+  it("swap.failed carries quote_source and venues when the route is passed", () => {
+    trackTransactionError({
+      error: "op failed",
+      errorCode: "op_underfunded",
+      isSwap: true,
+      sourceToken: "XLM",
+      destToken: "EURC",
+      route: lifiRoute,
+    });
+
+    expect(track).toHaveBeenCalledWith(AnalyticsEvent.SWAP_FAIL, {
+      from_asset_code: "XLM",
+      to_asset_code: "EURC",
+      reason_code: "op_underfunded",
+      quote_source: "lifi",
+      venues: ["Soroswap", "Aquarius"],
+    });
+  });
+
+  it("leaves both off swap.failed when no route is in hand", () => {
+    trackTransactionError({
+      error: "op failed",
+      errorCode: "op_underfunded",
+      isSwap: true,
+      sourceToken: "XLM",
+      destToken: "EURC",
+    });
+
+    const [, props] = track.mock.calls[0];
+    expect(props).not.toHaveProperty("quote_source");
+    expect(props).not.toHaveProperty("venues");
+  });
+
+  it("never puts them on payment.failed, even when a route is passed", () => {
+    trackTransactionError({
+      error: "op failed",
+      errorCode: "op_underfunded",
+      operationType: TransactionOperationType.Payment,
+      sourceToken: "XLM",
+      route: lifiRoute,
+    });
+
+    expect(track).toHaveBeenCalledWith(AnalyticsEvent.SEND_PAYMENT_FAIL, {
+      payment_type: "payment",
+      asset_code: "XLM",
+      reason_code: "op_underfunded",
     });
   });
 });

@@ -4,7 +4,6 @@ import {
   SwapRouteView,
 } from "components/screens/SwapScreen/helpers";
 import { mapNetworkToNetworkDetails, NETWORKS } from "config/constants";
-import { useProtocolsStore } from "ducks/protocols";
 import { useSwapStore } from "ducks/swap";
 import { useVerifiedTokensStore } from "ducks/verifiedTokens";
 import type { HeldBalanceItem } from "hooks/useBalancesList";
@@ -17,7 +16,6 @@ export const useSwapRouteView = (
   network: NETWORKS,
 ): SwapRouteView | null => {
   const { swapQuotes, destinationToken: destination } = useSwapStore();
-  const { protocols } = useProtocolsStore();
   const { readCache } = useVerifiedTokensStore();
   const [tokenLists, setTokenLists] = useState<TokenListReponseItem[]>([]);
 
@@ -40,13 +38,12 @@ export const useSwapRouteView = (
     () =>
       buildSwapRouteView({
         route: swapQuotes ? selectSwapRoute(swapQuotes) : null,
-        protocols,
         balanceItems,
         destination,
         tokenLists,
         networkPassphrase:
           mapNetworkToNetworkDetails(network).networkPassphrase,
       }),
-    [swapQuotes, protocols, balanceItems, destination, tokenLists, network],
+    [swapQuotes, balanceItems, destination, tokenLists, network],
   );
 };
