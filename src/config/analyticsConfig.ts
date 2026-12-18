@@ -783,6 +783,11 @@ export const CUSTOM_ROUTE_MAPPINGS: Record<string, AnalyticsEvent> = {
 
   // Buy XLM override
   BuyXLMScreen: AnalyticsEvent.VIEW_BUY_XLM,
+
+  // Earn amount screens: their views are named for the flow (deposit or
+  // withdraw), which the route names don't carry on their own.
+  EarnAmountScreen: AnalyticsEvent.VIEW_EARN_AMOUNT,
+  EarnWithdrawAmountScreen: AnalyticsEvent.VIEW_EARN_WITHDRAW_AMOUNT,
 };
 
 /**

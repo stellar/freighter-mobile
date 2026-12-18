@@ -266,6 +266,17 @@ describe("Analytics Configuration", () => {
         AnalyticsEvent.VIEW_EARN_WITHDRAW_AMOUNT,
       );
     });
+
+    it("tracks the deposit amount route by its own view", () => {
+      expect(processRouteForAnalytics("EarnAmountScreen")).toBe(
+        AnalyticsEvent.VIEW_EARN_AMOUNT,
+      );
+      expect(
+        getScreenViewedProps(
+          processRouteForAnalytics("EarnAmountScreen") as AnalyticsEvent,
+        )?.flow,
+      ).toBe(AnalyticsFlow.EARN);
+    });
   });
 
   describe("ScanReceiveScreen analytics", () => {
