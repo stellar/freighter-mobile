@@ -38,7 +38,8 @@ export const hasDepositableBalance = ({
 
 /**
  * Earn offers 25% / 50% / Max, without main Swap's 75%: on the deposit and the
- * withdrawal amount screens.
+ * withdrawal amount screens. The extension's Earn screens keep 75% (25% / 50%
+ * / 75% / Max): a deliberate difference between the platforms, by design.
  */
 export const EARN_PERCENTAGES: PercentageOption[] = [25, 50, 100];
 

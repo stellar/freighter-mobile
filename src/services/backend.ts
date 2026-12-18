@@ -1418,10 +1418,21 @@ export interface SimulateTransactionResponse {
   preparedTransaction: string;
 }
 
+/**
+ * An ScVal as v1's /simulate-tx sends it: the JSON form the backend's
+ * stellar-sdk gives it. Only the arms the app reads are listed. The shape
+ * follows the backend's SDK version, so parsers still take `unknown` and
+ * check it at runtime.
+ */
+export type ScValJson =
+  | { map: { key: ScValJson; val: ScValJson }[] }
+  | { symbol: string }
+  | { i128: string };
+
 export interface SorobanSimulationResponse {
   minResourceFee?: string;
   /** The simulated call's return value, as JSON. */
-  result?: { retval?: unknown };
+  result?: { retval?: ScValJson };
 }
 
 /**
