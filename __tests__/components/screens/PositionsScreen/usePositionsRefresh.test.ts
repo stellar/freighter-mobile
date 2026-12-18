@@ -14,6 +14,7 @@ import {
 } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
 import { BlendPoolPosition } from "config/blendTypes";
 import { NETWORKS } from "config/constants";
+import { useBalancesStore } from "ducks/balances";
 import { useNetworkStore } from "ducks/networkInfo";
 import { positionsKeyFor, usePositionsStore } from "ducks/positions";
 import {
@@ -427,6 +428,10 @@ describe("useBlendCatalogs", () => {
 });
 
 describe("useAwaitedPositionChangeFollow", () => {
+  // Home's balances re-read, which a change that shows waits for.
+  const { fetchAccountBalances } = useBalancesStore.getState();
+  const mockFetchAccountBalances = jest.fn();
+
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
@@ -436,10 +441,16 @@ describe("useAwaitedPositionChangeFollow", () => {
       isOffline: false,
     });
     usePositionsStore.getState().reset();
+    mockFetchAccountBalances.mockReset();
+    mockFetchAccountBalances.mockResolvedValue(undefined);
+    useBalancesStore.setState({
+      fetchAccountBalances: mockFetchAccountBalances,
+    });
   });
 
   afterEach(() => {
     jest.useRealTimers();
+    useBalancesStore.setState({ fetchAccountBalances });
   });
 
   const awaitChange = (overrides = {}) =>
@@ -481,6 +492,94 @@ describe("useAwaitedPositionChangeFollow", () => {
 
     await advance(30_000);
     expect(mockGetBlendPositions).toHaveBeenCalledTimes(2);
+  });
+
+  // The deposit took the tokens out of the account too, and when it was
+  // closed while processing nothing else reads the balances again before
+  // the next poll: until they are, the total would add the new position to
+  // the old balances.
+  it("keeps waiting until the balances are read again once the deposit shows", async () => {
+    let finishBalancesRead!: () => void;
+    mockFetchAccountBalances.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finishBalancesRead = resolve;
+      }),
+    );
+    mockGetBlendPositions.mockResolvedValueOnce({
+      totalValueUsd: 0,
+      positions: positionsWith(510),
+    });
+    awaitChange();
+
+    renderHook(() => useAwaitedPositionChangeFollow(params));
+    await flush();
+
+    expect(usePositionsStore.getState().positions).toEqual(positionsWith(510));
+    expect(mockFetchAccountBalances).toHaveBeenCalledTimes(1);
+    expect(mockFetchAccountBalances).toHaveBeenCalledWith({
+      publicKey: PUBLIC_KEY,
+      network: NETWORKS.PUBLIC,
+    });
+    expect(usePositionsStore.getState().awaitedChange).not.toBeNull();
+
+    await act(async () => {
+      finishBalancesRead();
+      await Promise.resolve();
+    });
+    await flush();
+
+    expect(usePositionsStore.getState().awaitedChange).toBeNull();
+    expect(mockFetchAccountBalances).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the balances alone while the deposit doesn't show, and when the wait expires", async () => {
+    mockGetBlendPositions.mockResolvedValue({
+      totalValueUsd: 0,
+      positions: positionsWith(500),
+    });
+    awaitChange({ expiresAt: Date.now() + 5_000 });
+
+    renderHook(() => useAwaitedPositionChangeFollow(params));
+    await flush();
+    await advance(3_000);
+    await flush();
+    await advance(3_000);
+    await flush();
+
+    expect(usePositionsStore.getState().awaitedChange).toBeNull();
+    expect(mockFetchAccountBalances).not.toHaveBeenCalled();
+  });
+
+  // Another account's total isn't updating, and the wait stays for the
+  // account it belongs to, which follows it again when it is back.
+  it("keeps the wait when the account changes while the balances read runs", async () => {
+    let finishBalancesRead!: () => void;
+    mockFetchAccountBalances.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finishBalancesRead = resolve;
+      }),
+    );
+    mockGetBlendPositions.mockResolvedValueOnce({
+      totalValueUsd: 0,
+      positions: positionsWith(510),
+    });
+    awaitChange();
+
+    const { rerender } = renderHook(
+      (props: typeof params) => useAwaitedPositionChangeFollow(props),
+      { initialProps: params },
+    );
+    await flush();
+    expect(mockFetchAccountBalances).toHaveBeenCalledTimes(1);
+
+    rerender({ ...params, publicKey: "GOTHER" });
+    await act(async () => {
+      finishBalancesRead();
+      await Promise.resolve();
+    });
+    await flush();
+
+    expect(usePositionsStore.getState().awaitedChange).not.toBeNull();
   });
 
   it("reads once more after the wait expired, then gives up", async () => {
@@ -534,6 +633,8 @@ describe("useAwaitedPositionChangeFollow", () => {
 
       expect(mockGetBlendPositions).toHaveBeenCalledTimes(2);
       expect(usePositionsStore.getState().awaitedChange).toBeNull();
+      // The withdrawn tokens are back in the account.
+      expect(mockFetchAccountBalances).toHaveBeenCalledTimes(1);
 
       await advance(30_000);
       expect(mockGetBlendPositions).toHaveBeenCalledTimes(2);

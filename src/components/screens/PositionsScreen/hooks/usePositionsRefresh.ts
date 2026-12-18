@@ -8,6 +8,7 @@ import {
   NETWORKS,
   mapNetworkToNetworkDetails,
 } from "config/constants";
+import { useBalancesStore } from "ducks/balances";
 import { isDeviceDisconnected } from "ducks/networkInfo";
 import { positionsKeyFor, usePositionsStore } from "ducks/positions";
 import { useCallback, useEffect } from "react";
@@ -202,6 +203,13 @@ export const usePositionsRefresh = ({
  * brought it to, or the wait expires. It always reads at least once, even
  * after expiry.
  *
+ * Once the change shows, the account's balances are read again too, as
+ * Home's poll reads them, and the wait ends when that read has landed or
+ * failed: the change moved the account's tokens as well, and when the flow
+ * was closed while it processed, nothing else reads them before the next
+ * poll. Until then the total stays updating, rather than adding the new
+ * position to the old balances.
+ *
  * Runs while the caller is mounted, focused or not: Home mounts it, and a
  * deposit's or withdrawal's Done or close returns there.
  */
@@ -213,6 +221,9 @@ export const useAwaitedPositionChangeFollow = ({
   const awaitedChange = usePositionsStore((state) => state.awaitedChange);
   const fetchPositions = usePositionsStore((state) => state.fetchPositions);
   const setAwaitedChange = usePositionsStore((state) => state.setAwaitedChange);
+  const fetchAccountBalances = useBalancesStore(
+    (state) => state.fetchAccountBalances,
+  );
 
   useEffect(() => {
     if (
@@ -238,7 +249,14 @@ export const useAwaitedPositionChangeFollow = ({
         positions &&
         hasPositionChangeLanded(positions, awaitedChange, networkDetails)
       ) {
-        setAwaitedChange(null);
+        // The store reports its own failures, and settles either way.
+        await fetchAccountBalances({ publicKey, network });
+        // Moved on (another account on screen, or another change awaited),
+        // the wait is left to the follow-up that took over: an account's
+        // starts over when it is back on screen.
+        if (!isCancelled) {
+          setAwaitedChange(null);
+        }
         return;
       }
       if (Date.now() >= awaitedChange.expiresAt) {
@@ -269,5 +287,6 @@ export const useAwaitedPositionChangeFollow = ({
     awaitedChange,
     fetchPositions,
     setAwaitedChange,
+    fetchAccountBalances,
   ]);
 };
