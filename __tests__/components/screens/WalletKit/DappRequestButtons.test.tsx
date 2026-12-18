@@ -55,3 +55,26 @@ describe("DappRequestButtons isConfirmDisabled", () => {
     );
   });
 });
+
+describe("DappRequestButtons isConfirmDestructive", () => {
+  it("draws Confirm as usual by default", () => {
+    const view = renderButtons();
+
+    expect(view.UNSAFE_getByProps({ biometric: true }).props).toMatchObject({
+      secondary: true,
+      destructive: false,
+    });
+  });
+
+  it.each([
+    ["a plain", {}],
+    ["an unable to scan", { isUnableToScan: true }],
+  ])("draws Confirm as a warning on %s request", (_name, flags) => {
+    const view = renderButtons({ ...flags, isConfirmDestructive: true });
+
+    expect(view.UNSAFE_getByProps({ biometric: true }).props).toMatchObject({
+      secondary: false,
+      destructive: true,
+    });
+  });
+});

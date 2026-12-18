@@ -14,6 +14,8 @@ interface DappRequestButtonsProps {
   isMemoMissing?: boolean;
   /** Keeps Confirm off while the request's state changes are loading. */
   isConfirmDisabled?: boolean;
+  /** Draws Confirm as a warning when the request needs a closer look. */
+  isConfirmDestructive?: boolean;
   onCancelRequest: () => void;
   onConfirm: () => void;
 }
@@ -27,6 +29,7 @@ export const DappRequestButtons: React.FC<DappRequestButtonsProps> = ({
   isValidatingMemo,
   isMemoMissing,
   isConfirmDisabled,
+  isConfirmDestructive,
   onCancelRequest,
   onConfirm,
 }) => {
@@ -50,7 +53,8 @@ export const DappRequestButtons: React.FC<DappRequestButtonsProps> = ({
         <View className="flex-1">
           <Button
             biometric
-            secondary
+            secondary={!isConfirmDestructive}
+            destructive={!!isConfirmDestructive}
             xl
             isFullWidth
             onPress={() => onConfirm()}
@@ -87,7 +91,8 @@ export const DappRequestButtons: React.FC<DappRequestButtonsProps> = ({
         <View className="flex-1">
           <Button
             biometric
-            secondary
+            secondary={!isConfirmDestructive}
+            destructive={!!isConfirmDestructive}
             xl
             isFullWidth
             onPress={() => onConfirm()}

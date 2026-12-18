@@ -10,6 +10,7 @@ import {
   StateChangeRowLayout,
   StateChangeTone,
   StateChangeValue,
+  TokenLegitimacy,
 } from "components/StateChanges/types";
 import { CLASSIC_TOKEN_MAX_AMOUNT, DEFAULT_DECIMALS } from "config/constants";
 import { formatTokenForDisplay, toWholeUnits } from "helpers/formatAmount";
@@ -31,6 +32,8 @@ export interface ProcessRawStateChangesParams {
   t: Translate;
   /** The fiat value of an amount of a token, when a price is known. */
   getFiatValue?: (token: SimulatedToken, amount: BigNumber) => string | null;
+  /** The mark on a token's icon, when it has one. */
+  getLegitimacy?: (token: SimulatedToken) => TokenLegitimacy | undefined;
 }
 
 const ARROW = "→";
@@ -118,6 +121,7 @@ export const processRawStateChanges = ({
   ownAccounts,
   t,
   getFiatValue,
+  getLegitimacy,
 }: ProcessRawStateChangesParams): StateChangeGroup[] => {
   const addressLabel = makeAddressLabel(ownAccounts);
 
@@ -176,6 +180,7 @@ export const processRawStateChanges = ({
       tone: StateChangeTone.DEFAULT,
       secondary,
       token,
+      legitimacy: getLegitimacy?.(token),
     };
   };
 
@@ -212,6 +217,7 @@ export const processRawStateChanges = ({
                     : StateChangeTone.POSITIVE,
                   secondary: getFiatValue?.(token, amount) ?? undefined,
                   token,
+                  legitimacy: getLegitimacy?.(token),
                 },
               ],
             ),
@@ -388,7 +394,12 @@ export const processRawStateChanges = ({
 
         const allowance = amount.isZero()
           ? valuesRow(t("stateChanges.allowanceRevoked"), [
-              { text: tokenCode(token), tone: StateChangeTone.DEFAULT, token },
+              {
+                text: tokenCode(token),
+                tone: StateChangeTone.DEFAULT,
+                token,
+                legitimacy: getLegitimacy?.(token),
+              },
             ])
           : valuesRow(t("stateChanges.youApprove"), [
               {
@@ -396,6 +407,7 @@ export const processRawStateChanges = ({
                 tone: StateChangeTone.DEFAULT,
                 secondary: getFiatValue?.(token, amount) ?? undefined,
                 token,
+                legitimacy: getLegitimacy?.(token),
               },
             ]);
 

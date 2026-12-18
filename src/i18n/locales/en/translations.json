@@ -1681,7 +1681,23 @@
     "balanceAuthorized": "Balance authorized",
     "balanceUnauthorized": "Balance unauthorized",
     "account": "Account",
+    "callNotPreviewed": "1 call not previewed",
+    "callsNotPreviewed": "{{count}} calls not previewed",
+    "unexpectedAuthorization": "Unexpected authorization",
     "confirmAuthorization": "Confirm authorization",
-    "authorizationDetails": "Authorization details"
+    "authorizationDetails": "Authorization details",
+    "notPreviewed": {
+      "title": "Not previewed",
+      "description": "These calls were not used in the simulation but may still be executed if you confirm.",
+      "token": "Token",
+      "amount": "Amount",
+      "from": "From",
+      "to": "To",
+      "owner": "Owner",
+      "expiryLedger": "Expiry ledger",
+      "contract": "Contract",
+      "contractCreation": "Contract creation",
+      "unknownCall": "Unknown call"
+    }
   }
 }
