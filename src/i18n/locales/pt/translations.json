@@ -670,6 +670,8 @@
     "inputPlaceholder": "Digite o endereço",
     "recents": "Recentes",
     "suggestions": "Sugestões",
+    "pastedAddress": "Endereço colado",
+    "enteredAddress": "Endereço digitado",
     "cannotSendToSelf": "Não é possível enviar para você mesmo",
     "invalidAddress": "Endereço Stellar inválido",
     "scanQRCodeText": "Escanear um QR Code do Varial"

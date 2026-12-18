@@ -28,7 +28,7 @@ import { useSendRecipientStore } from "ducks/sendRecipient";
 import { useTransactionSettingsStore } from "ducks/transactionSettings";
 import { getTokenType } from "helpers/balances";
 import { isContractDestination } from "helpers/muxedContract";
-import { isFederationAddress } from "helpers/stellar";
+import { isFederationAddress, isValidStellarAddress } from "helpers/stellar";
 import useAppTranslation from "hooks/useAppTranslation";
 import { useClipboard } from "hooks/useClipboard";
 import useColors from "hooks/useColors";
@@ -48,6 +48,41 @@ import { analytics } from "services/analytics";
 /** The header's scan icon, at the size Home's is. */
 const SCAN_ICON_SIZE = 24;
 
+/**
+ * The heading above the results: the address the user pasted or typed, or
+ * the recent addresses that match what they have typed so far.
+ */
+const RESULTS_HEADERS = {
+  pasted: { icon: Icon.Clipboard, title: "sendPaymentScreen.pastedAddress" },
+  entered: { icon: Icon.Keyboard01, title: "sendPaymentScreen.enteredAddress" },
+  suggestions: { icon: Icon.SearchMd, title: "sendPaymentScreen.suggestions" },
+} as const;
+
+/**
+ * Whether a change to the input inserted more than one character at once.
+ * Typing inserts one character at a time, while pasting (from the text menu
+ * or the keyboard's suggestion bar) inserts the whole text.
+ *
+ * @param {string} previous - The input's text before the change
+ * @param {string} next - The input's text after the change
+ * @returns {boolean} Whether the change was a paste
+ */
+const isPasteChange = (previous: string, next: string): boolean => {
+  const shorterLength = Math.min(previous.length, next.length);
+  let prefix = 0;
+  while (prefix < shorterLength && previous[prefix] === next[prefix]) {
+    prefix += 1;
+  }
+  let suffix = 0;
+  while (
+    suffix < shorterLength - prefix &&
+    previous[previous.length - 1 - suffix] === next[next.length - 1 - suffix]
+  ) {
+    suffix += 1;
+  }
+  return next.length - prefix - suffix > 1;
+};
+
 type SendSearchContactsProps = NativeStackScreenProps<
   RootStackParamList & SendPaymentStackParamList,
   typeof SEND_PAYMENT_ROUTES.SEND_SEARCH_CONTACTS_SCREEN
@@ -63,7 +98,10 @@ enum ContactListItemType {
 }
 
 type ContactListItem =
-  | { type: ContactListItemType.ResultsHeader }
+  | {
+      type: ContactListItemType.ResultsHeader;
+      kind: keyof typeof RESULTS_HEADERS;
+    }
   | {
       type: ContactListItemType.Suggestion;
       id: string;
@@ -107,6 +145,7 @@ const SendSearchContacts: React.FC<SendSearchContactsProps> = ({
   const { open: openInAppBrowser } = useInAppBrowser();
   const { getClipboardText } = useClipboard();
   const [address, setAddress] = useState("");
+  const [isPasted, setIsPasted] = useState(false);
   const {
     saveRecipientAddress,
     saveFederationAddress,
@@ -192,10 +231,12 @@ const SendSearchContacts: React.FC<SendSearchContactsProps> = ({
    * messages and unnecessary intermediate requests while typing.
    *
    * @param {string} text - The search text entered by user
+   * @param {boolean} [isPaste] - Whether the text was pasted rather than typed
    */
   const handleSearch = useCallback(
-    (text: string) => {
+    (text: string, isPaste = false) => {
       setAddress(text);
+      setIsPasted(isPaste);
       debouncedSearchAddress.cancel();
 
       const trimmedText = text.trim();
@@ -328,16 +369,52 @@ const SendSearchContacts: React.FC<SendSearchContactsProps> = ({
     ],
   );
 
+  // While the input is only part of an address, suggest the recent addresses
+  // (or their names) that contain it.
+  const suggestedContacts = useMemo(() => {
+    const searchTerm = address.trim();
+    if (!searchTerm || isValidStellarAddress(searchTerm)) {
+      return [];
+    }
+
+    const lowerCaseSearchTerm = searchTerm.toLowerCase();
+    return recentAddresses.filter((contact) =>
+      [contact.address, contact.name].some((value) =>
+        value?.toLowerCase().includes(lowerCaseSearchTerm),
+      ),
+    );
+  }, [address, recentAddresses]);
+  // Suggestions only show for a partial address, which the search can only
+  // reject, so they take the place of its spinner and error.
+  const hasSuggestions = suggestedContacts.length > 0;
+
   const listData = useMemo<ContactListItem[]>(() => {
     const items: ContactListItem[] = [];
     const isTyping = address.trim().length > 0;
 
     if (isTyping && searchResults.length > 0) {
-      items.push({ type: ContactListItemType.ResultsHeader });
+      items.push({
+        type: ContactListItemType.ResultsHeader,
+        kind: isPasted ? "pasted" : "entered",
+      });
       searchResults.forEach((result, itemIndex) => {
         items.push({
           type: ContactListItemType.Suggestion,
           ...result,
+          itemIndex,
+        });
+      });
+    } else if (suggestedContacts.length > 0) {
+      items.push({
+        type: ContactListItemType.ResultsHeader,
+        kind: "suggestions",
+      });
+      suggestedContacts.forEach((contact, itemIndex) => {
+        items.push({
+          type: ContactListItemType.Suggestion,
+          ...contact,
+          // The contact is listed under Recents too, so it needs its own key
+          id: `suggestion-${contact.id}`,
           itemIndex,
         });
       });
@@ -363,17 +440,25 @@ const SendSearchContacts: React.FC<SendSearchContactsProps> = ({
     }
 
     return items;
-  }, [address, searchResults, recentAddresses, myWallets]);
+  }, [
+    address,
+    isPasted,
+    searchResults,
+    suggestedContacts,
+    recentAddresses,
+    myWallets,
+  ]);
 
   const renderContactItem = useCallback(
     ({ item }: ListRenderItemInfo<ContactListItem>) => {
       if (item.type === ContactListItemType.ResultsHeader) {
+        const { icon: HeaderIcon, title } = RESULTS_HEADERS[item.kind];
         return (
           <View className="mb-[24px]">
             <View className="flex-row items-center gap-[8px]">
-              <Icon.SearchMd size={16} color={themeColors.text.secondary} />
+              <HeaderIcon size={16} color={themeColors.text.secondary} />
               <Text md medium secondary>
-                {t("sendPaymentScreen.suggestions")}
+                {t(title)}
               </Text>
             </View>
           </View>
@@ -481,7 +566,7 @@ const SendSearchContacts: React.FC<SendSearchContactsProps> = ({
   );
 
   const handlePasteFromClipboard = () => {
-    getClipboardText().then(handleSearch);
+    getClipboardText().then((text) => handleSearch(text, true));
   };
 
   const handleOpenQRScanner = useCallback(() => {
@@ -515,7 +600,9 @@ const SendSearchContacts: React.FC<SendSearchContactsProps> = ({
             }
             testID="send-recipient-input"
             placeholder={t("sendPaymentScreen.inputPlaceholder")}
-            onChangeText={handleSearch}
+            onChangeText={(text) =>
+              handleSearch(text, isPasteChange(address, text))
+            }
             endButton={{
               content: t("common.paste"),
               onPress: handlePasteFromClipboard,
@@ -523,7 +610,7 @@ const SendSearchContacts: React.FC<SendSearchContactsProps> = ({
             value={address}
           />
 
-          {isSearching && address.length > 0 && (
+          {isSearching && address.length > 0 && !hasSuggestions && (
             <View className="mt-8 items-center">
               <ActivityIndicator
                 size="small"
@@ -531,7 +618,7 @@ const SendSearchContacts: React.FC<SendSearchContactsProps> = ({
               />
             </View>
           )}
-          {searchError && !isSearching && (
+          {searchError && !isSearching && !hasSuggestions && (
             <View className="mt-4">
               <Text sm secondary>
                 {searchError}

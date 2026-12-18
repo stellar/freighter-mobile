@@ -705,6 +705,8 @@
     "inputPlaceholder": "Enter address",
     "recents": "Recents",
     "suggestions": "Suggestions",
+    "pastedAddress": "Pasted address",
+    "enteredAddress": "Entered address",
     "cannotSendToSelf": "Cannot send to yourself",
     "invalidAddress": "Invalid Stellar address",
     "scanQRCodeText": "Scan a Varial QR Code"
