@@ -4,6 +4,7 @@ import {
   Keypair,
   Networks,
   Operation,
+  Transaction,
   TransactionBuilder,
   xdr,
 } from "@stellar/stellar-sdk";
@@ -89,8 +90,8 @@ const hostFunctionOp = (
     auth,
   });
 
-const txXdr = (ops: xdr.Operation[]) => {
-  const builder = new TransactionBuilder(new Account(USER, "1"), {
+const txXdr = (ops: xdr.Operation[], source = USER) => {
+  const builder = new TransactionBuilder(new Account(source, "1"), {
     fee: "100",
     networkPassphrase: PASSPHRASE,
     timebounds: { minTime: 0, maxTime: 0 },
@@ -260,6 +261,33 @@ describe("assertBlendWithdrawAuth", () => {
         ]),
     ],
   ];
+
+  it("throws when the prepared transaction is sent from another account", () => {
+    expectMismatch(
+      () =>
+        check(
+          txXdr(
+            [hostFunctionOp(invokeArgs(), [sourceAuth(goodRoot())])],
+            OTHER_USER,
+          ),
+        ),
+      "source",
+    );
+  });
+
+  it("throws for a fee-bumped prepared transaction", () => {
+    const inner = TransactionBuilder.fromXDR(
+      prepared([sourceAuth(goodRoot())]),
+      PASSPHRASE,
+    ) as Transaction;
+    const feeBump = TransactionBuilder.buildFeeBumpTransaction(
+      Keypair.fromPublicKey(OTHER_USER),
+      "200",
+      inner,
+      PASSPHRASE,
+    );
+    expectMismatch(() => check(feeBump.toXDR()), "source");
+  });
 
   it.each(rejects)("throws for %s", (_name, reason, makePrepared) => {
     const preparedXdr = makePrepared();

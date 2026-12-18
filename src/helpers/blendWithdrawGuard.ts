@@ -1,4 +1,8 @@
-import { Transaction, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
+import {
+  FeeBumpTransaction,
+  TransactionBuilder,
+  xdr,
+} from "@stellar/stellar-sdk";
 import { addressToString, getContractInvocation } from "helpers/soroban";
 
 const MISMATCH_PREFIX = "Blend withdraw auth mismatch: ";
@@ -18,23 +22,24 @@ const mismatch: (what: string) => never = (what) => {
   throw new BlendWithdrawAuthMismatchError(`${MISMATCH_PREFIX}${what}`);
 };
 
+/** The transaction's source and its one `invokeHostFunction`. */
 const onlyInvoke = (txXdr: string, networkPassphrase: string) => {
-  const tx = TransactionBuilder.fromXDR(
-    txXdr,
-    networkPassphrase,
-  ) as Transaction;
-  if (
-    tx.operations.length !== 1 ||
-    tx.operations[0].type !== "invokeHostFunction"
-  ) {
+  const tx = TransactionBuilder.fromXDR(txXdr, networkPassphrase);
+  // A fee bump wraps the transaction in another account's envelope.
+  if (tx instanceof FeeBumpTransaction) {
+    mismatch("source");
+  }
+  const { operations, source } = tx;
+  if (operations.length !== 1 || operations[0].type !== "invokeHostFunction") {
     mismatch("operation");
   }
-  return tx.operations[0];
+  return { source, op: operations[0] };
 };
 
 /**
  * Refuses a prepared Blend withdrawal that is anything but the call the app
- * built: one `invokeHostFunction`, the same host function byte for byte, and
+ * built: the same source account, not fee-bumped, one `invokeHostFunction`,
+ * the same host function byte for byte, and
  * exactly one source-account auth entry whose root is that `submit` call with
  * nothing nested. The prepared transaction comes from the backend's
  * simulation, so this is what stops it from authorizing more than the user
@@ -53,8 +58,20 @@ export const assertBlendWithdrawAuth = ({
   poolId: string;
   publicKey: string;
 }) => {
-  const built = onlyInvoke(builtXdr, networkPassphrase);
-  const prepared = onlyInvoke(preparedXdr, networkPassphrase);
+  const { source: builtSource, op: built } = onlyInvoke(
+    builtXdr,
+    networkPassphrase,
+  );
+  const { source: preparedSource, op: prepared } = onlyInvoke(
+    preparedXdr,
+    networkPassphrase,
+  );
+
+  // 0. The prepared transaction is sent from the account the app built it
+  // for.
+  if (preparedSource !== builtSource) {
+    mismatch("source");
+  }
 
   // 1. What the app built is submit(user, user, user, requests) on the picked
   // pool.
