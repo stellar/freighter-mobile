@@ -338,7 +338,7 @@ describe("getPositionSummary", () => {
     expect(estMonthlyUsd).toBe("7.06");
   });
 
-  it("reads no principal when the lifetime interest exceeds the balance", () => {
+  it("reads no principal when the interest exceeds the balance", () => {
     const { deposits } = summaryFor(
       supplyRow({ interestEarned: "6000000000", interestEarnedUsd: 600 }),
     );
