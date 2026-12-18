@@ -86,7 +86,7 @@
       "intro": "O saldo total pode estar incompleto ou impreciso pelos seguintes motivos:",
       "reasons": {
         "positionsLoading": "Suas posições ainda estão carregando.",
-        "positionsUpdating": "Suas posições estão sendo atualizadas.",
+        "positionsUpdating": "Suas posições estão sendo atualizadas após sua última transação.",
         "tokensLoading": "Seus tokens ainda estão carregando.",
         "positionsFailed": "Não foi possível carregar suas posições.",
         "positionsUnpriced": "Algumas das suas posições estão sem preço no momento.",
