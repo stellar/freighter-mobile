@@ -50,7 +50,7 @@ export const BalanceInfoBottomSheet: React.FC<BalanceInfoBottomSheetProps> = ({
         closeTestID="balance-info-sheet-close"
       />
 
-      <View className="gap-[16px]">
+      <View className="gap-[8px]">
         <Text sm regular secondary>
           {t("home.totalInfo.intro")}
         </Text>
