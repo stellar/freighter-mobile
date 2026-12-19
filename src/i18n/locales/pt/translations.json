@@ -1623,11 +1623,11 @@
     "defaultMessage": "Por favor atualize seu app para a última versão.",
     "forceUpdate": {
       "title": "Atualização Necessária",
-      "description": "Uma nova versão do Varial está disponível. Por favor, atualize para garantir que sua carteira funcione corretamente e com segurança. Seus fundos não são afetados.",
+      "description": "Uma nova versão do Varial está disponível. Por favor, atualize para garantir que sua carteira funcione corretamente.",
       "updateButton": "Atualizar app",
       "laterButton": "Vou atualizar depois",
       "skipTitle": "Continuar sem atualizar?",
-      "skipMessage": "Usar uma versão desatualizada pode causar erros ou transações falhadas. Ao continuar, você aceita total responsabilidade por quaisquer problemas até atualizar o Varial."
+      "skipMessage": "Usar uma versão desatualizada pode causar erros ou transações falhadas."
     }
   },
   "jailbreakDetected": {
