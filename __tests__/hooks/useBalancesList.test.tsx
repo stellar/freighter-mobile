@@ -12,6 +12,9 @@ const KALE_ID = "KALE:GBDVX4VELCDSQ54KQJYTNHXAHFLBCA77ZY2USQBM4CSHDAD2NQMLQ5AE";
 let mockBalancesState: Record<string, unknown> = {};
 
 jest.mock("ducks/balances", () => ({
+  balancesKeyFor: jest.requireActual("ducks/balances").balancesKeyFor,
+  isLoadingFirstBalances:
+    jest.requireActual("ducks/balances").isLoadingFirstBalances,
   useBalancesStore: () => mockBalancesState,
 }));
 
@@ -80,6 +83,50 @@ describe("useBalancesList", () => {
       KALE_ID,
     ]);
   });
+
+  // The duck holds `error` only while nothing ever loaded for the account, so
+  // a retry in flight keeps the failure on screen instead of dropping it.
+  it("returns the error while a retry is loading", () => {
+    mockBalancesState = {
+      ...mockBalancesState,
+      isLoading: true,
+      error: "Failed to fetch balances",
+    };
+
+    const { result } = renderList();
+
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.error).toBe("Failed to fetch balances");
+  });
+
+  // The list's spinner, and Home's Add token button standing down with it:
+  // a first load only. `renderList` reads GABC on PUBLIC.
+  const ACTIVE_KEY = `GABC:${NETWORKS.PUBLIC}`;
+
+  it.each([
+    ["a funded account's first load", true, {}, null, true],
+    ["an unfunded account's first load", true, {}, null, true],
+    ["a refresh over listed balances", true, undefined, ACTIVE_KEY, false],
+    // An unfunded account lists nothing, even once loaded.
+    ["a refresh of a loaded unfunded account", true, {}, ACTIVE_KEY, false],
+    // What loaded belongs to the previous network or account.
+    ["the first load of a new key", true, {}, `GABC:${NETWORKS.TESTNET}`, true],
+    ["a settled store with nothing listed", false, {}, null, false],
+  ])(
+    "reports isLoadingFirstBalances for %s",
+    (_case, isLoading, pricedBalances, loadedKey, expected) => {
+      mockBalancesState = {
+        ...mockBalancesState,
+        isLoading,
+        loadedKey,
+        ...(pricedBalances ? { pricedBalances } : {}),
+      };
+
+      const { result } = renderList();
+
+      expect(result.current.isLoadingFirstBalances).toBe(expected);
+    },
+  );
 
   it("applies the search term after the hidden filter", () => {
     const { result } = renderList({ searchTerm: "kale" });

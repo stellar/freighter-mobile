@@ -8,6 +8,8 @@ import {
   NETWORKS,
   mapNetworkToNetworkDetails,
 } from "config/constants";
+import { useBalancesStore } from "ducks/balances";
+import { isDeviceDisconnected } from "ducks/networkInfo";
 import { positionsKeyFor, usePositionsStore } from "ducks/positions";
 import { useCallback, useEffect } from "react";
 import { AppState } from "react-native";
@@ -47,6 +49,9 @@ const msUntilReadDue = (readAt: number) => {
  * are also read on coming back to the foreground once stale. Home's pull to
  * refresh reads both at once.
  *
+ * With no connection the rounds are skipped, except one read for a network
+ * whose catalogs were never read, so its failure shows.
+ *
  * Call it once per screen: two on one screen fall out of step once either
  * restarts alone, as when one flag turns on, and then both read.
  */
@@ -66,8 +71,25 @@ export const useBlendCatalogs = ({
         return undefined;
       }
 
+      const hasBothCatalogs = () => {
+        const state = usePositionsStore.getState();
+        return (
+          state.poolsNetwork === network && state.earnOptionsNetwork === network
+        );
+      };
+
+      // With no connection, only the first read for this network goes ahead, so a
+      // failure shows as for any first read; the rounds after it wait.
+      let triedOffline = false;
+
       // The store reports its own failures.
       const read = () => {
+        if (isDeviceDisconnected()) {
+          if (hasBothCatalogs() || triedOffline) {
+            return;
+          }
+          triedOffline = true;
+        }
         fetchPools(network);
         fetchEarnOptions(network);
       };
@@ -113,6 +135,9 @@ export const useBlendCatalogs = ({
  * once when the last read is older than the interval (or another account's),
  * otherwise when the interval runs out, then every interval while focused.
  *
+ * With no connection the rounds after a key's first read are skipped; the
+ * first read still runs, so its failure shows.
+ *
  * The Blend catalogs are the screen's to keep, with `useBlendCatalogs`.
  */
 export const usePositionsRefresh = ({
@@ -128,7 +153,17 @@ export const usePositionsRefresh = ({
         return undefined;
       }
 
+      const key = positionsKeyFor(publicKey, network);
+
       const read = () => {
+        // With no connection, only the rounds after a key's first read wait: the first
+        // one runs, as the balances' does, so its failure shows.
+        if (
+          isDeviceDisconnected() &&
+          usePositionsStore.getState().fetchedKey === key
+        ) {
+          return;
+        }
         fetchPositions({ publicKey, network }).catch(() => {
           // The store reports its own failures.
         });
@@ -136,8 +171,7 @@ export const usePositionsRefresh = ({
 
       const { fetchedKey: lastKey, lastReadStartedAt } =
         usePositionsStore.getState();
-      const lastReadAt =
-        lastKey === positionsKeyFor(publicKey, network) ? lastReadStartedAt : 0;
+      const lastReadAt = lastKey === key ? lastReadStartedAt : 0;
       // Never longer than the interval, even after the device's clock went
       // back past the last read.
       const wait = Math.min(
@@ -169,6 +203,13 @@ export const usePositionsRefresh = ({
  * brought it to, or the wait expires. It always reads at least once, even
  * after expiry.
  *
+ * Once the change shows, the account's balances are read again too, as
+ * Home's poll reads them, and the wait ends when that read has landed or
+ * failed: the change moved the account's tokens as well, and when the flow
+ * was closed while it processed, nothing else reads them before the next
+ * poll. Until then the total stays updating, rather than adding the new
+ * position to the old balances.
+ *
  * Runs while the caller is mounted, focused or not: Home mounts it, and a
  * deposit's or withdrawal's Done or close returns there.
  */
@@ -180,6 +221,9 @@ export const useAwaitedPositionChangeFollow = ({
   const awaitedChange = usePositionsStore((state) => state.awaitedChange);
   const fetchPositions = usePositionsStore((state) => state.fetchPositions);
   const setAwaitedChange = usePositionsStore((state) => state.setAwaitedChange);
+  const fetchAccountBalances = useBalancesStore(
+    (state) => state.fetchAccountBalances,
+  );
 
   useEffect(() => {
     if (
@@ -205,7 +249,14 @@ export const useAwaitedPositionChangeFollow = ({
         positions &&
         hasPositionChangeLanded(positions, awaitedChange, networkDetails)
       ) {
-        setAwaitedChange(null);
+        // The store reports its own failures, and settles either way.
+        await fetchAccountBalances({ publicKey, network });
+        // Moved on (another account on screen, or another change awaited),
+        // the wait is left to the follow-up that took over: an account's
+        // starts over when it is back on screen.
+        if (!isCancelled) {
+          setAwaitedChange(null);
+        }
         return;
       }
       if (Date.now() >= awaitedChange.expiresAt) {
@@ -236,5 +287,6 @@ export const useAwaitedPositionChangeFollow = ({
     awaitedChange,
     fetchPositions,
     setAwaitedChange,
+    fetchAccountBalances,
   ]);
 };

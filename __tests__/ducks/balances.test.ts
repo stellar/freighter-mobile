@@ -10,7 +10,11 @@ import {
   TokenTypeWithCustomToken,
   BalanceMap,
 } from "config/types";
-import { useBalancesStore } from "ducks/balances";
+import {
+  balancesKeyFor,
+  invalidateBalancesFetches,
+  useBalancesStore,
+} from "ducks/balances";
 import { usePricesStore } from "ducks/prices";
 import { useRemoteConfigStore } from "ducks/remoteConfig";
 import { reportActiveAccountBalances } from "services/analytics/accountFunding";
@@ -150,6 +154,8 @@ describe("balances duck", () => {
         scanResults: {},
         isLoading: false,
         error: null,
+        loadedKey: null,
+        errorKey: null,
       });
       // The duck reads use_balances_v2 from the real remote-config store at
       // call time; pin it off so flag-ON tests must opt in explicitly.
@@ -920,6 +926,502 @@ describe("balances duck", () => {
       expect(result.current.scanResults).toEqual(expectedScanResults);
       expect(Object.keys(result.current.scanResults)).toHaveLength(5);
       unmount();
+    });
+  });
+
+  describe("what the Home total reads", () => {
+    const PUBLIC_KEY_B =
+      "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+    const paramsB = { ...mockParamsPubnet, publicKey: PUBLIC_KEY_B };
+    const KEY_A = `${mockParamsPubnet.publicKey}:PUBLIC`;
+    const KEY_B = `${PUBLIC_KEY_B}:PUBLIC`;
+    const balancesB = { XLM: mockNativeBalance } as BalanceMap;
+    const mockReport = reportActiveAccountBalances as jest.Mock;
+
+    type BalancesResponse = Awaited<ReturnType<typeof fetchBalances>>;
+
+    const deferred = <T>() => {
+      let resolve: (value: T) => void = () => {};
+      let reject: (reason: unknown) => void = () => {};
+      const promise = new Promise<T>((onResolve, onReject) => {
+        resolve = onResolve;
+        reject = onReject;
+      });
+      return { promise, resolve, reject };
+    };
+
+    // Every step of a fetch before the price wait is a microtask, so one
+    // macrotask turn runs a fetch as far as it can go.
+    const flush = () =>
+      new Promise((resolve) => {
+        setImmediate(resolve);
+      });
+
+    const store = () => useBalancesStore.getState();
+    const fetchFor = (params: typeof mockParamsPubnet) =>
+      store().fetchAccountBalances(params);
+
+    const pricesAnswer = (
+      answer: (params: { publicKey: string }) => Promise<boolean> = () =>
+        Promise.resolve(true),
+    ) =>
+      (usePricesStore.getState as jest.Mock).mockReturnValue(
+        createMockPricesStore({
+          prices: mockPrices,
+          fetchPricesForBalances: jest.fn(answer),
+        }),
+      );
+
+    afterEach(() => {
+      mockFetchBalances.mockReset();
+      jest.useRealTimers();
+    });
+
+    it("keys the account and network as the positions store does", () => {
+      expect(balancesKeyFor(mockParamsPubnet.publicKey, NETWORKS.PUBLIC)).toBe(
+        KEY_A,
+      );
+    });
+
+    it("marks the account loaded only once its prices have answered", async () => {
+      const prices = deferred<boolean>();
+      pricesAnswer(() => prices.promise);
+      mockFetchBalances.mockResolvedValueOnce({
+        balances: mockBalances,
+        isFunded: true,
+      });
+
+      const fetch = fetchFor(mockParamsPubnet);
+      await flush();
+
+      expect(store().balances).toEqual(mockBalances);
+      expect(store().loadedKey).toBeNull();
+
+      prices.resolve(true);
+      await fetch;
+
+      expect(store()).toMatchObject({
+        loadedKey: KEY_A,
+        isLoading: false,
+        error: null,
+        errorKey: null,
+      });
+    });
+
+    it("stops loading at the 3 s price timeout, but marks the account loaded only when prices answer", async () => {
+      jest.useFakeTimers({ doNotFake: ["setImmediate"] });
+      const prices = deferred<boolean>();
+      pricesAnswer(() => prices.promise);
+      mockFetchBalances.mockResolvedValueOnce({
+        balances: mockBalances,
+        isFunded: true,
+      });
+
+      const fetch = fetchFor(mockParamsPubnet);
+      await flush();
+      expect(store().isLoading).toBe(true);
+
+      jest.advanceTimersByTime(3000);
+      await flush();
+      expect(store()).toMatchObject({ isLoading: false, loadedKey: null });
+
+      prices.resolve(true);
+      await fetch;
+      expect(store().loadedKey).toBe(KEY_A);
+    });
+
+    it("holds a first load's error through a retry, until a fetch succeeds", async () => {
+      pricesAnswer();
+      mockFetchBalances.mockRejectedValueOnce(new Error("Network error"));
+      await fetchFor(mockParamsPubnet);
+
+      expect(store()).toMatchObject({
+        error: "Network error",
+        errorKey: KEY_A,
+        loadedKey: null,
+        isLoading: false,
+      });
+
+      const retry = deferred<BalancesResponse>();
+      mockFetchBalances.mockReturnValueOnce(retry.promise);
+      const fetch = fetchFor(mockParamsPubnet);
+
+      expect(store()).toMatchObject({
+        isLoading: true,
+        error: "Network error",
+        errorKey: KEY_A,
+      });
+
+      retry.resolve({ balances: mockBalances, isFunded: true } as never);
+      await fetch;
+
+      expect(store()).toMatchObject({
+        isLoading: false,
+        error: null,
+        errorKey: null,
+        loadedKey: KEY_A,
+      });
+    });
+
+    it("keeps the last good balances and raises no error when a refresh fails", async () => {
+      pricesAnswer();
+      mockFetchBalances.mockResolvedValueOnce({
+        balances: mockBalances,
+        isFunded: true,
+      });
+      await fetchFor(mockParamsPubnet);
+      const { balances, pricedBalances } = store();
+
+      mockFetchBalances.mockRejectedValueOnce(new Error("Network error"));
+      await fetchFor(mockParamsPubnet);
+
+      expect(store().balances).toBe(balances);
+      expect(store().pricedBalances).toBe(pricedBalances);
+      expect(store()).toMatchObject({
+        isLoading: false,
+        error: null,
+        errorKey: null,
+        loadedKey: KEY_A,
+      });
+    });
+
+    it("drops another network's error when a fetch for this one starts", async () => {
+      pricesAnswer();
+      act(() => {
+        useBalancesStore.setState({
+          error: "Network error",
+          errorKey: balancesKeyFor(
+            mockParamsPubnet.publicKey,
+            NETWORKS.TESTNET,
+          ),
+        });
+      });
+      const pending = deferred<BalancesResponse>();
+      mockFetchBalances.mockReturnValueOnce(pending.promise);
+
+      const fetch = fetchFor(mockParamsPubnet);
+
+      expect(store()).toMatchObject({
+        isLoading: true,
+        error: null,
+        errorKey: null,
+      });
+
+      pending.resolve({ balances: mockBalances } as never);
+      await fetch;
+    });
+
+    describe("a result for an account or network left behind", () => {
+      // A's balances request is out when a fetch for B starts.
+      const startAThenB = async () => {
+        const forA = deferred<BalancesResponse>();
+        const forB = deferred<BalancesResponse>();
+        mockFetchBalances.mockImplementation(({ publicKey }) =>
+          publicKey === PUBLIC_KEY_B ? forB.promise : forA.promise,
+        );
+        const fetchA = fetchFor(mockParamsPubnet);
+        await flush();
+        const fetchB = fetchFor(paramsB);
+        await flush();
+        expect(mockFetchBalances).toHaveBeenCalledTimes(2);
+        return { forA, forB, fetchA, fetchB };
+      };
+
+      it("writes nothing when it lands before the newer fetch's result", async () => {
+        pricesAnswer();
+        const { forA, forB, fetchA, fetchB } = await startAThenB();
+
+        forA.resolve({ balances: mockBalances, isFunded: true } as never);
+        await fetchA;
+
+        expect(store()).toMatchObject({
+          balances: {},
+          pricedBalances: {},
+          scanResults: {},
+          isLoading: true,
+          error: null,
+          loadedKey: null,
+        });
+        expect(mockReport).not.toHaveBeenCalled();
+
+        forB.resolve({ balances: balancesB, isFunded: true } as never);
+        await fetchB;
+
+        expect(store().balances).toEqual(balancesB);
+        expect(Object.keys(store().pricedBalances)).toEqual(["XLM"]);
+        expect(store()).toMatchObject({
+          isLoading: false,
+          loadedKey: KEY_B,
+          fetchedPublicKey: PUBLIC_KEY_B,
+        });
+        expect(mockReport).toHaveBeenCalledTimes(1);
+        expect(mockReport).toHaveBeenCalledWith(
+          expect.objectContaining({ publicKey: PUBLIC_KEY_B }),
+        );
+      });
+
+      it("writes nothing when it lands after the newer fetch's result", async () => {
+        pricesAnswer();
+        const { forA, forB, fetchA, fetchB } = await startAThenB();
+
+        forB.resolve({ balances: balancesB, isFunded: true } as never);
+        await fetchB;
+        const afterB = store();
+
+        forA.resolve({ balances: mockBalances, isFunded: true } as never);
+        await fetchA;
+
+        expect(store().balances).toBe(afterB.balances);
+        expect(store().pricedBalances).toBe(afterB.pricedBalances);
+        expect(store().scanResults).toBe(afterB.scanResults);
+        expect(store()).toMatchObject({
+          isLoading: false,
+          error: null,
+          loadedKey: KEY_B,
+          fetchedPublicKey: PUBLIC_KEY_B,
+        });
+        expect(mockReport).toHaveBeenCalledTimes(1);
+        expect(mockReport).toHaveBeenCalledWith(
+          expect.objectContaining({ publicKey: PUBLIC_KEY_B }),
+        );
+      });
+
+      it("raises no error when it fails after the newer fetch started", async () => {
+        pricesAnswer();
+        const { forA, fetchA } = await startAThenB();
+
+        forA.reject(new Error("Network error"));
+        await fetchA;
+
+        expect(store()).toMatchObject({
+          isLoading: true,
+          error: null,
+          errorKey: null,
+        });
+      });
+
+      it("leaves loading alone when its price wait times out after the newer fetch started", async () => {
+        jest.useFakeTimers({ doNotFake: ["setImmediate"] });
+        const pricesA = deferred<boolean>();
+        pricesAnswer(({ publicKey }) =>
+          publicKey === PUBLIC_KEY_B ? Promise.resolve(true) : pricesA.promise,
+        );
+        const forB = deferred<BalancesResponse>();
+        mockFetchBalances.mockImplementation(({ publicKey }) =>
+          publicKey === PUBLIC_KEY_B
+            ? forB.promise
+            : Promise.resolve({ balances: mockBalances, isFunded: true }),
+        );
+
+        // A is waiting on its prices when B starts.
+        const fetchA = fetchFor(mockParamsPubnet);
+        await flush();
+        const fetchB = fetchFor(paramsB);
+        await flush();
+
+        jest.advanceTimersByTime(3000);
+        await flush();
+
+        expect(store()).toMatchObject({ isLoading: true, pricedBalances: {} });
+
+        pricesA.resolve(true);
+        await fetchA;
+        forB.resolve({ balances: balancesB } as never);
+        await fetchB;
+      });
+    });
+
+    describe("an older fetch for the same account and network", () => {
+      const paramsTestnet = {
+        ...mockParamsPubnet,
+        network: NETWORKS.TESTNET,
+      };
+      const KEY_TESTNET = balancesKeyFor(
+        mockParamsPubnet.publicKey,
+        NETWORKS.TESTNET,
+      );
+
+      it("writes nothing when it lands after a round trip through another network", async () => {
+        const pricesM1 = deferred<boolean>();
+        pricesAnswer(() => pricesM1.promise);
+        const forM2 = deferred<BalancesResponse>();
+        mockFetchBalances
+          .mockResolvedValueOnce({ balances: mockBalances, isFunded: true })
+          .mockResolvedValueOnce({ balances: {}, isFunded: false })
+          .mockReturnValueOnce(forM2.promise);
+
+        // M1 has written its raw balances and waits on its prices.
+        const m1 = fetchFor(mockParamsPubnet);
+        await flush();
+        expect(store().fetchedNetwork).toBe(NETWORKS.PUBLIC);
+
+        // Testnet completes; M1 already holds its own price request.
+        pricesAnswer();
+        await fetchFor(paramsTestnet);
+        expect(store().loadedKey).toBe(KEY_TESTNET);
+        const afterTestnet = store();
+
+        // Back on mainnet: M2 starts while M1 is still waiting.
+        const m2 = fetchFor(mockParamsPubnet);
+        await flush();
+        pricesM1.resolve(true);
+        await m1;
+
+        expect(store().loadedKey).toBe(KEY_TESTNET);
+        expect(store().fetchedNetwork).toBe(NETWORKS.TESTNET);
+        expect(store().isFunded).toBe(false);
+        expect(store().balances).toBe(afterTestnet.balances);
+        expect(store().pricedBalances).toBe(afterTestnet.pricedBalances);
+
+        forM2.resolve({ balances: mockBalances, isFunded: true } as never);
+        await m2;
+
+        expect(store()).toMatchObject({
+          loadedKey: KEY_A,
+          fetchedNetwork: NETWORKS.PUBLIC,
+          isFunded: true,
+          isLoading: false,
+        });
+        expect(store().balances).toEqual(mockBalances);
+      });
+
+      it("writes, then the newer fetch's result replaces it, when both are for one key", async () => {
+        pricesAnswer();
+        const older = deferred<BalancesResponse>();
+        const newer = deferred<BalancesResponse>();
+        mockFetchBalances
+          .mockReturnValueOnce(older.promise)
+          .mockReturnValueOnce(newer.promise);
+
+        const fetchOlder = fetchFor(mockParamsPubnet);
+        await flush();
+        const fetchNewer = fetchFor(mockParamsPubnet);
+        await flush();
+
+        older.resolve({ balances: mockBalances, isFunded: true } as never);
+        await fetchOlder;
+        expect(store().balances).toEqual(mockBalances);
+
+        newer.resolve({ balances: balancesB, isFunded: true } as never);
+        await fetchNewer;
+
+        expect(store().balances).toEqual(balancesB);
+        expect(store()).toMatchObject({ loadedKey: KEY_A, isLoading: false });
+      });
+
+      it("resolves an awaited older read only after its data is in the store", async () => {
+        pricesAnswer();
+        const older = deferred<BalancesResponse>();
+        const newer = deferred<BalancesResponse>();
+        mockFetchBalances
+          .mockReturnValueOnce(older.promise)
+          .mockReturnValueOnce(newer.promise);
+
+        const fetchOlder = fetchFor(mockParamsPubnet);
+        await flush();
+        const fetchNewer = fetchFor(mockParamsPubnet);
+        await flush();
+
+        older.resolve({ balances: mockBalances, isFunded: true } as never);
+        await fetchOlder;
+
+        expect(store()).toMatchObject({ isFunded: true, loadedKey: KEY_A });
+
+        newer.resolve({ balances: mockBalances, isFunded: true } as never);
+        await fetchNewer;
+      });
+
+      it("keeps the older read's good data when the newer one fails", async () => {
+        pricesAnswer();
+        const older = deferred<BalancesResponse>();
+        mockFetchBalances
+          .mockReturnValueOnce(older.promise)
+          .mockRejectedValueOnce(new Error("Network error"));
+        const fetchOlder = fetchFor(mockParamsPubnet);
+        await flush();
+        await fetchFor(mockParamsPubnet);
+
+        older.resolve({ balances: balancesB, isFunded: true } as never);
+        await fetchOlder;
+
+        expect(store().balances).toEqual(balancesB);
+        expect(store()).toMatchObject({
+          isLoading: false,
+          error: null,
+          loadedKey: KEY_A,
+        });
+      });
+
+      it("writes nothing when it lands after the balances were cleared", async () => {
+        const prices = deferred<boolean>();
+        pricesAnswer(() => prices.promise);
+        mockFetchBalances.mockResolvedValueOnce({
+          balances: mockBalances,
+          isFunded: true,
+        });
+        const read = fetchFor(mockParamsPubnet);
+        await flush();
+        expect(store().balances).toEqual(mockBalances);
+
+        // What clearAccountData does on an account switch
+        invalidateBalancesFetches();
+        useBalancesStore.setState({
+          balances: {},
+          pricedBalances: {},
+          isFunded: false,
+          isLoading: false,
+          loadedKey: null,
+          errorKey: null,
+        });
+
+        prices.resolve(true);
+        await read;
+
+        expect(store()).toMatchObject({
+          balances: {},
+          pricedBalances: {},
+          isFunded: false,
+          loadedKey: null,
+        });
+      });
+
+      it("does not leave another network's raw fields under the loaded key", async () => {
+        pricesAnswer();
+        mockFetchBalances.mockResolvedValueOnce({
+          balances: mockBalances,
+          isFunded: true,
+        });
+        await fetchFor(mockParamsPubnet);
+        expect(store().loadedKey).toBe(KEY_A);
+
+        // Testnet's raw write lands (unfunded) while its prices are pending.
+        const pricesT = deferred<boolean>();
+        pricesAnswer(() => pricesT.promise);
+        mockFetchBalances.mockResolvedValueOnce({
+          balances: {},
+          isFunded: false,
+        });
+        const fetchT = fetchFor(paramsTestnet);
+        await flush();
+        expect(store().isFunded).toBe(false);
+
+        // Back on mainnet before testnet's read finished.
+        const forM2 = deferred<BalancesResponse>();
+        mockFetchBalances.mockReturnValueOnce(forM2.promise);
+        const fetchM2 = fetchFor(mockParamsPubnet);
+        await flush();
+
+        expect(store().fetchedNetwork).toBe(NETWORKS.TESTNET);
+        expect(store().loadedKey).toBeNull();
+
+        pricesT.resolve(true);
+        await fetchT;
+        expect(store().loadedKey).toBeNull();
+
+        forM2.resolve({ balances: mockBalances, isFunded: true } as never);
+        await fetchM2;
+        expect(store()).toMatchObject({ loadedKey: KEY_A, isFunded: true });
+      });
     });
   });
 

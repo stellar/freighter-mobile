@@ -1,7 +1,11 @@
 import Blockaid from "@blockaid/client";
 import { DEFAULT_REFRESH_DELAY, NETWORKS } from "config/constants";
 import { PricedBalance, TokenTypeWithCustomToken } from "config/types";
-import { useBalancesStore } from "ducks/balances";
+import {
+  balancesKeyFor,
+  isLoadingFirstBalances,
+  useBalancesStore,
+} from "ducks/balances";
 import { getTokenType } from "helpers/balances";
 import { useCallback, useMemo, useState } from "react";
 
@@ -28,6 +32,8 @@ interface UseBalancesListResult {
   isLoading: boolean;
   error: string | null;
   noBalances: boolean;
+  /** The list shows its spinner (see `isLoadingFirstBalances`). */
+  isLoadingFirstBalances: boolean;
   isRefreshing: boolean;
   isFunded: boolean;
   /**
@@ -64,12 +70,17 @@ export const useBalancesList = ({
     isLoading: isBalancesLoading,
     error: balancesError,
     isFunded,
+    loadedKey,
     localOnlyTokenIds,
     hiddenTokenIds,
     fetchAccountBalances,
   } = useBalancesStore();
 
   const noBalances = Object.keys(pricedBalances).length === 0;
+  const isLoadingFirst = isLoadingFirstBalances(
+    { isLoading: isBalancesLoading, pricedBalances, loadedKey },
+    balancesKeyFor(publicKey, network),
+  );
 
   const handleRefresh = useCallback(() => {
     setIsRefreshing(true);
@@ -143,17 +154,17 @@ export const useBalancesList = ({
     [allBalanceItems, hiddenTokenIds, includeHidden, searchTerm],
   );
 
-  // Only show error if we're not in the initial loading state and there is an error
-  const shouldShowError = !isBalancesLoading && balancesError;
-
+  // The duck holds `error` only while nothing ever loaded for the account, so
+  // it stays through a retry (`isLoading`) instead of flashing away.
   return useMemo(
     () => ({
       balanceItems,
       hiddenBalanceItems,
       scanResults,
       isLoading: isBalancesLoading,
-      error: shouldShowError ? balancesError : null,
+      error: balancesError,
       noBalances,
+      isLoadingFirstBalances: isLoadingFirst,
       isRefreshing,
       isFunded,
       localOnlyTokenIds,
@@ -164,9 +175,9 @@ export const useBalancesList = ({
       hiddenBalanceItems,
       scanResults,
       isBalancesLoading,
-      shouldShowError,
       balancesError,
       noBalances,
+      isLoadingFirst,
       isRefreshing,
       isFunded,
       localOnlyTokenIds,

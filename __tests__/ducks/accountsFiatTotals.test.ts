@@ -1,3 +1,4 @@
+import { poolPosition } from "__tests__/support/positionFixtures";
 import { BigNumber } from "bignumber.js";
 import { NETWORKS } from "config/constants";
 import {
@@ -13,7 +14,10 @@ import {
   useAccountsFiatTotalsStore,
 } from "ducks/accountsFiatTotals";
 import { usePricesStore } from "ducks/prices";
+import { useRemoteConfigStore } from "ducks/remoteConfig";
+import { HomeTotal } from "helpers/homeTotal";
 import { fetchBalances } from "services/backend";
+import { getBlendPositionsForAccounts } from "services/blend";
 
 jest.mock("services/backend", () => ({
   fetchBalances: jest.fn(),
@@ -25,9 +29,13 @@ jest.mock("ducks/prices", () => ({
   },
 }));
 
+jest.mock("services/blend", () => ({
+  getBlendPositionsForAccounts: jest.fn(),
+}));
+
 jest.mock("ducks/remoteConfig", () => ({
   useRemoteConfigStore: {
-    getState: jest.fn(() => ({})),
+    getState: jest.fn(),
   },
 }));
 
@@ -82,6 +90,13 @@ describe("accountsFiatTotals duck", () => {
     },
   };
 
+  const mockGetRemoteConfig = useRemoteConfigStore.getState as jest.Mock;
+  const mockGetPositions = getBlendPositionsForAccounts as jest.Mock;
+  // $642.22 of positions, as the endpoint's mapped shape.
+  const positionsWorth642 = [
+    poolPosition({ netUsd: 642.22, suppliedUsd: 642.22 }),
+  ];
+
   const mockFetchPricesForTokenIds = jest.fn();
 
   const mockPricesState = (prices: TokenPricesMap = mockPrices) => {
@@ -99,6 +114,14 @@ describe("accountsFiatTotals duck", () => {
       lastUpdatedAt: null,
       lastNetwork: null,
     });
+    mockGetRemoteConfig.mockReturnValue({
+      isInitialized: true,
+      positions_enabled: true,
+    });
+    mockGetPositions.mockImplementation(
+      ({ publicKeys }: { publicKeys: string[] }) =>
+        Promise.resolve(Object.fromEntries(publicKeys.map((key) => [key, []]))),
+    );
     mockFetchPricesForTokenIds.mockResolvedValue(true);
     mockPricesState();
     mockFetchBalances.mockResolvedValue({
@@ -559,31 +582,30 @@ describe("accountsFiatTotals duck", () => {
   });
 
   describe("syncAccountFiatTotal", () => {
-    const pricedBalances = {
-      XLM: {
-        ...nativeBalance,
-        fiatTotal: new BigNumber("50"),
-      },
-      [`USDC:${USDC_ISSUER}`]: {
-        ...usdcBalance,
-        fiatTotal: new BigNumber("200"),
-      },
-    };
+    const totalOf = (
+      look: HomeTotal["look"],
+      amount: string | null,
+      reasons: HomeTotal["reasons"] = [],
+    ): HomeTotal => ({
+      look,
+      totalUsd: amount === null ? null : new BigNumber(amount),
+      reasons,
+    });
+
+    const sync = (total: HomeTotal, network = NETWORKS.PUBLIC) =>
+      useAccountsFiatTotalsStore
+        .getState()
+        .syncAccountFiatTotal({ publicKey: PK_1, network, total });
 
     it("seeds an unfetched account's total without touching the TTL", () => {
-      const { syncAccountFiatTotal } = useAccountsFiatTotalsStore.getState();
-
-      syncAccountFiatTotal({
-        publicKey: PK_1,
-        network: NETWORKS.PUBLIC,
-        pricedBalances,
-        isFunded: true,
-        hasError: false,
-      });
+      sync(totalOf("complete", "1437.32"));
 
       const { fiatTotals, lastUpdatedAt } =
         useAccountsFiatTotalsStore.getState();
-      expect(fiatTotals[PK_1]?.label).toBe("$250.00");
+      expect(fiatTotals[PK_1]).toEqual({
+        label: "$1,437.32",
+        hasError: false,
+      });
       expect(lastUpdatedAt).toBeNull();
     });
 
@@ -598,87 +620,260 @@ describe("accountsFiatTotals duck", () => {
         lastNetwork: NETWORKS.PUBLIC,
       });
 
-      const { syncAccountFiatTotal } = useAccountsFiatTotalsStore.getState();
-
-      syncAccountFiatTotal({
-        publicKey: PK_1,
-        network: NETWORKS.PUBLIC,
-        pricedBalances,
-        isFunded: true,
-        hasError: false,
-      });
+      sync(totalOf("complete", "250"));
 
       const { fiatTotals, lastUpdatedAt } =
         useAccountsFiatTotalsStore.getState();
       expect(fiatTotals[PK_1]?.label).toBe("$250.00");
       expect(fiatTotals[PK_2]?.label).toBe("$7.00");
-      // Value changes are mostly price drift (fiatTotals move with live
-      // prices on every balances poll) — invalidating here used to defeat
-      // the TTL and refetch every account per poll. The other rows refresh
-      // via the explicit triggers instead.
+      // Value changes are mostly price drift, so invalidating here would
+      // refetch every account per balances poll.
       expect(lastUpdatedAt).toBe(now);
     });
 
-    it("does nothing when the total is unchanged", () => {
-      const now = Date.now();
-      useAccountsFiatTotalsStore.setState({
-        fiatTotals: { [PK_1]: { label: "$250.00", hasError: false } },
-        lastUpdatedAt: now,
-        lastNetwork: NETWORKS.PUBLIC,
-      });
-
-      const { syncAccountFiatTotal } = useAccountsFiatTotalsStore.getState();
-
-      syncAccountFiatTotal({
-        publicKey: PK_1,
-        network: NETWORKS.PUBLIC,
-        pricedBalances,
-        isFunded: true,
-        hasError: false,
-      });
-
-      expect(useAccountsFiatTotalsStore.getState().lastUpdatedAt).toBe(now);
-    });
-
-    it.each([
-      [
-        "empty balances (mid account-switch)",
-        {
-          publicKey: PK_1,
-          network: NETWORKS.PUBLIC,
-          pricedBalances: {},
-          isFunded: true,
-          hasError: false,
-        },
-      ],
-      [
-        "unpriced balances (prices not loaded yet)",
-        {
-          publicKey: PK_1,
-          network: NETWORKS.PUBLIC,
-          pricedBalances: { XLM: { ...nativeBalance } },
-          isFunded: true,
-          hasError: false,
-        },
-      ],
-      [
-        "non-mainnet networks",
-        {
-          publicKey: PK_1,
-          network: NETWORKS.TESTNET,
-          pricedBalances,
-          isFunded: true,
-          hasError: false,
-        },
-      ],
-    ])("ignores %s", (_label, params) => {
-      const { syncAccountFiatTotal } = useAccountsFiatTotalsStore.getState();
-
-      syncAccountFiatTotal(params);
+    it("writes nothing while the total is loading", () => {
+      sync(totalOf("loading", null));
 
       expect(
         useAccountsFiatTotalsStore.getState().fiatTotals[PK_1],
       ).toBeUndefined();
+    });
+
+    it("writes nothing while a partialLoading total has no figure", () => {
+      sync(totalOf("partialLoading", null, ["tokens_loading"]));
+
+      expect(
+        useAccountsFiatTotalsStore.getState().fiatTotals[PK_1],
+      ).toBeUndefined();
+    });
+
+    it("writes a partialLoading figure when the row has none", () => {
+      sync(totalOf("partialLoading", "795.10", ["positions_loading"]));
+
+      expect(useAccountsFiatTotalsStore.getState().fiatTotals[PK_1]).toEqual({
+        label: "$795.10",
+        hasError: false,
+      });
+    });
+
+    it("keeps the row's total while an account switch clears the balances", () => {
+      // Settled total: tokens $7.61 + positions $7.05.
+      sync(totalOf("complete", "14.66"));
+
+      // The switch clears the balances while the account is still active, so
+      // the total is the positions alone, with the tokens loading.
+      sync(totalOf("partialLoading", "7.05", ["tokens_loading"]));
+
+      expect(useAccountsFiatTotalsStore.getState().fiatTotals[PK_1]).toEqual({
+        label: "$14.66",
+        hasError: false,
+      });
+    });
+
+    it("keeps the row's total while positions update after a deposit", () => {
+      sync(totalOf("complete", "14.66"));
+
+      sync(totalOf("partialLoading", "24.66", ["positions_updating"]));
+
+      expect(
+        useAccountsFiatTotalsStore.getState().fiatTotals[PK_1]?.label,
+      ).toBe("$14.66");
+
+      sync(totalOf("complete", "24.66"));
+
+      expect(
+        useAccountsFiatTotalsStore.getState().fiatTotals[PK_1]?.label,
+      ).toBe("$24.66");
+    });
+
+    it("writes an unknown total as the placeholder, flagged for a retry", () => {
+      sync(totalOf("unknown", null, ["tokens_failed"]));
+
+      expect(useAccountsFiatTotalsStore.getState().fiatTotals[PK_1]).toEqual({
+        label: "--",
+        hasError: true,
+      });
+    });
+
+    it("flags a partial total whose read failed", () => {
+      sync(totalOf("partial", "795.10", ["positions_failed"]));
+
+      expect(useAccountsFiatTotalsStore.getState().fiatTotals[PK_1]).toEqual({
+        label: "$795.10",
+        hasError: true,
+      });
+    });
+
+    it("does not set again when the entry is unchanged", () => {
+      useAccountsFiatTotalsStore.setState({
+        fiatTotals: { [PK_1]: { label: "$250.00", hasError: false } },
+      });
+      const before = useAccountsFiatTotalsStore.getState().fiatTotals;
+
+      sync(totalOf("complete", "250"));
+
+      expect(useAccountsFiatTotalsStore.getState().fiatTotals).toBe(before);
+    });
+
+    it("ignores non-mainnet networks", () => {
+      sync(totalOf("complete", "250"), NETWORKS.TESTNET);
+
+      expect(
+        useAccountsFiatTotalsStore.getState().fiatTotals[PK_1],
+      ).toBeUndefined();
+    });
+  });
+
+  describe("positions in the batch", () => {
+    const keysOf = (count: number) =>
+      Array.from(
+        { length: count },
+        (_, i) => `${PK_1.slice(0, -2)}${String(i).padStart(2, "0")}`,
+      );
+
+    it("makes one positions request per batch of accounts", async () => {
+      const publicKeys = keysOf(ACCOUNTS_FIAT_TOTALS_BATCH_SIZE + 1);
+
+      await useAccountsFiatTotalsStore
+        .getState()
+        .fetchAccountsFiatTotals({ publicKeys, network: NETWORKS.PUBLIC });
+
+      expect(mockGetPositions).toHaveBeenCalledTimes(2);
+      expect(mockGetPositions.mock.calls[0][0].publicKeys).toEqual(
+        publicKeys.slice(0, ACCOUNTS_FIAT_TOTALS_BATCH_SIZE),
+      );
+      expect(mockGetPositions.mock.calls[1][0].publicKeys).toEqual(
+        publicKeys.slice(ACCOUNTS_FIAT_TOTALS_BATCH_SIZE),
+      );
+    });
+
+    it("adds an account's positions to its tokens", async () => {
+      mockGetPositions.mockResolvedValue({ [PK_1]: positionsWorth642 });
+      mockFetchBalances.mockResolvedValue({
+        balances: { XLM: nativeBalance, [`USDC:${USDC_ISSUER}`]: usdcBalance },
+        isFunded: true,
+        subentryCount: 1,
+      });
+      // $250.00 of tokens + $642.22 of positions.
+      await useAccountsFiatTotalsStore.getState().fetchAccountsFiatTotals({
+        publicKeys: [PK_1],
+        network: NETWORKS.PUBLIC,
+      });
+
+      expect(useAccountsFiatTotalsStore.getState().fiatTotals[PK_1]).toEqual({
+        label: "$892.22",
+        hasError: false,
+      });
+    });
+
+    it("limits a failed positions request to its own batch", async () => {
+      const publicKeys = keysOf(ACCOUNTS_FIAT_TOTALS_BATCH_SIZE + 1);
+      mockGetPositions
+        .mockResolvedValueOnce(
+          Object.fromEntries(
+            publicKeys
+              .slice(0, ACCOUNTS_FIAT_TOTALS_BATCH_SIZE)
+              .map((key) => [key, positionsWorth642]),
+          ),
+        )
+        .mockRejectedValueOnce(new Error("offline"));
+
+      await useAccountsFiatTotalsStore
+        .getState()
+        .fetchAccountsFiatTotals({ publicKeys, network: NETWORKS.PUBLIC });
+
+      const { fiatTotals } = useAccountsFiatTotalsStore.getState();
+      expect(fiatTotals[publicKeys[0]]).toEqual({
+        label: "$892.22",
+        hasError: false,
+      });
+      // The tokens figure, plain, flagged so the next trigger retries it.
+      expect(fiatTotals[publicKeys[ACCOUNTS_FIAT_TOTALS_BATCH_SIZE]]).toEqual({
+        label: "$250.00",
+        hasError: true,
+      });
+    });
+
+    it("shows the placeholder when the balances failed and there are no positions", async () => {
+      mockFetchBalances.mockRejectedValue(new Error("offline"));
+
+      await useAccountsFiatTotalsStore.getState().fetchAccountsFiatTotals({
+        publicKeys: [PK_1],
+        network: NETWORKS.PUBLIC,
+      });
+
+      expect(useAccountsFiatTotalsStore.getState().fiatTotals[PK_1]).toEqual({
+        label: "--",
+        hasError: true,
+      });
+    });
+
+    it("shows the positions alone when the balances failed", async () => {
+      mockFetchBalances.mockRejectedValue(new Error("offline"));
+      mockGetPositions.mockResolvedValue({ [PK_1]: positionsWorth642 });
+
+      await useAccountsFiatTotalsStore.getState().fetchAccountsFiatTotals({
+        publicKeys: [PK_1],
+        network: NETWORKS.PUBLIC,
+      });
+
+      expect(useAccountsFiatTotalsStore.getState().fiatTotals[PK_1]).toEqual({
+        label: "$642.22",
+        hasError: true,
+      });
+    });
+
+    it("makes no positions request when positions are off", async () => {
+      mockGetRemoteConfig.mockReturnValue({
+        isInitialized: true,
+        positions_enabled: false,
+      });
+
+      await useAccountsFiatTotalsStore.getState().fetchAccountsFiatTotals({
+        publicKeys: [PK_1],
+        network: NETWORKS.PUBLIC,
+      });
+
+      expect(mockGetPositions).not.toHaveBeenCalled();
+      expect(useAccountsFiatTotalsStore.getState().fiatTotals[PK_1]).toEqual({
+        label: "$250.00",
+        hasError: false,
+      });
+    });
+
+    it("makes the request while the flags are still loading", async () => {
+      mockGetRemoteConfig.mockReturnValue({
+        isInitialized: false,
+        positions_enabled: false,
+      });
+
+      await useAccountsFiatTotalsStore.getState().fetchAccountsFiatTotals({
+        publicKeys: [PK_1],
+        network: NETWORKS.PUBLIC,
+      });
+
+      expect(mockGetPositions).toHaveBeenCalledTimes(1);
+    });
+
+    it("never sends the excluded account's key", async () => {
+      await useAccountsFiatTotalsStore.getState().fetchAccountsFiatTotals({
+        publicKeys: [PK_1, PK_2],
+        network: NETWORKS.PUBLIC,
+        excludePublicKey: PK_1,
+      });
+
+      expect(mockGetPositions).toHaveBeenCalledTimes(1);
+      expect(mockGetPositions.mock.calls[0][0].publicKeys).toEqual([PK_2]);
+    });
+
+    it("makes no request of any kind on testnet", async () => {
+      await useAccountsFiatTotalsStore.getState().fetchAccountsFiatTotals({
+        publicKeys: [PK_1],
+        network: NETWORKS.TESTNET,
+      });
+
+      expect(mockGetPositions).not.toHaveBeenCalled();
+      expect(mockFetchBalances).not.toHaveBeenCalled();
     });
   });
 

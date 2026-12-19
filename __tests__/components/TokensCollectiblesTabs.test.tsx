@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -11,6 +12,8 @@ import {
 import { getThemeColors } from "config/colors";
 import { NETWORKS } from "config/constants";
 import { DEFAULT_COLOR_SCHEME } from "config/theme";
+import { PricedBalanceMap } from "config/types";
+import { useBalancesStore } from "ducks/balances";
 import { hostParentOf } from "helpers/testUtils";
 import React from "react";
 import { StyleSheet, TouchableOpacity, View as mockView } from "react-native";
@@ -37,6 +40,12 @@ const mockTranslations: Record<string, string> = {
   "collectiblesGrid.title": "Collectibles",
   "balancesList.addTokenButton": "Add token",
   "collectiblesGrid.addCollectibleButton": "Add collectible",
+  "home.tabError.tokens.title": "Unable to load tokens",
+  "home.tabError.tokens.body":
+    "Your tokens will update automatically once available.",
+  "home.tabError.collectibles.title": "Unable to load collectibles",
+  "home.tabError.collectibles.body":
+    "Your collectibles will update automatically once available.",
 };
 
 // One function for every render, as i18next hands out: the component memoises
@@ -348,6 +357,52 @@ describe("TokensCollectiblesTabs", () => {
     });
   });
 
+  // The token list's spinner fills the tab (BalancesList), so the button
+  // stands down while it shows: a read with nothing listed yet.
+  describe("Add token button while the tokens load", () => {
+    const pricedXlm = {
+      XLM: { tokenCode: "XLM" },
+    } as unknown as PricedBalanceMap;
+    const withAddToken = {
+      showAddTokenButton: true,
+      onAddTokenPress: jest.fn(),
+    };
+
+    afterEach(() => {
+      act(() => {
+        useBalancesStore.setState({
+          isLoading: false,
+          pricedBalances: {},
+          loadedKey: null,
+        });
+      });
+    });
+
+    it("is left out while a read runs with nothing listed, and shows once the balances land", () => {
+      useBalancesStore.setState({ isLoading: true, pricedBalances: {} });
+      renderTabs(withAddToken);
+
+      expect(screen.queryByTestId("home-add-token-button")).toBeNull();
+
+      act(() => {
+        useBalancesStore.setState({
+          isLoading: false,
+          pricedBalances: pricedXlm,
+        });
+      });
+
+      expect(screen.getByTestId("home-add-token-button")).toBeTruthy();
+    });
+
+    // A refresh (Home's pull to refresh, a poll) updates the list in place.
+    it("stays while a refresh runs over listed balances", () => {
+      useBalancesStore.setState({ isLoading: true, pricedBalances: pricedXlm });
+      renderTabs(withAddToken);
+
+      expect(screen.getByTestId("home-add-token-button")).toBeTruthy();
+    });
+  });
+
   describe("Add collectible button", () => {
     const collectiblesTab = { defaultTab: TabType.COLLECTIBLES };
 
@@ -502,5 +557,68 @@ describe("TokensCollectiblesTabs", () => {
         expect.objectContaining({ selected: true }),
       );
     });
+  });
+});
+
+describe("TokensCollectiblesTabs error panels", () => {
+  it("shows the tokens panel with a disabled Add token, in place of the list", () => {
+    renderTabs({ isTokensError: true });
+
+    expect(screen.getByTestId("home-tab-error-tokens")).toBeTruthy();
+    expect(screen.getByText("Unable to load tokens")).toBeTruthy();
+    expect(screen.getByTestId("home-tab-error-tokens-entry")).toBeDisabled();
+    expect(screen.queryByTestId("balances-list")).toBeNull();
+  });
+
+  it("shows Add token disabled even when the account is unfunded until loaded", () => {
+    renderTabs({
+      isTokensError: true,
+      onAddTokenPress: jest.fn(),
+      showAddTokenButton: false,
+    });
+
+    expect(screen.getByTestId("home-tab-error-tokens-entry")).toBeDisabled();
+    expect(screen.queryByTestId("home-add-token-button")).toBeNull();
+  });
+
+  it("replaces the inline Add token button with the disabled one", () => {
+    renderTabs({
+      isTokensError: true,
+      onAddTokenPress: jest.fn(),
+      showAddTokenButton: true,
+    });
+
+    expect(screen.queryByTestId("home-add-token-button")).toBeNull();
+    expect(screen.getAllByText("Add token")).toHaveLength(1);
+  });
+
+  it("shows the collectibles panel with a disabled Add collectible, in place of the grid", () => {
+    renderTabs({
+      defaultTab: TabType.COLLECTIBLES,
+      isCollectiblesError: true,
+      onAddCollectiblePress: jest.fn(),
+      showAddCollectibleButton: true,
+    });
+
+    expect(screen.getByTestId("home-tab-error-collectibles")).toBeTruthy();
+    expect(
+      screen.getByTestId("home-tab-error-collectibles-entry"),
+    ).toBeDisabled();
+    expect(screen.queryByTestId("collectibles-grid")).toBeNull();
+    expect(screen.queryByTestId("home-add-collectible-button")).toBeNull();
+  });
+
+  it("keeps each tab's own content when only the other tab failed", () => {
+    renderTabs({ isCollectiblesError: true });
+
+    expect(screen.getByTestId("balances-list")).toBeTruthy();
+    expect(screen.queryByTestId("home-tab-error-tokens")).toBeNull();
+  });
+
+  it("shows no panel without errors", () => {
+    renderTabs({ onAddTokenPress: jest.fn(), showAddTokenButton: true });
+
+    expect(screen.queryByTestId("home-tab-error-tokens")).toBeNull();
+    expect(screen.getByTestId("home-add-token-button")).toBeEnabled();
   });
 });

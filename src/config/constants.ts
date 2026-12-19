@@ -35,6 +35,10 @@ export const DEFAULT_REFRESH_DELAY = 1000;
 // Balances polling interval in milliseconds
 export const BALANCES_FETCH_POLLING_INTERVAL = 30000;
 
+// How long the Home total shimmers for the other part once tokens or
+// positions are in, on a fresh load, before it shows what is in.
+export const HOME_TOTAL_PARTIAL_WAIT_MS = 2000;
+
 // History polling interval in milliseconds
 export const HISTORY_FETCH_POLLING_INTERVAL = 30000;
 

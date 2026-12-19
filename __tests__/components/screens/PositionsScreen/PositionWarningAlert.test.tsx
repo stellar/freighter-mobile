@@ -35,6 +35,27 @@ describe("PositionWarningAlert", () => {
     expect(getByTestId("alert-body")).toHaveTextContent(BODY);
   });
 
+  it("without onPress is a plain notice: no button role, same copy", () => {
+    const { getByTestId, getByText, queryByRole } = renderAlert({
+      onPress: undefined,
+    });
+
+    expect(queryByRole("button")).toBeNull();
+    expect(getByTestId("alert")).not.toHaveProp("accessibilityRole", "button");
+    expect(getByText(TITLE)).toBeTruthy();
+    expect(getByTestId("alert-body")).toHaveTextContent(BODY);
+  });
+
+  it("without onPress is one accessible element announcing title and body", () => {
+    const { getByTestId } = renderAlert({ onPress: undefined });
+
+    expect(getByTestId("alert")).toHaveProp("accessible", true);
+    expect(getByTestId("alert")).toHaveProp(
+      "accessibilityLabel",
+      `${TITLE} ${BODY}`,
+    );
+  });
+
   it("is an amber card, its title in amber after the warning icon", () => {
     const { getByTestId, getByText } = renderAlert();
 

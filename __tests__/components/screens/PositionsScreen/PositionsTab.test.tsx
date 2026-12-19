@@ -59,16 +59,58 @@ describe("PositionsTab", () => {
     expect(queryByTestId(`pool-card-${POOL_ID}`)).toBeNull();
   });
 
-  it("says the positions couldn't load, never that there are none", () => {
-    setLoadedPositions([], { hasLoaded: false });
-    usePositionsStore.setState({ error: "Network Error" });
+  describe("when the positions never loaded", () => {
+    const failFirstLoad = () => {
+      setLoadedPositions([], { hasLoaded: false });
+      usePositionsStore.setState({ error: "Network Error" });
+    };
 
-    const { getByText, queryByTestId } = renderWithProviders(
+    it("shows the positions panel, never the empty state", () => {
+      failFirstLoad();
+
+      const { getByTestId, getByText, queryByTestId, queryByText } =
+        renderWithProviders(<PositionsTab {...props()} />);
+
+      expect(getByTestId("home-tab-error-positions")).toBeTruthy();
+      expect(getByText("Unable to load positions")).toBeTruthy();
+      expect(queryByTestId("positions-empty-state")).toBeNull();
+      expect(queryByText("Failed to fetch your positions.")).toBeNull();
+    });
+
+    it("offers a disabled Deposit when deposits are available", () => {
+      failFirstLoad();
+
+      const { getByTestId } = renderWithProviders(
+        <PositionsTab {...props()} />,
+      );
+
+      expect(getByTestId("home-tab-error-positions-entry")).toBeDisabled();
+      expect(getByTestId("home-tab-error-positions-entry")).toHaveTextContent(
+        "Deposit",
+      );
+    });
+
+    it("offers no Deposit when deposits aren't available", () => {
+      failFirstLoad();
+
+      const { queryByTestId } = renderWithProviders(
+        <PositionsTab {...props()} canDeposit={false} />,
+      );
+
+      expect(queryByTestId("home-tab-error-positions-entry")).toBeNull();
+    });
+  });
+
+  it("keeps the cards when a refresh fails after a good load", () => {
+    // The store keeps `error: null` once something loaded (see the store).
+    setLoadedPositions();
+
+    const { getByTestId, queryByTestId } = renderWithProviders(
       <PositionsTab {...props()} />,
     );
 
-    expect(getByText("Failed to fetch your positions.")).toBeTruthy();
-    expect(queryByTestId("positions-empty-state")).toBeNull();
+    expect(getByTestId(`pool-card-${POOL_ID}`)).toBeTruthy();
+    expect(queryByTestId("home-tab-error-positions")).toBeNull();
   });
 
   describe("with positions", () => {

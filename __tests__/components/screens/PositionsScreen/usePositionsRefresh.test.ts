@@ -14,6 +14,8 @@ import {
 } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
 import { BlendPoolPosition } from "config/blendTypes";
 import { NETWORKS } from "config/constants";
+import { useBalancesStore } from "ducks/balances";
+import { useNetworkStore } from "ducks/networkInfo";
 import { positionsKeyFor, usePositionsStore } from "ducks/positions";
 import {
   AppState,
@@ -72,6 +74,11 @@ describe("usePositionsRefresh", () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
+    useNetworkStore.setState({
+      isConnected: true,
+      isInternetReachable: true,
+      isOffline: false,
+    });
     usePositionsStore.getState().reset();
     mockGetBlendPositions.mockResolvedValue({
       totalValueUsd: 0,
@@ -118,6 +125,55 @@ describe("usePositionsRefresh", () => {
     renderHook(() => usePositionsRefresh(params));
     await advance(POSITIONS_REFRESH_MS);
 
+    expect(mockGetBlendPositions).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips the round while offline, and reads again at the next interval once back online", async () => {
+    // A key already read, so these are repeat rounds.
+    usePositionsStore.setState({
+      fetchedKey: positionsKeyFor(PUBLIC_KEY, NETWORKS.PUBLIC),
+      lastReadStartedAt: Date.now() - POSITIONS_REFRESH_MS * 2,
+    });
+    useNetworkStore.setState({ isConnected: false, isOffline: true });
+    renderHook(() => usePositionsRefresh(params));
+    await advance(0);
+    await advance(POSITIONS_REFRESH_MS);
+    expect(mockGetBlendPositions).not.toHaveBeenCalled();
+
+    useNetworkStore.setState({
+      isConnected: true,
+      isInternetReachable: true,
+      isOffline: false,
+    });
+    await advance(POSITIONS_REFRESH_MS);
+    expect(mockGetBlendPositions).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps reading positions when the connection is up but the reachability probe fails", async () => {
+    usePositionsStore.setState({
+      fetchedKey: positionsKeyFor(PUBLIC_KEY, NETWORKS.PUBLIC),
+      lastReadStartedAt: Date.now() - POSITIONS_REFRESH_MS * 2,
+    });
+    useNetworkStore.setState({
+      isConnected: true,
+      isInternetReachable: false,
+      isOffline: true,
+    });
+    renderHook(() => usePositionsRefresh(params));
+    await advance(0);
+
+    expect(mockGetBlendPositions).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads a new account's positions while offline, then skips the next interval round", async () => {
+    mockGetBlendPositions.mockRejectedValue(new Error("offline"));
+    useNetworkStore.setState({ isConnected: false, isOffline: true });
+    renderHook(() => usePositionsRefresh(params));
+    await advance(0);
+    expect(mockGetBlendPositions).toHaveBeenCalledTimes(1);
+    expect(usePositionsStore.getState().error).not.toBeNull();
+
+    await advance(POSITIONS_REFRESH_MS);
     expect(mockGetBlendPositions).toHaveBeenCalledTimes(1);
   });
 
@@ -179,6 +235,11 @@ describe("useBlendCatalogs", () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
+    useNetworkStore.setState({
+      isConnected: true,
+      isInternetReachable: true,
+      isOffline: false,
+    });
     usePositionsStore.getState().reset();
     mockGetBlendPools.mockResolvedValue([]);
     mockGetBlendEarnOptions.mockResolvedValue([]);
@@ -203,6 +264,46 @@ describe("useBlendCatalogs", () => {
 
     await advance(CATALOGS_REFRESH_MS);
     expect(reads()).toEqual([2, 2]);
+  });
+
+  it("skips the round while offline, and reads both catalogs at the next interval once back online", async () => {
+    readAgo(CATALOGS_REFRESH_MS * 2);
+    useNetworkStore.setState({ isConnected: false, isOffline: true });
+    focus();
+    await advance(0);
+    await advance(CATALOGS_REFRESH_MS);
+    expect(reads()).toEqual([0, 0]);
+
+    useNetworkStore.setState({
+      isConnected: true,
+      isInternetReachable: true,
+      isOffline: false,
+    });
+    await advance(CATALOGS_REFRESH_MS);
+    expect(reads()).toEqual([1, 1]);
+  });
+
+  it("keeps reading the catalogs when the connection is up but the reachability probe fails", async () => {
+    readAgo(CATALOGS_REFRESH_MS * 2);
+    useNetworkStore.setState({
+      isConnected: true,
+      isInternetReachable: false,
+      isOffline: true,
+    });
+    focus();
+    await advance(0);
+
+    expect(reads()).toEqual([1, 1]);
+  });
+
+  it("reads catalogs never read for the network while offline, then skips the next interval round", async () => {
+    useNetworkStore.setState({ isConnected: false, isOffline: true });
+    focus();
+    await advance(0);
+    expect(reads()).toEqual([1, 1]);
+
+    await advance(CATALOGS_REFRESH_MS);
+    expect(reads()).toEqual([1, 1]);
   });
 
   it("waits out the interval after a recent read, as on coming back to Home", async () => {
@@ -327,14 +428,29 @@ describe("useBlendCatalogs", () => {
 });
 
 describe("useAwaitedPositionChangeFollow", () => {
+  // Home's balances re-read, which a change that shows waits for.
+  const { fetchAccountBalances } = useBalancesStore.getState();
+  const mockFetchAccountBalances = jest.fn();
+
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
+    useNetworkStore.setState({
+      isConnected: true,
+      isInternetReachable: true,
+      isOffline: false,
+    });
     usePositionsStore.getState().reset();
+    mockFetchAccountBalances.mockReset();
+    mockFetchAccountBalances.mockResolvedValue(undefined);
+    useBalancesStore.setState({
+      fetchAccountBalances: mockFetchAccountBalances,
+    });
   });
 
   afterEach(() => {
     jest.useRealTimers();
+    useBalancesStore.setState({ fetchAccountBalances });
   });
 
   const awaitChange = (overrides = {}) =>
@@ -376,6 +492,94 @@ describe("useAwaitedPositionChangeFollow", () => {
 
     await advance(30_000);
     expect(mockGetBlendPositions).toHaveBeenCalledTimes(2);
+  });
+
+  // The deposit took the tokens out of the account too, and when it was
+  // closed while processing nothing else reads the balances again before
+  // the next poll: until they are, the total would add the new position to
+  // the old balances.
+  it("keeps waiting until the balances are read again once the deposit shows", async () => {
+    let finishBalancesRead!: () => void;
+    mockFetchAccountBalances.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finishBalancesRead = resolve;
+      }),
+    );
+    mockGetBlendPositions.mockResolvedValueOnce({
+      totalValueUsd: 0,
+      positions: positionsWith(510),
+    });
+    awaitChange();
+
+    renderHook(() => useAwaitedPositionChangeFollow(params));
+    await flush();
+
+    expect(usePositionsStore.getState().positions).toEqual(positionsWith(510));
+    expect(mockFetchAccountBalances).toHaveBeenCalledTimes(1);
+    expect(mockFetchAccountBalances).toHaveBeenCalledWith({
+      publicKey: PUBLIC_KEY,
+      network: NETWORKS.PUBLIC,
+    });
+    expect(usePositionsStore.getState().awaitedChange).not.toBeNull();
+
+    await act(async () => {
+      finishBalancesRead();
+      await Promise.resolve();
+    });
+    await flush();
+
+    expect(usePositionsStore.getState().awaitedChange).toBeNull();
+    expect(mockFetchAccountBalances).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the balances alone while the deposit doesn't show, and when the wait expires", async () => {
+    mockGetBlendPositions.mockResolvedValue({
+      totalValueUsd: 0,
+      positions: positionsWith(500),
+    });
+    awaitChange({ expiresAt: Date.now() + 5_000 });
+
+    renderHook(() => useAwaitedPositionChangeFollow(params));
+    await flush();
+    await advance(3_000);
+    await flush();
+    await advance(3_000);
+    await flush();
+
+    expect(usePositionsStore.getState().awaitedChange).toBeNull();
+    expect(mockFetchAccountBalances).not.toHaveBeenCalled();
+  });
+
+  // Another account's total isn't updating, and the wait stays for the
+  // account it belongs to, which follows it again when it is back.
+  it("keeps the wait when the account changes while the balances read runs", async () => {
+    let finishBalancesRead!: () => void;
+    mockFetchAccountBalances.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finishBalancesRead = resolve;
+      }),
+    );
+    mockGetBlendPositions.mockResolvedValueOnce({
+      totalValueUsd: 0,
+      positions: positionsWith(510),
+    });
+    awaitChange();
+
+    const { rerender } = renderHook(
+      (props: typeof params) => useAwaitedPositionChangeFollow(props),
+      { initialProps: params },
+    );
+    await flush();
+    expect(mockFetchAccountBalances).toHaveBeenCalledTimes(1);
+
+    rerender({ ...params, publicKey: "GOTHER" });
+    await act(async () => {
+      finishBalancesRead();
+      await Promise.resolve();
+    });
+    await flush();
+
+    expect(usePositionsStore.getState().awaitedChange).not.toBeNull();
   });
 
   it("reads once more after the wait expired, then gives up", async () => {
@@ -429,6 +633,8 @@ describe("useAwaitedPositionChangeFollow", () => {
 
       expect(mockGetBlendPositions).toHaveBeenCalledTimes(2);
       expect(usePositionsStore.getState().awaitedChange).toBeNull();
+      // The withdrawn tokens are back in the account.
+      expect(mockFetchAccountBalances).toHaveBeenCalledTimes(1);
 
       await advance(30_000);
       expect(mockGetBlendPositions).toHaveBeenCalledTimes(2);

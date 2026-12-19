@@ -1,6 +1,9 @@
 import { HeaderHeightContext } from "@react-navigation/elements";
 import { fireEvent, act, within } from "@testing-library/react-native";
-import { resetMockSheets } from "__tests__/support/bottomSheetMock";
+import {
+  findMockSheet,
+  resetMockSheets,
+} from "__tests__/support/bottomSheetMock";
 import {
   expectFrozenSheetOpened,
   findFrozenSheet,
@@ -18,26 +21,33 @@ import BigNumber from "bignumber.js";
 import { getFloatingTabBarClearance } from "components/FloatingTabBar/geometry";
 import { getNavigationHeaderHeight } from "components/layout/CustomNavigationHeader";
 import HomeScreen from "components/screens/HomeScreen";
+import { BalanceInfoBottomSheet } from "components/screens/HomeScreen/BalanceInfoBottomSheet";
 import { useBlendCatalogs } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
 import { BLEND_FIXED_POOL_IDS } from "config/blend";
+import { getThemeColors } from "config/colors";
 import { NETWORKS } from "config/constants";
 import {
   EARN_ROUTES,
   MANAGE_TOKENS_ROUTES,
   ROOT_NAVIGATOR_ROUTES,
 } from "config/routes";
+import { DEFAULT_COLOR_SCHEME } from "config/theme";
 import { useEarnStore } from "ducks/earn";
 import { TabType, useHomeTabsStore } from "ducks/homeTabs";
+import { useNetworkStore } from "ducks/networkInfo";
 import { usePositionsStore } from "ducks/positions";
+import { HomeTotal } from "helpers/homeTotal";
 import { hostParentOf, renderWithProviders } from "helpers/testUtils";
 import React from "react";
 import * as RN from "react-native";
 import { StyleSheet } from "react-native";
-import { ReactTestInstance } from "react-test-renderer";
+import { ReactTestInstance, ReactTestRendererJSON } from "react-test-renderer";
 import {
   trackPositionsEmptyCtaSelected,
   trackPositionsPoolSelected,
 } from "services/analytics/positions";
+
+const themeColors = getThemeColors(DEFAULT_COLOR_SCHEME);
 
 /** The pool Earn offers on TESTNET, Home's network in these tests. */
 const TESTNET_POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.TESTNET]!;
@@ -161,33 +171,40 @@ let mockNetwork = "TESTNET";
 let mockIsLoadingBalances = false;
 // Drives the tokens tab's empty state, which decides both tabs' button style.
 let mockIsFunded = true;
+// What the balances duck holds for the tokens tab's error panel.
+let mockBalancesError: string | null = null;
+let mockBalancesErrorKey: string | null = null;
+let mockBalancesLoadedKey: string | null = null;
 
 // Empty by default; a test that needs Send, Swap or Earn enabled holds some.
 let mockBalances: Record<string, unknown> = {};
 
 jest.mock("ducks/balances", () => ({
+  balancesKeyFor: (publicKey: string, network: string) =>
+    `${publicKey}:${network}`,
+  // The real rule, so the list's spinner and the Add token button agree.
+  isLoadingFirstBalances:
+    jest.requireActual("ducks/balances").isLoadingFirstBalances,
   useBalancesStore: jest.fn((selector) => {
     const mockState = {
       balances: mockBalances,
       pricedBalances: {},
       isLoading: mockIsLoadingBalances,
       isFunded: mockIsFunded,
-      error: null,
+      error: mockBalancesError,
+      errorKey: mockBalancesErrorKey,
+      loadedKey: mockBalancesLoadedKey,
       fetchAccountBalances: mockFetchAccountBalances,
     };
     return selector ? selector(mockState) : mockState;
   }),
 }));
 
-// Mutable so tests can simulate the balances store's 3s price-timeout path
-// (balances settled, quotes still in flight).
-let mockIsPricesLoading = false;
-
 jest.mock("ducks/prices", () => ({
   usePricesStore: jest.fn((selector) => {
     const mockState = {
       pricesByNetwork: {},
-      isLoading: mockIsPricesLoading,
+      isLoading: false,
       error: null,
       lastUpdated: null,
       fetchPricesForBalances: jest.fn(),
@@ -203,13 +220,22 @@ let mockCollections: unknown[] = [];
 // where the CTA mounts — so both need exercising.
 let mockCollectiblesError: string | null = null;
 let mockIsCollectiblesLoading = false;
+let mockCollectiblesFetchedKey: string | null = null;
+let mockCollectiblesHasLoaded = false;
 
 jest.mock("ducks/collectibles", () => ({
+  collectiblesKeyFor: (publicKey: string, network: string) =>
+    `${publicKey}:${network}`,
+  // The real rule, so the grid's spinner and Add collectible agree.
+  isLoadingFirstCollectibles:
+    jest.requireActual("ducks/collectibles").isLoadingFirstCollectibles,
   useCollectiblesStore: jest.fn((selector) => {
     const mockState = {
       collections: mockCollections,
       isLoading: mockIsCollectiblesLoading,
       error: mockCollectiblesError,
+      fetchedKey: mockCollectiblesFetchedKey,
+      hasLoaded: mockCollectiblesHasLoaded,
       fetchCollectibles: mockFetchCollectibles,
     };
     return selector ? selector(mockState) : mockState;
@@ -340,19 +366,34 @@ jest.mock("hooks/useBalancesList", () => ({
     error: null,
     // An unfunded account has no balances, hence the empty state.
     noBalances: !mockIsFunded,
+    // The duck's rule over its mock, which lists no priced balances: a read
+    // shows the spinner until something loaded for the account.
+    isLoadingFirstBalances: jest
+      .requireMock("ducks/balances")
+      .isLoadingFirstBalances(
+        {
+          isLoading: mockIsLoadingBalances,
+          pricedBalances: {},
+          loadedKey: mockBalancesLoadedKey,
+        },
+        `test-public-key:${mockNetwork}`,
+      ),
     isRefreshing: false,
     isFunded: mockIsFunded,
     handleRefresh: jest.fn(),
   })),
 }));
 
-jest.mock("hooks/useTotalBalance", () => ({
-  useTotalBalance: jest.fn(() => ({
-    totalLabel: "$350.75",
-    totalBalance: "350.75",
-    hasFiatTotal: true,
-  })),
-}));
+jest.mock("hooks/useTotalBalance", () => {
+  const { BigNumber: MockBigNumber } = jest.requireActual("bignumber.js");
+  return {
+    useTotalBalance: jest.fn(() => ({
+      look: "complete",
+      totalUsd: new MockBigNumber("350.75"),
+      reasons: [],
+    })),
+  };
+});
 
 jest.mock("@react-native-async-storage/async-storage", () => ({
   getItem: jest.fn().mockResolvedValue("true"),
@@ -368,6 +409,13 @@ jest.mock("components/BottomSheet", () =>
 );
 
 jest.mock("services/analytics/positions");
+
+// The hero's shimmer reads the setting asynchronously; a settled answer keeps
+// that read out of the render.
+jest.mock("hooks/useIsReduceMotionEnabled", () => ({
+  __esModule: true,
+  default: () => false,
+}));
 
 // NativeWind doesn't turn classes into styles in tests, so a view's classes
 // are read off its `className`. They are arbitrary values on purpose: with its
@@ -391,15 +439,25 @@ describe("HomeScreen", () => {
     jest.clearAllMocks();
     jest.useFakeTimers();
     mockIsLoadingBalances = false;
-    mockIsPricesLoading = false;
+    jest.requireMock("hooks/useTotalBalance").useTotalBalance.mockReturnValue({
+      look: "complete",
+      totalUsd: new BigNumber("350.75"),
+      reasons: [],
+    } satisfies HomeTotal);
     mockNetwork = "TESTNET";
     mockIsFunded = true;
     mockCollections = [];
     mockCollectiblesError = null;
     mockIsCollectiblesLoading = false;
+    mockCollectiblesFetchedKey = null;
+    mockCollectiblesHasLoaded = false;
+    mockBalancesError = null;
+    mockBalancesErrorKey = null;
+    mockBalancesLoadedKey = null;
     mockBottomInset = 0;
     mockRemoteConfig = defaultMockRemoteConfig();
     mockBalances = {};
+    useNetworkStore.setState({ isOffline: false });
     // Home's open tab outlives Home, so a test must not inherit the last's.
     useHomeTabsStore.setState({ activeTab: TabType.TOKENS });
   });
@@ -469,18 +527,25 @@ describe("HomeScreen", () => {
     expectTotalBox(hostParentOf(getByText("$350.75")));
   });
 
-  it("keeps the spinner in that same box, so swapping them shifts nothing", () => {
+  it("keeps the shimmer in that same box, so swapping them shifts nothing", () => {
     const { useTotalBalance } = jest.requireMock("hooks/useTotalBalance");
-    useTotalBalance.mockReturnValueOnce({
-      totalLabel: "$0.00",
-      totalBalance: "0",
-      hasFiatTotal: false,
+    useTotalBalance.mockReturnValue({
+      look: "loading",
+      totalUsd: null,
+      reasons: [],
     });
-    mockIsLoadingBalances = true;
 
-    const { getByTestId } = renderHomeScreen();
+    const { getByTestId, queryByText } = renderHomeScreen();
 
-    expectTotalBox(hostParentOf(getByTestId("home-fiat-total-spinner")));
+    const shimmer = getByTestId("home-total-shimmer", {
+      includeHiddenElements: true,
+    });
+    let box = hostParentOf(shimmer);
+    while (box && StyleSheet.flatten(box.props.style)?.height === undefined) {
+      box = hostParentOf(box);
+    }
+    expectTotalBox(box);
+    expect(queryByText("$0.00")).toBeNull();
   });
 
   it("lays the action row out with 16pt sides and 24pt above and below", () => {
@@ -531,16 +596,7 @@ describe("HomeScreen", () => {
     const renderUnderHeader = (headerHeight?: number) =>
       renderWithProviders(
         <HeaderHeightContext.Provider value={headerHeight}>
-          <HomeScreen
-            navigation={
-              {
-                replace: jest.fn(),
-                navigate: jest.fn(),
-                setOptions: jest.fn(),
-              } as never
-            }
-            route={{} as never}
-          />
+          <HomeScreen {...buildProps()} />
         </HeaderHeightContext.Provider>,
       );
 
@@ -607,10 +663,10 @@ describe("HomeScreen", () => {
 
   it("shows a zero fiat total when no balance is priced", () => {
     const { useTotalBalance } = jest.requireMock("hooks/useTotalBalance");
-    useTotalBalance.mockReturnValueOnce({
-      totalLabel: "$0.00",
-      totalBalance: "0",
-      hasFiatTotal: false,
+    useTotalBalance.mockReturnValue({
+      look: "complete",
+      totalUsd: new BigNumber(0),
+      reasons: [],
     });
 
     const { getByText } = renderHomeScreen();
@@ -618,60 +674,43 @@ describe("HomeScreen", () => {
     expect(getByText("$0.00")).toBeTruthy();
   });
 
-  it("shows the placeholder when a funded account's prices fail", () => {
-    // Nothing is loading anymore, so the hero commits to a label — and a
-    // confident $0.00 would misreport a funded wallet as empty.
+  it("shows $-- when a funded account's prices fail and nothing else counts", () => {
+    // A confident $0.00 would misreport a funded wallet as empty.
     const { useTotalBalance } = jest.requireMock("hooks/useTotalBalance");
-    useTotalBalance.mockReturnValueOnce({
-      totalLabel: "--",
-      totalBalance: "0",
-      hasFiatTotal: false,
+    useTotalBalance.mockReturnValue({
+      look: "unknown",
+      totalUsd: null,
+      reasons: ["prices_failed"],
     });
 
     const { getByText, queryByText, queryByTestId } = renderHomeScreen();
 
-    expect(getByText("--")).toBeTruthy();
+    expect(getByText("$--")).toBeTruthy();
     expect(queryByText("$0.00")).toBeNull();
-    expect(queryByTestId("home-fiat-total-spinner")).toBeNull();
+    expect(
+      queryByTestId("home-total-shimmer", { includeHiddenElements: true }),
+    ).toBeNull();
   });
 
-  it("shows a spinner instead of a placeholder $0.00 while balances load", () => {
+  it("mutes a partial total and opens Balance information when it is pressed", () => {
     const { useTotalBalance } = jest.requireMock("hooks/useTotalBalance");
     useTotalBalance.mockReturnValue({
-      totalLabel: "$0.00",
-      totalBalance: "0",
-      hasFiatTotal: false,
+      look: "partial",
+      totalUsd: new BigNumber("795.10"),
+      reasons: ["positions_failed"],
     });
-    mockIsLoadingBalances = true;
 
-    const { getByTestId, queryByText } = renderHomeScreen();
+    const { getByTestId, getByText } = renderHomeScreen();
 
-    expect(getByTestId("home-fiat-total-spinner")).toBeTruthy();
-    expect(queryByText("$0.00")).toBeNull();
-
-    useTotalBalance.mockReturnValue({
-      totalLabel: "$350.75",
-      totalBalance: "350.75",
-      hasFiatTotal: true,
+    expect(getByText("$795.10")).toHaveStyle({
+      color: themeColors.text.secondary,
     });
-  });
 
-  it("keeps the hero spinner through the price-timeout window", () => {
-    // Balances settled unpriced (the store's 3s timeout path) while the
-    // quotes are still in flight — the hero must not flash $0.00.
-    const { useTotalBalance } = jest.requireMock("hooks/useTotalBalance");
-    useTotalBalance.mockReturnValueOnce({
-      totalLabel: "$0.00",
-      totalBalance: "0",
-      hasFiatTotal: false,
-    });
-    mockIsLoadingBalances = false;
-    mockIsPricesLoading = true;
+    fireEvent.press(getByTestId("home-total-button"));
 
-    const { getByTestId, queryByText } = renderHomeScreen();
-
-    expect(getByTestId("home-fiat-total-spinner")).toBeTruthy();
-    expect(queryByText("$0.00")).toBeNull();
+    expect(
+      findMockSheet(BalanceInfoBottomSheet)?.ref.present,
+    ).toHaveBeenCalled();
   });
 
   it("renders action buttons correctly, without the removed copy button", () => {
@@ -742,6 +781,132 @@ describe("HomeScreen", () => {
     );
   });
 
+  describe("offline", () => {
+    const goOffline = () =>
+      act(() => {
+        useNetworkStore.setState({ isOffline: true });
+      });
+    const comeBack = () =>
+      act(() => {
+        useNetworkStore.setState({ isOffline: false });
+      });
+
+    it("shows the notice above the total while offline", () => {
+      useNetworkStore.setState({ isOffline: true });
+
+      const { getByTestId, getByText, toJSON } = renderHomeScreen();
+
+      expect(getByTestId("home-offline-notice")).toBeTruthy();
+      expect(getByText("home.offline")).toBeTruthy();
+      // In the neutral alert card, after its info icon.
+      expect(getByTestId("home-offline-notice-card-message")).toHaveTextContent(
+        "home.offline",
+      );
+      expect(getByTestId("home-offline-notice-card-icon")).toBeTruthy();
+      // The notice is the scroll content's first child, so the total sits
+      // below it.
+      const testIds: string[] = [];
+      const collect = (node: unknown) => {
+        if (!node || typeof node !== "object") return;
+        if (Array.isArray(node)) {
+          node.forEach(collect);
+          return;
+        }
+        const { props, children } = node as ReactTestRendererJSON;
+        if (props?.testID) testIds.push(props.testID as string);
+        children?.forEach(collect);
+      };
+      collect(toJSON());
+      expect(testIds.indexOf("home-offline-notice")).toBeGreaterThan(-1);
+      expect(testIds.indexOf("home-offline-notice")).toBeLessThan(
+        testIds.indexOf("home-total-amount"),
+      );
+    });
+
+    it("shows no notice while online", () => {
+      const { queryByTestId } = renderHomeScreen();
+
+      expect(queryByTestId("home-offline-notice")).toBeNull();
+    });
+
+    describe("on reconnecting", () => {
+      let fetchPositions: jest.Mock;
+      let fetchPools: jest.Mock;
+      let fetchEarnOptions: jest.Mock;
+
+      beforeEach(() => {
+        mockRemoteConfig = {
+          ...defaultMockRemoteConfig(),
+          positions_enabled: true,
+        };
+        fetchPositions = jest.fn().mockResolvedValue(null);
+        fetchPools = jest.fn().mockResolvedValue(true);
+        fetchEarnOptions = jest.fn().mockResolvedValue(true);
+        usePositionsStore.setState({
+          fetchPositions,
+          fetchPools,
+          fetchEarnOptions,
+        });
+      });
+
+      it("refreshes balances, positions and the catalogs once, and nothing else", () => {
+        useNetworkStore.setState({ isOffline: true });
+        renderHomeScreen();
+        mockFetchAccountBalances.mockClear();
+
+        comeBack();
+
+        expect(mockFetchAccountBalances).toHaveBeenCalledTimes(1);
+        expect(mockFetchAccountBalances).toHaveBeenCalledWith({
+          publicKey: "test-public-key",
+          network: "TESTNET",
+        });
+        expect(fetchPositions).toHaveBeenCalledTimes(1);
+        expect(fetchPools).toHaveBeenCalledTimes(1);
+        expect(fetchEarnOptions).toHaveBeenCalledTimes(1);
+        expect(mockFetchCollectibles).not.toHaveBeenCalled();
+        expect(mockFetchActiveSessions).not.toHaveBeenCalled();
+        expect(mockFetchAccountsFiatTotals).not.toHaveBeenCalledWith(
+          expect.objectContaining({ forceRefresh: true }),
+        );
+      });
+
+      it("reads the collectibles too when that tab is in error", () => {
+        mockCollectiblesError = "boom";
+        mockCollectiblesFetchedKey = "test-public-key:TESTNET";
+        renderHomeScreen();
+        goOffline();
+
+        comeBack();
+
+        expect(mockFetchCollectibles).toHaveBeenCalledTimes(1);
+      });
+
+      it("leaves Positions and the catalogs alone when they are off", () => {
+        mockRemoteConfig = {
+          ...defaultMockRemoteConfig(),
+          earn_deposit: false,
+          positions_enabled: false,
+        };
+        renderHomeScreen();
+        goOffline();
+
+        comeBack();
+
+        expect(fetchPositions).not.toHaveBeenCalled();
+        expect(fetchPools).not.toHaveBeenCalled();
+        expect(fetchEarnOptions).not.toHaveBeenCalled();
+      });
+
+      it("reads nothing on mount while online", () => {
+        renderHomeScreen();
+
+        expect(fetchPositions).not.toHaveBeenCalled();
+        expect(fetchPools).not.toHaveBeenCalled();
+      });
+    });
+  });
+
   it("warms up the wallets-list fiat totals once the balances fetch settles", () => {
     mockIsLoadingBalances = true;
     const { rerender } = renderWithProviders(<HomeScreen {...buildProps()} />);
@@ -788,6 +953,53 @@ describe("HomeScreen", () => {
     expect(mockFetchAccountsFiatTotals).toHaveBeenLastCalledWith(
       expect.objectContaining({ network: "PUBLIC" }),
     );
+  });
+
+  describe("tokens error panel", () => {
+    it("shows while the first balances read failed for the active account", () => {
+      mockBalancesError = "Failed to fetch balances";
+      mockBalancesErrorKey = "test-public-key:TESTNET";
+
+      const { getByTestId, queryByTestId } = renderHomeScreen();
+
+      expect(getByTestId("home-tab-error-tokens")).toBeTruthy();
+      expect(getByTestId("home-tab-error-tokens-entry")).toBeDisabled();
+      expect(queryByTestId("home-add-token-button")).toBeNull();
+    });
+
+    it("clears once a fetch succeeds", () => {
+      mockBalancesError = "Failed to fetch balances";
+      mockBalancesErrorKey = "test-public-key:TESTNET";
+      const { queryByTestId, rerender } = renderHomeScreen();
+      expect(queryByTestId("home-tab-error-tokens")).toBeTruthy();
+
+      mockBalancesError = null;
+      mockBalancesErrorKey = null;
+      mockBalancesLoadedKey = "test-public-key:TESTNET";
+      rerender(
+        <HomeScreen
+          navigation={
+            {
+              replace: jest.fn(),
+              navigate: jest.fn(),
+              setOptions: jest.fn(),
+            } as never
+          }
+          route={{} as never}
+        />,
+      );
+
+      expect(queryByTestId("home-tab-error-tokens")).toBeNull();
+    });
+
+    it("stays away when the error belongs to another account", () => {
+      mockBalancesError = "Failed to fetch balances";
+      mockBalancesErrorKey = "other-public-key:TESTNET";
+
+      const { queryByTestId } = renderHomeScreen();
+
+      expect(queryByTestId("home-tab-error-tokens")).toBeNull();
+    });
   });
 
   describe("HomeScreen add button style", () => {
@@ -840,6 +1052,54 @@ describe("HomeScreen", () => {
       },
     );
 
+    // A funded account's first load (after unlock, or an account switch)
+    // fills the tab with the list's spinner until its balances are priced.
+    it("hides Add token while the token list shows its spinner, and shows it once the balances land", () => {
+      mockIsLoadingBalances = true;
+
+      const { getByTestId, queryByTestId, rerender } = renderWithProviders(
+        <HomeScreen {...buildProps()} />,
+      );
+
+      expect(getByTestId("balances-list-spinner")).toBeTruthy();
+      expect(queryByTestId("home-add-token-button")).toBeNull();
+
+      mockIsLoadingBalances = false;
+      // Fresh props so React.memo doesn't bail out of the re-render.
+      rerender(<HomeScreen {...buildProps()} />);
+
+      expect(queryByTestId("balances-list-spinner")).toBeNull();
+      expect(getByTestId("home-add-token-button")).toBeTruthy();
+    });
+
+    // An unfunded account lists nothing even once loaded, so only the
+    // loaded mark tells its refresh (pull to refresh, the poll) from its
+    // first load.
+    describe("unfunded account", () => {
+      beforeEach(() => {
+        mockIsFunded = false;
+      });
+
+      it("shows the spinner during its first load", () => {
+        mockIsLoadingBalances = true;
+
+        const { getByTestId, queryByTestId } = renderHomeScreen();
+
+        expect(getByTestId("balances-list-spinner")).toBeTruthy();
+        expect(queryByTestId("unfunded-account-empty-state")).toBeNull();
+      });
+
+      it("keeps its card, with no spinner, while a refresh runs", () => {
+        mockBalancesLoadedKey = "test-public-key:TESTNET";
+        mockIsLoadingBalances = true;
+
+        const { getByTestId, queryByTestId } = renderHomeScreen();
+
+        expect(getByTestId("unfunded-account-empty-state")).toBeTruthy();
+        expect(queryByTestId("balances-list-spinner")).toBeNull();
+      });
+    });
+
     it("shows no Add token button while the account is unfunded", () => {
       mockIsFunded = false;
 
@@ -869,25 +1129,85 @@ describe("HomeScreen", () => {
       },
     );
 
-    // The error view replaces the grid, so it carries the button, and Add
-    // collectible stands down so the two are never on screen together.
-    it.each([
-      ["nothing", []],
-      ["collectibles from an earlier fetch", [visibleCollection]],
-    ])(
-      "offers the error view's button alone when the fetch fails with %s loaded",
-      (_name, collections) => {
-        mockCollections = collections;
-        mockCollectiblesError = "Error loading collectibles";
+    // A collectibles read that never succeeded for this account and network
+    // shows the panel in place of the grid, with its Add collectible disabled,
+    // so no enabled Add collectible button is on screen.
+    it("shows the collectibles panel and no enabled Add collectible while the first read fails", () => {
+      mockCollectiblesError = "Error loading collectibles";
+      mockCollectiblesFetchedKey = "test-public-key:TESTNET";
+
+      const { getByTestId, queryByTestId } = renderHomeScreen();
+
+      fireEvent.press(getByTestId("tab-collectibles"));
+
+      expect(getByTestId("home-tab-error-collectibles")).toBeTruthy();
+      expect(getByTestId("home-tab-error-collectibles-entry")).toBeDisabled();
+      expect(queryByTestId("add-collectible-empty-state-button")).toBeNull();
+      expect(queryByTestId("home-add-collectible-button")).toBeNull();
+    });
+
+    // The grid's spinner fills the tab, and shows only while nothing has
+    // loaded yet for the account and network. A refresh over loaded
+    // collections (Home's pull to refresh, for one) keeps the grid and Add
+    // collectible, and updates them in place.
+    describe("while the collectibles load", () => {
+      const ACTIVE_KEY = "test-public-key:TESTNET";
+
+      it("shows the spinner and no Add collectible during the first read", () => {
+        mockIsCollectiblesLoading = true;
+        mockCollectiblesFetchedKey = ACTIVE_KEY;
 
         const { getByTestId, queryByTestId } = renderHomeScreen();
 
         fireEvent.press(getByTestId("tab-collectibles"));
 
-        expect(getByTestId("add-collectible-empty-state-button")).toBeTruthy();
+        expect(getByTestId("collectibles-grid-spinner")).toBeTruthy();
         expect(queryByTestId("home-add-collectible-button")).toBeNull();
-      },
-    );
+      });
+
+      it("keeps the grid and Add collectible while a refresh runs over loaded collections", () => {
+        mockCollections = [visibleCollection];
+        mockIsCollectiblesLoading = true;
+        mockCollectiblesFetchedKey = ACTIVE_KEY;
+        mockCollectiblesHasLoaded = true;
+
+        const { getByTestId, queryByTestId } = renderHomeScreen();
+
+        fireEvent.press(getByTestId("tab-collectibles"));
+
+        expect(queryByTestId("collectibles-grid-spinner")).toBeNull();
+        expect(getByTestId("collection-section-CCOLLECTION")).toBeTruthy();
+        expect(getByTestId("home-add-collectible-button")).toBeTruthy();
+      });
+
+      // A new key (an account or a network switch) starts the store over:
+      // nothing has loaded for it yet. The mocks keep one account, so the
+      // network moves here.
+      it("shows the spinner again for a new key's first read", () => {
+        mockCollections = [visibleCollection];
+        mockCollectiblesFetchedKey = ACTIVE_KEY;
+        mockCollectiblesHasLoaded = true;
+
+        const { getByTestId, queryByTestId, rerender } = renderWithProviders(
+          <HomeScreen {...buildProps()} />,
+        );
+
+        fireEvent.press(getByTestId("tab-collectibles"));
+
+        expect(getByTestId("home-add-collectible-button")).toBeTruthy();
+
+        mockNetwork = "PUBLIC";
+        mockCollections = [];
+        mockIsCollectiblesLoading = true;
+        mockCollectiblesFetchedKey = "test-public-key:PUBLIC";
+        mockCollectiblesHasLoaded = false;
+        // Fresh props so React.memo doesn't bail out of the re-render.
+        rerender(<HomeScreen {...buildProps()} />);
+
+        expect(getByTestId("collectibles-grid-spinner")).toBeTruthy();
+        expect(queryByTestId("home-add-collectible-button")).toBeNull();
+      });
+    });
 
     // Hidden items aren't on the visible grid, so it still renders its empty
     // card, which carries the button.

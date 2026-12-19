@@ -1,7 +1,6 @@
 {
   "wallet": "Wallet",
   "network": "Network",
-  "noInternetConnection": "No internet connection",
   "accountAddressCopied": "Account address copied!",
   "tokenAddress": "Token Address",
   "amountCard": {
@@ -48,6 +47,7 @@
     "stellarNetwork": "Stellar Network"
   },
   "home": {
+    "offline": "No internet connection. Your balances and prices may be out of date or unavailable.",
     "title": "Home",
     "buy": "Add",
     "send": "Send",
@@ -65,6 +65,35 @@
     },
     "account": {
       "imported": "Imported"
+    },
+    "tabError": {
+      "tokens": {
+        "title": "Unable to load tokens",
+        "body": "Your tokens will update automatically once available."
+      },
+      "positions": {
+        "title": "Unable to load positions",
+        "body": "Your positions will update automatically once available."
+      },
+      "collectibles": {
+        "title": "Unable to load collectibles",
+        "body": "Your collectibles will update automatically once available."
+      }
+    },
+    "totalInfo": {
+      "title": "Balance information",
+      "accessibilityLabel": "{{amount}}, Balance information",
+      "intro": "The total balance may be incomplete or inaccurate for the following reasons:",
+      "reasons": {
+        "positionsLoading": "Your positions are still loading.",
+        "positionsUpdating": "Your positions are updating after your latest transaction.",
+        "tokensLoading": "Your tokens are still loading.",
+        "positionsFailed": "Your positions couldn't be loaded.",
+        "positionsUnpriced": "Some of your positions don't have a price right now.",
+        "pricesFailed": "Your token prices couldn't be loaded.",
+        "tokensFailed": "Your tokens couldn't be loaded."
+      },
+      "callout": "This does not affect your actual funds."
     }
   },
   "tabBar": {
@@ -629,8 +658,6 @@
     "errors": {
       "collectionNotFound": "Collection not found for the given address.",
       "notOwnedByUser": "It appears this collectible is not owned by you.",
-      "failedToAdd": "Failed to add collectible",
-      "failedToRemove": "Failed to remove collectible",
       "invalidAddressOrTokenId": "Please make sure the collection address and token ID are correct."
     },
     "fallbacks": {
@@ -1660,10 +1687,6 @@
   },
   "positions": {
     "tab": "Positions",
-    "error": {
-      "title": "Failed to fetch your positions.",
-      "description": "Your positions could not be fetched at this time."
-    },
     "empty": {
       "title": "Start earning",
       "description": "Put your tokens to work and earn rewards while keeping track of your positions.",

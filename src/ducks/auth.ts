@@ -34,7 +34,7 @@ import {
   TemporaryStore,
 } from "config/types";
 import { useAccountsFiatTotalsStore } from "ducks/accountsFiatTotals";
-import { useBalancesStore } from "ducks/balances";
+import { invalidateBalancesFetches, useBalancesStore } from "ducks/balances";
 import { useBrowserTabsStore } from "ducks/browserTabs";
 import { useCollectiblesStore } from "ducks/collectibles";
 import { useHistoryStore } from "ducks/history";
@@ -1401,6 +1401,9 @@ const verifyAndCreateExistingAccountsOnNetwork = async (
 export function clearAccountData(
   options: { keepAccountsFiatTotals?: boolean } = {},
 ): void {
+  // Reads still in flight must not write into the cleared store
+  invalidateBalancesFetches();
+
   // Clear balances data
   useBalancesStore.setState({
     balances: {},
@@ -1414,6 +1417,8 @@ export function clearAccountData(
     // Account-scoped, so the next account must not inherit it
     hiddenTokenIds: [],
     error: null,
+    loadedKey: null,
+    errorKey: null,
   });
 
   // Clear history data
@@ -1434,6 +1439,8 @@ export function clearAccountData(
     collections: [],
     isLoading: false,
     error: null,
+    fetchedKey: null,
+    hasLoaded: false,
   });
 
   // Clear the wallets-list fiat totals by default, so one wallet lifetime's
