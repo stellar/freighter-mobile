@@ -192,6 +192,68 @@ describe("sendRecipient Duck", () => {
     expect(store.getState().searchResults[0].address).toBe(mockPublicKey);
   });
 
+  it("keeps the current validation error when an earlier account lookup finishes", async () => {
+    let finishLookup!: () => void;
+    (getAccount as jest.Mock).mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finishLookup = resolve;
+      }),
+    );
+    const first = store.getState().searchAddress(mockPublicKey);
+    await Promise.resolve();
+    expect(getAccount).toHaveBeenCalledTimes(1);
+
+    (stellarHelpers.isValidStellarAddress as jest.Mock).mockReturnValue(false);
+    await store.getState().searchAddress("invalid");
+    finishLookup();
+    await first;
+
+    expect(store.getState()).toMatchObject({
+      searchError: "sendRecipient.error.invalidAddressFormat",
+      isSearching: false,
+      isValidDestination: false,
+      isDestinationFunded: null,
+      searchResults: [],
+      destinationAddress: "",
+    });
+  });
+
+  it("ignores a federation failure during the next input's debounce", async () => {
+    (stellarHelpers.isFederationAddress as jest.Mock).mockReturnValue(true);
+    (Federation.Server.resolve as jest.Mock).mockRejectedValueOnce(
+      new Error("offline"),
+    );
+    const first = store.getState().searchAddress(mockFederationAddress);
+    await Promise.resolve();
+    expect(Federation.Server.resolve).toHaveBeenCalledTimes(1);
+    store.getState().prepareForSearch();
+    await first;
+
+    expect(store.getState()).toMatchObject({
+      isSearching: true,
+      searchError: null,
+    });
+  });
+
+  it("keeps a cleared search empty when a lookup returns", async () => {
+    const first = store.getState().searchAddress(mockPublicKey);
+    await store.getState().searchAddress("");
+    await first;
+
+    expect(store.getState()).toMatchObject({
+      searchResults: [],
+      isSearching: false,
+      isValidDestination: false,
+    });
+  });
+
+  it("ignores a previous selection's funding check after reset", async () => {
+    store.getState().setDestinationAddress(mockPublicKey);
+    store.getState().resetSendRecipient();
+    await Promise.resolve();
+    expect(store.getState().isDestinationFunded).toBeNull();
+  });
+
   it("should handle federation addresses", async () => {
     (stellarHelpers.isFederationAddress as jest.Mock).mockReturnValue(true);
     (Federation.Server.resolve as jest.Mock).mockResolvedValue({

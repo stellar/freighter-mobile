@@ -197,15 +197,19 @@ const SendSearchContacts: React.FC<SendSearchContactsProps> = ({
     [allAccounts, activeAccount?.publicKey],
   ); // Already using useMemo to prevent keystroke-hot-path recomputation
 
-  const debouncedSearchAddress = useDebounce((searchTerm: string) => {
-    Promise.resolve(searchAddress(searchTerm)).catch((error) => {
-      logger.warn(
-        "SendSearchContacts",
-        "Debounced recipient search failed",
-        error,
-      );
-    });
-  }, DEFAULT_DEBOUNCE_DELAY);
+  const runSearch = useCallback(
+    (searchTerm: string) => {
+      Promise.resolve(searchAddress(searchTerm)).catch((error) => {
+        logger.warn(
+          "SendSearchContacts",
+          "Debounced recipient search failed",
+          error,
+        );
+      });
+    },
+    [searchAddress],
+  );
+  const debouncedSearchAddress = useDebounce(runSearch, DEFAULT_DEBOUNCE_DELAY);
 
   // Load recent addresses when component mounts
   useEffect(() => {
@@ -242,26 +246,14 @@ const SendSearchContacts: React.FC<SendSearchContactsProps> = ({
       const trimmedText = text.trim();
 
       if (!trimmedText) {
-        // Reset search state but preserve recent addresses for display
-        const { recentAddresses: currentRecents } =
-          useSendRecipientStore.getState();
-        useSendRecipientStore.setState({
-          searchResults: [],
-          searchError: null,
-          isValidDestination: false,
-          isDestinationFunded: null,
-          destinationAddress: "",
-          federationAddress: "",
-          isSearching: false,
-          recentAddresses: currentRecents,
-        });
+        runSearch("");
         return;
       }
 
       prepareForSearch();
       debouncedSearchAddress(trimmedText);
     },
-    [debouncedSearchAddress, prepareForSearch],
+    [debouncedSearchAddress, prepareForSearch, runSearch],
   );
 
   const proceedAfterRecipientSelection = useCallback(
@@ -309,6 +301,7 @@ const SendSearchContacts: React.FC<SendSearchContactsProps> = ({
    */
   const handleContactPress = useCallback(
     async (contactAddress: string, contactName?: string) => {
+      debouncedSearchAddress.cancel();
       if (recentAddresses.some((c) => c.address === contactAddress)) {
         analytics.track(AnalyticsEvent.SEND_PAYMENT_RECENT_ADDRESS);
       }
@@ -323,8 +316,11 @@ const SendSearchContacts: React.FC<SendSearchContactsProps> = ({
       );
       if (isFederation && isRecentContact) {
         setAddress(contactName);
-        await searchAddress(contactName);
+        const lookup = searchAddress(contactName);
+        const { requestId } = useSendRecipientStore.getState();
+        await lookup;
         const state = useSendRecipientStore.getState();
+        if (state.requestId !== requestId) return;
         if (state.searchError || state.searchResults.length === 0) {
           // searchError is shown in the UI; abort navigation
           return;
@@ -357,6 +353,7 @@ const SendSearchContacts: React.FC<SendSearchContactsProps> = ({
       proceedAfterRecipientSelection(resolvedAddress, contactName);
     },
     [
+      debouncedSearchAddress,
       recentAddresses,
       setDestinationAddress,
       saveRecipientAddress,
@@ -539,6 +536,7 @@ const SendSearchContacts: React.FC<SendSearchContactsProps> = ({
             address={item.publicKey}
             name={item.name}
             onPress={() => {
+              debouncedSearchAddress.cancel();
               setDestinationAddress(item.publicKey);
               saveRecipientAddress(item.publicKey);
               saveFederationAddress("");
@@ -555,6 +553,7 @@ const SendSearchContacts: React.FC<SendSearchContactsProps> = ({
       return null;
     },
     [
+      debouncedSearchAddress,
       handleContactPress,
       proceedAfterRecipientSelection,
       saveRecipientAddress,
