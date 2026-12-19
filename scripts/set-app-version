@@ -50,7 +50,10 @@ updateFile("ios/freighter-mobile/Info-Dev.plist", (contents) =>
 );
 
 updateFile("ios/freighter-mobile.xcodeproj/project.pbxproj", (contents) =>
-  contents.replace(/MARKETING_VERSION = [^;]+;/g, `MARKETING_VERSION = ${version};`),
+  contents.replace(
+    /MARKETING_VERSION = [^;]+;/g,
+    `MARKETING_VERSION = ${version};`,
+  ),
 );
 
 updateFile("package.json", (contents) => {
@@ -61,4 +64,3 @@ updateFile("package.json", (contents) => {
 });
 
 console.log(`🎯 App version set to ${version}`);
-

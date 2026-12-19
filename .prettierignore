@@ -17,3 +17,6 @@ yarn.lock
 
 # Pull request template
 .github/pull_request_template.md
+# Mock dApp page: hand-written, never Prettier-formatted (ESLint skips
+# mock-dapp/ too)
+mock-dapp/public/index.html

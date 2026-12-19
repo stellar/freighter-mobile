@@ -14,9 +14,7 @@ describe("LinkedText", () => {
 
   it("opens the target URL when a markdown-style link is pressed", async () => {
     const { getByText } = renderWithProviders(
-      <LinkedText md>
-        {"See the [docs](https://example.com/docs) now."}
-      </LinkedText>,
+      <LinkedText md>See the [docs](https://example.com/docs) now.</LinkedText>,
     );
 
     const link = getByText("docs");
@@ -32,7 +30,7 @@ describe("LinkedText", () => {
 
   it("opens the URL when a bare https:// link is pressed", async () => {
     const { getByText } = renderWithProviders(
-      <LinkedText md>{"Visit https://example.com/x today"}</LinkedText>,
+      <LinkedText md>Visit https://example.com/x today</LinkedText>,
     );
 
     const link = getByText("https://example.com/x");
