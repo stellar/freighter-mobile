@@ -448,6 +448,15 @@
     },
     "tokenStats": {
       "title": "Estatísticas do Token",
+      "marketCap": "Capitalização de mercado",
+      "marketCapOnStellar": "Capitalização de mercado na Stellar",
+      "fullyDilutedValue": "Valor totalmente diluído",
+      "fullyDilutedValueOnStellar": "Valor totalmente diluído na Stellar",
+      "dailyVolume": "Volume 24h",
+      "weeklyVolume": "Volume 7d",
+      "allTimeHigh": "Máxima histórica",
+      "allTimeLow": "Mínima histórica",
+      "allTimeNote": "Máxima e mínima históricas usam preços diários ponderados por volume.",
       "supplyOnStellar": "Oferta na Stellar",
       "holders": "Detentores"
     },
