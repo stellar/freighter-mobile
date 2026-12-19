@@ -1000,6 +1000,52 @@ export class SwapQuotesResponseError extends Error {
   }
 }
 
+/** backend-v2's `/ledger-key/accounts` reply, as far as the app reads it. */
+interface LedgerKeyAccountsResponse {
+  data?: {
+    ledger_key_accounts?: Record<
+      string,
+      {
+        /**
+         * The account's sequence number, a base-10 string. Read this, not
+         * `sequence_number`: that one is a JSON number the backend leaves at 0,
+         * and mainnet sequences are past what a JS number holds exactly.
+         */
+        seq_num?: string;
+      }
+    >;
+  };
+}
+
+const SEQUENCE_PATTERN = /^\d+$/;
+
+/**
+ * An account's current sequence number, from backend-v2, which reads the
+ * account's ledger entry from RPC on each request (no cache). An account the
+ * backend can't find fails the call: the backend answers 400, which rejects,
+ * and a reply without the account throws here.
+ */
+export const fetchAccountSequence = async ({
+  publicKey,
+  network,
+}: {
+  publicKey: string;
+  network: NETWORKS;
+}): Promise<string> => {
+  const { data } = await freighterBackendV2.post<LedgerKeyAccountsResponse>(
+    "/ledger-key/accounts",
+    { public_keys: [publicKey] },
+    { params: { network } },
+  );
+
+  const sequence = data?.data?.ledger_key_accounts?.[publicKey]?.seq_num;
+  if (typeof sequence !== "string" || !SEQUENCE_PATTERN.test(sequence)) {
+    // The public key stays out of the message, as in fetchBalancesV2.
+    throw new Error("ledger-key response is missing the account's sequence");
+  }
+  return sequence;
+};
+
 /**
  * Quotes a swap from every backend source, best route first. A 200 with empty
  * `routes` means no source can quote the pair; HTTP failures reject with the
@@ -1418,8 +1464,21 @@ export interface SimulateTransactionResponse {
   preparedTransaction: string;
 }
 
+/**
+ * An ScVal as v1's /simulate-tx sends it: the JSON form the backend's
+ * stellar-sdk gives it. Only the arms the app reads are listed. The shape
+ * follows the backend's SDK version, so parsers still take `unknown` and
+ * check it at runtime.
+ */
+export type ScValJson =
+  | { map: { key: ScValJson; val: ScValJson }[] }
+  | { symbol: string }
+  | { i128: string };
+
 export interface SorobanSimulationResponse {
   minResourceFee?: string;
+  /** The simulated call's return value, as JSON. */
+  result?: { retval?: ScValJson };
 }
 
 /**

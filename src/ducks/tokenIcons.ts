@@ -316,11 +316,17 @@ export const useTokenIconsStore = create<TokenIconsState>()(
                   : isValid,
                 lastValidImageUrl,
               };
-              // eslint-disable-next-line no-param-reassign
-              prev[`${curr.code}:${curr.issuer}`] = icon;
+              // The token lists are in priority order (see DEFAULT_TOKENS_LISTS).
+              // When more than one list has a token, keep the icon of the first
+              // list. Do not write over a key that is already in the map.
+              const classicKey = `${curr.code}:${curr.issuer}`;
+              if (!prev[classicKey]) {
+                // eslint-disable-next-line no-param-reassign
+                prev[classicKey] = icon;
+              }
 
               // We should cache icons by contract ID as well, to be used when adding new tokens by C address.
-              if (curr.contract) {
+              if (curr.contract && !prev[`${curr.code}:${curr.contract}`]) {
                 const existingContractIcon =
                   existingIcons[`${curr.code}:${curr.contract}`];
                 const shouldUseExistingContractValidation =

@@ -20,6 +20,8 @@ import type {
   TransactionErrorEvent,
   EarnDepositSuccessEvent,
   EarnDepositErrorEvent,
+  EarnWithdrawSuccessEvent,
+  EarnWithdrawErrorEvent,
   PaymentVolume,
 } from "services/analytics/types";
 
@@ -483,11 +485,10 @@ export const trackGrantAccessBlocked = (
   });
 };
 
-// A deposit's USD volume, under the names payment.completed uses for a
-// payment's, so a SUM(amount_usd) covers deposits too.
-const depositVolumeProps = (
-  volume: PaymentVolume,
-): Record<string, unknown> => ({
+// An Earn deposit's or withdrawal's USD volume, under the names
+// payment.completed uses for a payment's, so a SUM(amount_usd) covers them
+// too.
+const earnVolumeProps = (volume: PaymentVolume): Record<string, unknown> => ({
   ...assetIdentityProps("", volume.identity),
   amount: volume.amount,
   ...buildSourceLegUsdProps(
@@ -511,7 +512,7 @@ export const trackEarnDepositSuccess = (
     apy: data.apy,
     via_swap: data.viaSwap,
     source: data.source,
-    ...(volume ? depositVolumeProps(volume) : {}),
+    ...(volume ? earnVolumeProps(volume) : {}),
   });
 };
 
@@ -530,7 +531,39 @@ export const trackEarnDepositFail = (data: EarnDepositErrorEvent): void => {
     reason_code: volume?.reasonCode ?? data.errorCode ?? "unknown",
     ...(volume
       ? {
-          ...depositVolumeProps(volume),
+          ...earnVolumeProps(volume),
+          failure_category: volume.failureCategory,
+        }
+      : {}),
+  });
+};
+
+// earn.withdraw_completed carries what earn.deposit_completed does, built the
+// same way, without apy, via_swap and source: a withdrawal has one entry
+// point and no APY.
+export const trackEarnWithdrawSuccess = (
+  data: EarnWithdrawSuccessEvent,
+): void => {
+  const { volume } = data;
+  trackEarn(AnalyticsEvent.EARN_WITHDRAW_COMPLETED, {
+    asset_code: data.assetCode,
+    pool_id: data.poolId,
+    ...(volume ? earnVolumeProps(volume) : {}),
+  });
+};
+
+// earn.withdraw_failed carries what earn.deposit_failed does, without source,
+// and liquidity_failure: whether the pool could no longer pay out the amount.
+export const trackEarnWithdrawFail = (data: EarnWithdrawErrorEvent): void => {
+  const { volume } = data;
+  trackEarn(AnalyticsEvent.EARN_WITHDRAW_FAILED, {
+    asset_code: data.assetCode,
+    pool_id: data.poolId,
+    reason_code: volume?.reasonCode ?? data.errorCode ?? "unknown",
+    liquidity_failure: data.liquidityFailure,
+    ...(volume
+      ? {
+          ...earnVolumeProps(volume),
           failure_category: volume.failureCategory,
         }
       : {}),

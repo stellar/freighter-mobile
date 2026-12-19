@@ -1237,4 +1237,194 @@ describe("transactionBuilder Duck", () => {
       expect(logger.error).not.toHaveBeenCalled();
     });
   });
+
+  describe("buildBlendWithdrawTransaction", () => {
+    const params = {
+      senderAddress: mockPublicKey,
+      poolId: "CPOOL",
+      assetId: "CASSET",
+      amountRaw: BigInt(100),
+      totalRaw: BigInt(500),
+      collateralRaw: BigInt(300),
+      plainRaw: BigInt(200),
+      network: mockNetwork,
+      transactionFee: "0.00001",
+      transactionTimeout: 180,
+    };
+    const built = (preparedXdr: string) => ({
+      xdr: "builtXdr",
+      preparedXdr,
+      minResourceFee: "100000",
+    });
+    const buildWithdraw =
+      transactionService.buildBlendWithdrawTransaction as jest.Mock;
+
+    it("sets isBuilding, then stores the prepared XDR and the Soroban fees", async () => {
+      let release!: (value: unknown) => void;
+      buildWithdraw.mockReturnValue(
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+      );
+
+      let pending!: Promise<string | null>;
+      act(() => {
+        pending = store.getState().buildBlendWithdrawTransaction(params);
+      });
+      expect(store.getState().isBuilding).toBe(true);
+      expect(store.getState().isSoroban).toBe(true);
+
+      await act(async () => {
+        release(built(mockPreparedXDR));
+        await pending;
+      });
+
+      const state = store.getState();
+      expect(await pending).toBe(mockPreparedXDR);
+      expect(buildWithdraw).toHaveBeenCalledWith(params);
+      expect(state.isBuilding).toBe(false);
+      expect(state.transactionXDR).toBe(mockPreparedXDR);
+      expect(state.isSoroban).toBe(true);
+      expect(state.sorobanInclusionFeeXlm).toBe("0.00001");
+      expect(state.sorobanResourceFeeXlm).toBe("0.0100000");
+      expect(state.error).toBeNull();
+    });
+
+    it("stores the error when the build fails", async () => {
+      const failure = new Error("HostError: Error(Contract, #1207)");
+      buildWithdraw.mockRejectedValue(failure);
+
+      let result: string | null = "unset";
+      await act(async () => {
+        result = await store.getState().buildBlendWithdrawTransaction(params);
+      });
+
+      const state = store.getState();
+      expect(result).toBeNull();
+      expect(state.error).toBe(failure.message);
+      expect(state.isBuilding).toBe(false);
+      expect(state.transactionXDR).toBeNull();
+    });
+
+    // The flows show the pool's refusal to the user, so it isn't an error.
+    it("logs the pool's refusal in simulation as a warning", async () => {
+      buildWithdraw.mockRejectedValue(
+        new Error("HostError: Error(Contract, #1207)"),
+      );
+
+      await act(async () => {
+        await store.getState().buildBlendWithdrawTransaction(params);
+      });
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        "TransactionBuilderStore",
+        "Failed to build Blend withdraw transaction",
+        "HostError: Error(Contract, #1207)",
+      );
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["a network failure", new Error("Network Error")],
+      [
+        "the signing guard's refusal",
+        new Error("Blend withdraw auth mismatch: contract"),
+      ],
+      [
+        "an incomplete simulation",
+        new Error("Failed to simulate the Blend withdrawal"),
+      ],
+    ])("logs %s as an error", async (_name, failure) => {
+      buildWithdraw.mockRejectedValue(failure);
+
+      await act(async () => {
+        await store.getState().buildBlendWithdrawTransaction(params);
+      });
+
+      expect(logger.error).toHaveBeenCalledWith(
+        "TransactionBuilderStore",
+        "Failed to build Blend withdraw transaction",
+        failure,
+      );
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it("does not let a stale build overwrite a newer one", async () => {
+      let releaseFirst!: (value: unknown) => void;
+      buildWithdraw
+        .mockReturnValueOnce(
+          new Promise((resolve) => {
+            releaseFirst = resolve;
+          }),
+        )
+        .mockResolvedValueOnce(built("newerXdr"));
+
+      let first!: Promise<string | null>;
+      act(() => {
+        first = store.getState().buildBlendWithdrawTransaction(params);
+      });
+      await act(async () => {
+        await store.getState().buildBlendWithdrawTransaction(params);
+      });
+      expect(store.getState().transactionXDR).toBe("newerXdr");
+
+      await act(async () => {
+        releaseFirst(built("olderXdr"));
+        await first;
+      });
+
+      expect(store.getState().transactionXDR).toBe("newerXdr");
+    });
+  });
+
+  describe("buildBlendDepositTransaction", () => {
+    const params = {
+      senderAddress: mockPublicKey,
+      poolId: "CPOOL",
+      assetId: "CASSET",
+      amount: "10",
+      decimals: 7,
+      network: mockNetwork,
+      transactionFee: "0.00001",
+      transactionTimeout: 180,
+    };
+    const buildDeposit =
+      transactionService.buildBlendDepositTransaction as jest.Mock;
+
+    // The deposit screen shows the pool's refusal to the user, so it isn't
+    // an error.
+    it("logs the pool's refusal in simulation as a warning", async () => {
+      buildDeposit.mockRejectedValue(
+        new Error("HostError: Error(Contract, #1206)"),
+      );
+
+      await act(async () => {
+        await store.getState().buildBlendDepositTransaction(params);
+      });
+
+      expect(store.getState().error).toBe("HostError: Error(Contract, #1206)");
+      expect(logger.warn).toHaveBeenCalledWith(
+        "TransactionBuilderStore",
+        "Failed to build Blend deposit transaction",
+        "HostError: Error(Contract, #1206)",
+      );
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    it("logs any other failure as an error", async () => {
+      const failure = new Error("Network Error");
+      buildDeposit.mockRejectedValue(failure);
+
+      await act(async () => {
+        await store.getState().buildBlendDepositTransaction(params);
+      });
+
+      expect(logger.error).toHaveBeenCalledWith(
+        "TransactionBuilderStore",
+        "Failed to build Blend deposit transaction",
+        failure,
+      );
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+  });
 });

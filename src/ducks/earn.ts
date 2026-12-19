@@ -32,7 +32,7 @@ interface EarnState {
    * The account's existing balance in the pool for the chosen asset, in raw
    * token units — the "before" side of Review. Null until it's read, and
    * after a failed read: unknown, not a zero. Review shows it as 0; the
-   * deposit wait (`AwaitedDeposit`) doesn't measure from it.
+   * deposit wait (`AwaitedPositionChange`) doesn't measure from it.
    */
   currentPositionTokens: string | null;
   /**

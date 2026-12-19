@@ -1,4 +1,7 @@
-import { waitForKeyboardDismiss } from "helpers/keyboard";
+import {
+  presentOverDismissedKeyboard,
+  waitForKeyboardDismiss,
+} from "helpers/keyboard";
 import { Keyboard } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
 
@@ -189,5 +192,38 @@ describe("waitForKeyboardDismiss", () => {
       expect(await hasSettled(wait)).toBe(true);
       expect(jest.getTimerCount()).toBe(0);
     });
+  });
+});
+
+describe("presentOverDismissedKeyboard", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("blurs the field and opens the sheet once the keyboard has hidden", async () => {
+    jest.spyOn(Keyboard, "isVisible").mockReturnValue(true);
+    const dismiss = jest.spyOn(Keyboard, "dismiss");
+    let hide: () => void = () => {};
+    jest.spyOn(Keyboard, "addListener").mockImplementation((_event, onHide) => {
+      hide = onHide as () => void;
+      return { remove: jest.fn() } as never;
+    });
+    const input = { blur: jest.fn() };
+    const present = jest.fn();
+
+    presentOverDismissedKeyboard(input, present);
+
+    expect(input.blur).toHaveBeenCalled();
+    expect(dismiss).toHaveBeenCalled();
+    await new Promise((resolve) => {
+      setImmediate(resolve);
+    });
+    expect(present).not.toHaveBeenCalled();
+
+    hide();
+    await new Promise((resolve) => {
+      setImmediate(resolve);
+    });
+    expect(present).toHaveBeenCalledTimes(1);
   });
 });

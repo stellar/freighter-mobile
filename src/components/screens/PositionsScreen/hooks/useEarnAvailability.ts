@@ -33,3 +33,15 @@ export const useArePositionsAvailable = (): boolean => {
     isFlagOn && isEarnSupportedNetwork(mapNetworkToNetworkDetails(network))
   );
 };
+
+/**
+ * Whether a position's Withdraw is offered: the `earn_withdraw` flag, wherever
+ * Positions show (see `useArePositionsAvailable`), as in the extension.
+ */
+export const useIsEarnWithdrawAvailable = (): boolean => {
+  const arePositionsAvailable = useArePositionsAvailable();
+  const isFlagOn = useRemoteConfigStore(
+    (state) => state.isInitialized && state.earn_withdraw,
+  );
+  return arePositionsAvailable && isFlagOn;
+};

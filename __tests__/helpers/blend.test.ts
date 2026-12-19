@@ -5,6 +5,8 @@ import {
   BlendRequestType,
   buildBlendRequestScVal,
   buildBlendSubmitOp,
+  getBlendContractErrorCode,
+  getBlendWithdrawRequests,
 } from "helpers/blend";
 
 const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
@@ -96,5 +98,116 @@ describe("buildBlendSubmitOp", () => {
     expect(args[0].toXdr("base64")).toBe(expectedUser);
     expect(args[1].toXdr("base64")).toBe(expectedUser);
     expect(args[2].toXdr("base64")).toBe(expectedUser);
+  });
+});
+
+describe("getBlendWithdrawRequests", () => {
+  const W = BlendRequestType.Withdraw;
+  const WC = BlendRequestType.WithdrawCollateral;
+
+  const run = (
+    amount: number,
+    total: number,
+    collateral: number,
+    plain: number,
+  ) =>
+    getBlendWithdrawRequests({
+      amountRaw: BigInt(amount),
+      totalRaw: BigInt(total),
+      collateralRaw: BigInt(collateral),
+      plainRaw: BigInt(plain),
+    }).map(({ requestType, amount: raw }) => [requestType, raw]);
+
+  it.each([
+    [
+      "partial, all collateral",
+      [2800000000, 5001200000, 5001200000, 0],
+      [[WC, BigInt(2800000000)]],
+    ],
+    [
+      "everything over-asks by 0.5%",
+      [5001200000, 5001200000, 5001200000, 0],
+      [[WC, BigInt(5026206000)]],
+    ],
+    [
+      "everything rounds the over-ask up",
+      [1001, 1001, 1001, 0],
+      [[WC, BigInt(1007)]],
+    ],
+    [
+      "partial inside the collateral",
+      [100, 500, 300, 200],
+      [[WC, BigInt(100)]],
+    ],
+    [
+      "exactly the collateral sends no 0 Withdraw",
+      [300, 500, 300, 200],
+      [[WC, BigInt(300)]],
+    ],
+    [
+      "spills one unit into plain supply",
+      [301, 500, 300, 200],
+      [
+        [WC, BigInt(300)],
+        [W, BigInt(1)],
+      ],
+    ],
+    [
+      "everything from both buckets",
+      [500, 500, 300, 200],
+      [
+        [WC, BigInt(302)],
+        [W, BigInt(201)],
+      ],
+    ],
+    ["partial from plain supply only", [50, 200, 0, 200], [[W, BigInt(50)]]],
+    [
+      "everything from plain supply only",
+      [200, 200, 0, 200],
+      [[W, BigInt(201)]],
+    ],
+    [
+      "everything when the buckets' sum is reached",
+      [500, 501, 300, 200],
+      [
+        [WC, BigInt(302)],
+        [W, BigInt(201)],
+      ],
+    ],
+    [
+      "everything when the total is reached, no dust",
+      [499, 499, 300, 200],
+      [
+        [WC, BigInt(302)],
+        [W, BigInt(201)],
+      ],
+    ],
+  ])("%s", (_name, [amount, total, collateral, plain], expected) => {
+    expect(run(amount, total, collateral, plain)).toEqual(expected);
+  });
+
+  it("throws for a zero amount", () => {
+    expect(() => run(0, 500, 300, 200)).toThrow("Nothing to withdraw");
+  });
+
+  it("throws when both buckets are empty", () => {
+    expect(() => run(10, 0, 0, 0)).toThrow("Nothing to withdraw");
+  });
+});
+
+describe("getBlendContractErrorCode", () => {
+  it("reads the code of a contract error", () => {
+    expect(getBlendContractErrorCode("HostError: Error(Contract, #1207)")).toBe(
+      1207,
+    );
+    expect(getBlendContractErrorCode("Error(Contract, #13)")).toBe(13);
+  });
+
+  it("returns null for any other message", () => {
+    expect(
+      getBlendContractErrorCode("HostError: Error(Budget, ExceededLimit)"),
+    ).toBeNull();
+    expect(getBlendContractErrorCode(undefined)).toBeNull();
+    expect(getBlendContractErrorCode(null)).toBeNull();
   });
 });

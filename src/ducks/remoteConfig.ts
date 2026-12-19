@@ -29,6 +29,9 @@ const BOOLEAN_FLAGS = [
   // Home's Positions tab, the extension's flag of the same name. OFF in
   // production until Amplitude turns it on.
   "positions_enabled",
+  // A position's Withdraw, the extension's flag of the same name. OFF in
+  // every build until Amplitude turns it on.
+  "earn_withdraw",
 ] as const;
 
 const VERSION_FLAGS = ["required_app_version", "latest_app_version"] as const;
@@ -91,6 +94,8 @@ const INITIAL_REMOTE_CONFIG_STATE =
         earn_deposit: false,
         // Positions too: it reads the same backend.
         positions_enabled: false,
+        // And a position's Withdraw.
+        earn_withdraw: false,
         required_app_version: currentAppVersion,
         latest_app_version: currentAppVersion,
         app_update_banner_text: {
@@ -124,6 +129,8 @@ const INITIAL_REMOTE_CONFIG_STATE =
         earn_deposit: false,
         // OFF until Amplitude turns Positions on.
         positions_enabled: false,
+        // OFF until Amplitude turns Withdraw on.
+        earn_withdraw: false,
         required_app_version: currentAppVersion,
         latest_app_version: currentAppVersion,
         app_update_banner_text: {

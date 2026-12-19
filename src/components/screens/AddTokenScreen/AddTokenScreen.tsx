@@ -12,7 +12,6 @@ import HiddenItemsBottomSheet, {
 } from "components/HiddenItemsBottomSheet";
 import Spinner from "components/Spinner";
 import { TokenIcon } from "components/TokenIcon";
-import { SecurityDetailBottomSheet } from "components/blockaid";
 import { BaseLayout } from "components/layout/BaseLayout";
 import AddTokenBottomSheetContent from "components/screens/AddTokenScreen/AddTokenBottomSheetContent";
 import CannotRemoveTokenBottomSheet, {
@@ -50,6 +49,7 @@ import {
 } from "helpers/hiddenTokens";
 import { isMainnet } from "helpers/networks";
 import { truncateAddress } from "helpers/stellar";
+import { useAddTokenSecurityFlow } from "hooks/useAddTokenSecurityFlow";
 import useAppTranslation from "hooks/useAppTranslation";
 import { useBalancesList } from "hooks/useBalancesList";
 import { useClipboard } from "hooks/useClipboard";
@@ -64,11 +64,8 @@ import { useToast } from "providers/ToastProvider";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import { Keyboard, ScrollView, TouchableOpacity, View } from "react-native";
 import { analytics } from "services/analytics";
-import { SecurityContext, SecurityLevel } from "services/blockaid/constants";
-import {
-  createSecurityAssessment,
-  SecurityWarning,
-} from "services/blockaid/helper";
+import { SecurityLevel } from "services/blockaid/constants";
+import { createSecurityAssessment } from "services/blockaid/helper";
 
 type AddTokenScreenProps = NativeStackScreenProps<
   ManageTokensStackParamList,
@@ -98,7 +95,6 @@ const AddTokenScreen: React.FC<AddTokenScreenProps> = ({ navigation }) => {
   const moreInfoBottomSheetModalRef = useRef<BottomSheetModal>(null);
   const addTokenBottomSheetModalRef = useRef<BottomSheetModal>(null);
   const removeTokenBottomSheetModalRef = useRef<BottomSheetModal>(null);
-  const securityWarningBottomSheetModalRef = useRef<BottomSheetModal>(null);
   const hiddenTokensBottomSheetModalRef = useRef<BottomSheetModal>(null);
   // Hidden tokens stay in `balanceItems` here: the search still needs to know
   // the account holds them, so a hidden token's row offers Unhide, not Add.
@@ -168,33 +164,6 @@ const AddTokenScreen: React.FC<AddTokenScreenProps> = ({ navigation }) => {
   const isTokenSuspicious = scannedToken.isSuspicious;
   const isUnableToScanToken = scannedToken.isUnableToScan;
 
-  const securityWarnings = useMemo<SecurityWarning[]>(() => {
-    if (isUnableToScanToken) {
-      return [
-        {
-          id: "unable-to-scan",
-          description: scannedToken.details || t("blockaid.unableToScan.token"),
-          severity: "warning",
-        },
-      ];
-    }
-
-    return selectedToken?.securityWarnings || [];
-  }, [
-    isUnableToScanToken,
-    scannedToken.details,
-    selectedToken?.securityWarnings,
-    t,
-  ]);
-
-  const securitySeverity = useMemo(() => {
-    if (isTokenMalicious) return SecurityLevel.MALICIOUS;
-    if (isTokenSuspicious) return SecurityLevel.SUSPICIOUS;
-    if (isUnableToScanToken) return SecurityLevel.UNABLE_TO_SCAN;
-
-    return undefined;
-  }, [isTokenMalicious, isTokenSuspicious, isUnableToScanToken]);
-
   // navigate() bubbles from the manage-tokens stack up to the root stack.
   const openTokenDetails = useCallback(
     (record: FormattedSearchTokenRecord) => {
@@ -240,6 +209,29 @@ const AddTokenScreen: React.FC<AddTokenScreenProps> = ({ navigation }) => {
       bottomSheetRefRemove: removeTokenBottomSheetModalRef,
     });
 
+  // A custom token is stored locally and never signs, so its prompt reports no
+  // signing outcome. Every other token adds or removes a trustline, which does.
+  const promptSigns = selectedToken
+    ? selectedToken.tokenType !== TokenTypeWithCustomToken.CUSTOM_TOKEN
+    : false;
+
+  const {
+    presentAdd,
+    confirmAdd,
+    cancelAdd,
+    openSecurityDetails,
+    addSheetModalProps,
+    securitySheet,
+    reportDismissal,
+  } = useAddTokenSecurityFlow({
+    addSheetRef: addTokenBottomSheetModalRef,
+    assessment: scannedToken,
+    warnings: selectedToken?.securityWarnings,
+    tokenCode: selectedToken?.tokenCode,
+    signs: promptSigns,
+    addToken,
+  });
+
   useRightHeaderButton({
     onPress: () => moreInfoBottomSheetModalRef.current?.present(),
   });
@@ -253,28 +245,21 @@ const AddTokenScreen: React.FC<AddTokenScreenProps> = ({ navigation }) => {
 
   // The lists keep taps while the keyboard is up, so each row action closes
   // it rather than leaving it over the sheet or screen it opens.
-  const handleAddToken = useCallback((token: FormattedSearchTokenRecord) => {
-    Keyboard.dismiss();
-    setSelectedToken(token);
-    setScannedToken({
-      isMalicious: token?.isMalicious || false,
-      isSuspicious: token?.isSuspicious || false,
-      isUnableToScan: token?.isUnableToScan || false,
-      level: token?.securityLevel || SecurityLevel.SAFE,
-    });
+  const handleAddToken = useCallback(
+    (token: FormattedSearchTokenRecord) => {
+      Keyboard.dismiss();
+      setSelectedToken(token);
+      setScannedToken({
+        isMalicious: token?.isMalicious || false,
+        isSuspicious: token?.isSuspicious || false,
+        isUnableToScan: token?.isUnableToScan || false,
+        level: token?.securityLevel || SecurityLevel.SAFE,
+      });
 
-    if (token?.isUnableToScan) {
-      securityWarningBottomSheetModalRef.current?.present();
-    } else {
-      addTokenBottomSheetModalRef.current?.present();
-    }
-  }, []);
-
-  // A custom token is stored locally and never signs, so its prompt reports no
-  // signing outcome. Every other token adds or removes a trustline, which does.
-  const promptSigns = selectedToken
-    ? selectedToken.tokenType !== TokenTypeWithCustomToken.CUSTOM_TOKEN
-    : false;
+      presentAdd(!!token?.isUnableToScan);
+    },
+    [presentAdd],
+  );
 
   // The removal prompt shows a "cannot remove" message for XLM and for a token
   // that still holds a balance. Those messages offer no signing decision, so
@@ -293,67 +278,9 @@ const AddTokenScreen: React.FC<AddTokenScreenProps> = ({ navigation }) => {
     return !tokenBalance?.total.isGreaterThan(new BigNumber(0));
   }, [balanceItems, selectedToken]);
 
-  // True once the user approves. Cleared as each sheet opens, because a
-  // dismissal does not always run.
-  const hasApprovedAddRef = useRef(false);
+  // True once the user approves the removal. Cleared as its sheet opens,
+  // because a dismissal does not always run.
   const hasApprovedRemoveRef = useRef(false);
-
-  // True while one sheet closes to open another sheet of the same attempt.
-  // The add prompt and the security detail prompt hand off to each other, and
-  // that hand-off is not a decision.
-  const isSheetHandoffRef = useRef(false);
-
-  /**
-   * Reports a rejection when the user leaves a trustline prompt without
-   * approving, by any route.
-   */
-  const reportDismissal = (
-    approved: React.MutableRefObject<boolean>,
-    signs: boolean,
-  ) => {
-    if (isSheetHandoffRef.current) {
-      isSheetHandoffRef.current = false;
-      return;
-    }
-    if (approved.current || !signs) {
-      return;
-    }
-    analytics.trackInternalSignedTransactionRejected();
-  };
-
-  const handleCancelTokenAddition = useCallback(() => {
-    if (selectedToken) {
-      analytics.trackAddTokenRejected(selectedToken.tokenCode);
-    }
-
-    addTokenBottomSheetModalRef.current?.dismiss();
-  }, [selectedToken]);
-
-  const handleProceedAnyway = useCallback(() => {
-    // The user either returns to the add prompt or approves here. Both end the
-    // security detail prompt without a rejection.
-    if (isUnableToScanToken) {
-      isSheetHandoffRef.current = true;
-    } else {
-      hasApprovedAddRef.current = true;
-    }
-
-    securityWarningBottomSheetModalRef.current?.dismiss();
-
-    // If it's unable to scan, show the AddTokenBottomSheetContent with banner
-    if (isUnableToScanToken) {
-      addTokenBottomSheetModalRef.current?.present();
-    } else {
-      addToken();
-    }
-  }, [addToken, isUnableToScanToken]);
-
-  const handleSecurityWarningPress = useCallback(() => {
-    // The add prompt hands the same attempt to the security detail prompt.
-    isSheetHandoffRef.current = true;
-    addTokenBottomSheetModalRef.current?.dismiss();
-    securityWarningBottomSheetModalRef.current?.present();
-  }, []);
 
   const handleRemoveToken = useCallback((token: FormattedSearchTokenRecord) => {
     Keyboard.dismiss();
@@ -569,12 +496,7 @@ const AddTokenScreen: React.FC<AddTokenScreenProps> = ({ navigation }) => {
             // gorhom makes the sheet one accessibility element by default,
             // which hides its buttons from VoiceOver and from Maestro on iOS.
             accessible: false,
-            onChange: (index: number) => {
-              if (index >= 0) {
-                hasApprovedAddRef.current = false;
-              }
-            },
-            onDismiss: () => reportDismissal(hasApprovedAddRef, promptSigns),
+            ...addSheetModalProps,
           }}
           analyticsEvent={AnalyticsEvent.VIEW_ADD_TOKEN_MANUALLY}
           shouldCloseOnPressBackdrop={!!selectedToken}
@@ -582,20 +504,14 @@ const AddTokenScreen: React.FC<AddTokenScreenProps> = ({ navigation }) => {
             <AddTokenBottomSheetContent
               token={selectedToken}
               account={account}
-              onCancel={handleCancelTokenAddition}
-              onAddToken={() => {
-                hasApprovedAddRef.current = true;
-                return addToken();
-              }}
-              proceedAnywayAction={() => {
-                hasApprovedAddRef.current = true;
-                return addToken();
-              }}
+              onCancel={cancelAdd}
+              onAddToken={confirmAdd}
+              proceedAnywayAction={confirmAdd}
               isAddingToken={isAddingToken}
               isMalicious={isTokenMalicious}
               isSuspicious={isTokenSuspicious}
               isUnableToScanToken={isUnableToScanToken}
-              onSecurityWarningPress={handleSecurityWarningPress}
+              onSecurityWarningPress={openSecurityDetails}
             />
           }
         />
@@ -617,38 +533,7 @@ const AddTokenScreen: React.FC<AddTokenScreenProps> = ({ navigation }) => {
           shouldCloseOnPressBackdrop={!!selectedToken}
           customContent={renderRemoveBottomSheet()}
         />
-        <BottomSheet
-          modalRef={securityWarningBottomSheetModalRef}
-          bottomSheetModalProps={{
-            onChange: (index: number) => {
-              if (index >= 0) {
-                hasApprovedAddRef.current = false;
-              }
-            },
-            // This prompt is the last step of an add attempt that carries a
-            // security warning. Leaving it without approval is a rejection.
-            onDismiss: () => reportDismissal(hasApprovedAddRef, promptSigns),
-          }}
-          customContent={
-            <SecurityDetailBottomSheet
-              warnings={securityWarnings}
-              onCancel={() =>
-                securityWarningBottomSheetModalRef.current?.dismiss()
-              }
-              onProceedAnyway={handleProceedAnyway}
-              onClose={() =>
-                securityWarningBottomSheetModalRef.current?.dismiss()
-              }
-              severity={securitySeverity}
-              securityContext={SecurityContext.TOKEN}
-              proceedAnywayText={
-                isUnableToScanToken
-                  ? t("common.continue")
-                  : t("addTokenScreen.approveAnyway")
-              }
-            />
-          }
-        />
+        {securitySheet}
         <HiddenItemsBottomSheet
           modalRef={hiddenTokensBottomSheetModalRef}
           title={t("hiddenTokens.title")}

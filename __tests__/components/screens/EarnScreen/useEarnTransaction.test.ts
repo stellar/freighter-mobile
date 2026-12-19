@@ -226,12 +226,13 @@ describe("useEarnTransaction", () => {
     });
 
     // 100 USDC held before, 10 deposited: the row must reach 105.
-    expect(usePositionsStore.getState().awaitedDeposit).toEqual({
+    expect(usePositionsStore.getState().awaitedChange).toEqual({
+      kind: "deposit",
       publicKey: account.publicKey,
       network: NETWORKS.TESTNET,
       poolId: "pool-1",
       assetId: "CUSDC",
-      minTokens: "105",
+      barTokens: "105",
       expiresAt: 1_000_000 + 30_000,
     });
     nowSpy.mockRestore();
@@ -252,8 +253,8 @@ describe("useEarnTransaction", () => {
       await result.current.submit(deposit);
     });
 
-    expect(usePositionsStore.getState().awaitedDeposit).toEqual(
-      expect.objectContaining({ poolId: "pool-1", minTokens: null }),
+    expect(usePositionsStore.getState().awaitedChange).toEqual(
+      expect.objectContaining({ poolId: "pool-1", barTokens: null }),
     );
   });
 
@@ -306,7 +307,7 @@ describe("useEarnTransaction", () => {
 
     expect(mockFetchAccountHistory).not.toHaveBeenCalled();
     // The positions wait is kept per account, so it's still recorded.
-    expect(usePositionsStore.getState().awaitedDeposit).not.toBeNull();
+    expect(usePositionsStore.getState().awaitedChange).not.toBeNull();
   });
 
   it("waits for no deposit, and refreshes no History, when the submit fails", async () => {
@@ -322,7 +323,7 @@ describe("useEarnTransaction", () => {
     });
 
     expect(result.current.status).toBe("error");
-    expect(usePositionsStore.getState().awaitedDeposit).toBeNull();
+    expect(usePositionsStore.getState().awaitedChange).toBeNull();
     expect(mockFetchAccountHistory).not.toHaveBeenCalled();
   });
 
@@ -344,7 +345,7 @@ describe("useEarnTransaction", () => {
 
     expect(result.current.status).toBe("success");
     expect(mockTrackEarnDepositFail).not.toHaveBeenCalled();
-    expect(usePositionsStore.getState().awaitedDeposit).toBeNull();
+    expect(usePositionsStore.getState().awaitedChange).toBeNull();
     errorSpy.mockRestore();
   });
 
@@ -754,11 +755,11 @@ describe("useEarnTransaction", () => {
         volume: expect.objectContaining({ amount: 10 }),
       });
       // Closing away is when Home needs to wait for the deposit most.
-      expect(usePositionsStore.getState().awaitedDeposit).toEqual(
+      expect(usePositionsStore.getState().awaitedChange).toEqual(
         expect.objectContaining({
           poolId: "pool-1",
           assetId: "CUSDC",
-          minTokens: "5",
+          barTokens: "5",
         }),
       );
       // And History, for the position's Activity.
