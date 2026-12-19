@@ -636,7 +636,7 @@
     "pasteFromClipboard": "Colar da área de transferência",
     "addToken": "Adicionar token",
     "removeToken": "Remover token",
-    "disclaimer": "Permitir que o token seja exibido na sua carteira. Isso não adiciona o token à sua conta.",
+    "disclaimer": "Permitir que o token seja exibido e usado com este endereço de carteira.",
     "removeDisclaimer": "Remover o token de ser exibido e usado com este endereço de carteira",
     "confirmTrust": "Só confirme se você confia neste token",
     "maliciousToken": "Este token foi marcado como malicioso",
