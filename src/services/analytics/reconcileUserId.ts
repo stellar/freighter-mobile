@@ -1,8 +1,5 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { logger } from "config/logger";
 import { updateSentryContext } from "config/sentryConfig";
 import { analytics } from "services/analytics";
-import { STORAGE_KEYS, DEBUG_CONFIG } from "services/analytics/constants";
 import { getAuthUserId } from "services/auth/getAuthUserId";
 
 /**
@@ -18,29 +15,19 @@ import { getAuthUserId } from "services/auth/getAuthUserId";
  */
 export const reconcileAnalyticsUserId = async (): Promise<void> => {
   try {
+    // If an adopt or a clear (for example, a wipe) runs while the auth id is
+    // derived, this result is stale: adoptWalletUserId drops it.
+    const expectedGeneration = analytics.getIdentityGeneration();
     const authId = await getAuthUserId();
     if (!authId) return; // locked / no session — keep the bootstrap id
 
-    try {
-      await AsyncStorage.setItem(STORAGE_KEYS.METRICS_USER_ID, authId);
-    } catch (setError) {
-      // Don't let a persistence failure discard an id we already have; the
-      // session falls back to the old id and self-heals next launch. Matches
-      // the extension's reconcileAnalyticsUserId catch behavior.
-      logger.warn(
-        DEBUG_CONFIG.LOG_PREFIX,
-        "Failed to persist auth-derived user ID; identifying for this session only",
-        setError,
-      );
-    }
-
-    // Re-reads storage, pushes the id to Amplitude + the store, dedups.
-    // Consent-gated internally (identifyUser bails when analytics disabled).
-    await analytics.identifyUser();
+    // Persists the id (a failed write keeps it for this session), pushes it
+    // to Amplitude + the store, and dedups. Consent-gated internally
+    // (identifyUser bails when analytics is disabled).
+    await analytics.adoptWalletUserId(authId, { expectedGeneration });
 
     // useSentryContext does not re-run on the store `userId` changing, so
     // without this the auth id would only reach Sentry on the next launch.
-    // identifyUser just set the store userId, so this picks it up in-session.
     // updateSentryContext itself consent-gates the Sentry user identity.
     updateSentryContext();
   } catch {
