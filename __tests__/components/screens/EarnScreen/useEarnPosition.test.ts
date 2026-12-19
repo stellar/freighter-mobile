@@ -51,7 +51,7 @@ describe("useEarnPosition", () => {
   // Load-bearing regression test: a rejected fetch (network error, backend
   // outage, unknown address) must be swallowed, not surfaced as a blocker.
   // The balance stays unknown (null), not a zero: Review shows it as 0, and
-  // the deposit wait (AwaitedDeposit) doesn't measure from it.
+  // the deposit wait (AwaitedPositionChange) doesn't measure from it.
   it("is non-fatal on a rejected fetch: leaves currentPositionTokens unknown and logs instead of throwing", async () => {
     mockGetBlendSuppliedTokens.mockRejectedValue(new Error("network down"));
 

@@ -146,6 +146,32 @@ describe("PositionsTab", () => {
       );
     });
 
+    it("marks the restricted pool's card Restricted, in place of Frozen", () => {
+      setLoadedPositions();
+      setPoolsCatalog([catalogPool({ status: "FROZEN" })]);
+
+      const { getByTestId, queryByTestId } = renderWithProviders(
+        <PositionsTab {...props()} restrictedPoolId={POOL_ID} />,
+      );
+
+      expect(getByTestId(`pool-card-restricted-${POOL_ID}`)).toHaveTextContent(
+        "Restricted",
+      );
+      expect(queryByTestId(`pool-card-frozen-${POOL_ID}`)).toBeNull();
+    });
+
+    it("leaves another pool's card alone", () => {
+      setLoadedPositions();
+      setPoolsCatalog([catalogPool({ status: "FROZEN" })]);
+
+      const { getByTestId, queryByTestId } = renderWithProviders(
+        <PositionsTab {...props()} restrictedPoolId={OTHER_POOL_ID} />,
+      );
+
+      expect(getByTestId(`pool-card-frozen-${POOL_ID}`)).toBeTruthy();
+      expect(queryByTestId(`pool-card-restricted-${POOL_ID}`)).toBeNull();
+    });
+
     it("marks no card frozen while its pool takes deposits, or before its status is known", () => {
       setLoadedPositions();
 

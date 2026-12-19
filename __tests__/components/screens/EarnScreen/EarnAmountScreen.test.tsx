@@ -522,7 +522,7 @@ describe("EarnAmountScreen", () => {
       expect(feeSheet.present).toHaveBeenCalledTimes(1);
       expect(mockSimulate).not.toHaveBeenCalled();
       expect(mockTrack).toHaveBeenCalledWith(
-        "earn.xlm_fee_insufficient_shown",
+        "earn.deposit_xlm_fee_insufficient_shown",
         {
           protocol: "blend",
           asset_code: "USDC",
@@ -802,7 +802,7 @@ describe("EarnAmountScreen", () => {
       expect(feeSheet.present).toHaveBeenCalledTimes(1);
       expect(reviewSheet.present).not.toHaveBeenCalled();
       expect(mockTrack).toHaveBeenCalledWith(
-        "earn.xlm_fee_insufficient_shown",
+        "earn.deposit_xlm_fee_insufficient_shown",
         {
           protocol: "blend",
           asset_code: "USDC",
@@ -964,7 +964,7 @@ describe("EarnAmountScreen", () => {
 
       renderScreen();
 
-      expect(mockTrack).toHaveBeenCalledWith("earn.simulation_failed", {
+      expect(mockTrack).toHaveBeenCalledWith("earn.deposit_simulation_failed", {
         protocol: "blend",
         asset_code: "USDC",
         reason_code: "HostError: Error(Contract, #1206)",
@@ -980,16 +980,19 @@ describe("EarnAmountScreen", () => {
       fireEvent.press(getByTestId("percentage-25"));
       fireEvent.press(getByTestId("percentage-50"));
       expect(mockTrack).not.toHaveBeenCalledWith(
-        "earn.max_amount_selected",
+        "earn.deposit_max_amount_selected",
         expect.anything(),
       );
 
       fireEvent.press(getByTestId("percentage-100"));
-      expect(mockTrack).toHaveBeenCalledWith("earn.max_amount_selected", {
-        protocol: "blend",
-        asset_code: "USDC",
-        percent: 100,
-      });
+      expect(mockTrack).toHaveBeenCalledWith(
+        "earn.deposit_max_amount_selected",
+        {
+          protocol: "blend",
+          asset_code: "USDC",
+          percent: 100,
+        },
+      );
     });
 
     it("reports opening the pool details", () => {
@@ -1000,7 +1003,7 @@ describe("EarnAmountScreen", () => {
       expect(mockTrack).toHaveBeenCalledWith("earn.pool_details_opened", {
         protocol: "blend",
         pool_id: POOL_ID,
-        source: "earn_amount",
+        source: "earn_deposit_amount",
       });
     });
 
@@ -1548,6 +1551,79 @@ describe("EarnAmountScreen", () => {
       });
       confirm();
       expect(mockSubmitEarnTransaction).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // The biometric Confirm stays enabled while it verifies, so a second press
+  // can land before the system's prompt covers the screen.
+  describe("one Confirm per Review", () => {
+    const confirmReview = () => {
+      // eslint-disable-next-line no-underscore-dangle
+      const review = [...globalThis.__earnAmountMockSheetContents]
+        .reverse()
+        .find((content) => "onSettingsPress" in (content.props as object)) as
+        | React.ReactElement<{ onConfirm: () => void }>
+        | undefined;
+      act(() => {
+        review?.props.onConfirm();
+      });
+    };
+
+    const openReview = async (screen: ReturnType<typeof renderScreen>) => {
+      await fireEvent.press(screen.getByTestId("earn-amount-cta"));
+      await Promise.resolve();
+      await Promise.resolve();
+      act(() => {
+        useTransactionBuilderStore.setState({
+          transactionXDR: "prepared-xdr",
+          isBuilding: false,
+        });
+      });
+    };
+
+    it("signs and submits once for a second Confirm in the same Review", async () => {
+      const screen = renderScreen();
+      await openReview(screen);
+
+      confirmReview();
+      confirmReview();
+
+      expect(mockSubmitEarnTransaction).toHaveBeenCalledTimes(1);
+    });
+
+    it("confirms again in a Review opened again", async () => {
+      const screen = renderScreen();
+      await openReview(screen);
+      confirmReview();
+
+      await openReview(screen);
+      confirmReview();
+
+      expect(mockSubmitEarnTransaction).toHaveBeenCalledTimes(2);
+    });
+
+    it("confirms again in the Review a retry opens after a failure", async () => {
+      const screen = renderScreen();
+      await openReview(screen);
+      confirmReview();
+
+      // The deposit fails; the screen comes back with the failure's toast.
+      mockEarnTransactionStatus = "error";
+      screen.rerender(
+        <EarnAmountScreen navigation={makeNavigation()} route={makeRoute()} />,
+      );
+      mockEarnTransactionStatus = "idle";
+      screen.rerender(
+        <EarnAmountScreen navigation={makeNavigation()} route={makeRoute()} />,
+      );
+      expect(mockShowToast).toHaveBeenCalledWith(
+        expect.objectContaining({ toastId: "earn-deposit-failed" }),
+      );
+
+      await openReview(screen);
+      confirmReview();
+
+      expect(mockSubmitEarnTransaction).toHaveBeenCalledTimes(2);
     });
   });
 

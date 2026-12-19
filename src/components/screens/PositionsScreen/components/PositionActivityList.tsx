@@ -3,9 +3,9 @@ import BottomSheet from "components/BottomSheet";
 import { TokenIcon } from "components/TokenIcon";
 import { BlendPoolIcon } from "components/screens/EarnScreen/components/BlendPoolIcon";
 import {
-  EarnDepositDetailsBottomSheet,
+  EarnDetailsBottomSheet,
   EarnDetailsAction,
-} from "components/screens/EarnScreen/components/EarnDepositDetailsBottomSheet";
+} from "components/screens/EarnScreen/components/EarnDetailsBottomSheet";
 import { PositionSection } from "components/screens/PositionsScreen/components/PositionParts";
 import { formatActivityDate } from "components/screens/PositionsScreen/helpers/formatActivityDate";
 import {
@@ -48,8 +48,8 @@ interface PositionActivityListProps {
 
 /**
  * The Activity list on a supplied token's position screen: each deposit and
- * withdrawal, newest first, each opening its record in the sheet the deposit
- * flow shows after a deposit.
+ * withdrawal, newest first, each opening its record in the sheet the
+ * processing screen shows after a deposit or a withdrawal.
  *
  * Renders nothing until there is something to list. The interim source only
  * reaches the account's latest operations, so an empty result does not mean
@@ -204,7 +204,7 @@ export const PositionActivityList: React.FC<PositionActivityListProps> = ({
         bottomSheetModalProps={{ onDismiss: () => setSelected(null) }}
         customContent={
           selected ? (
-            <EarnDepositDetailsBottomSheet
+            <EarnDetailsBottomSheet
               // A fresh sheet per event, should it need a network read.
               key={selected.id}
               type={

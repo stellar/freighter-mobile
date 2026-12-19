@@ -15,20 +15,27 @@ import { Keyboard } from "react-native";
 import { SecurityLevel } from "services/blockaid/constants";
 
 // The real sheets' refs are gorhom modals that expose nothing observable, so
-// each mocked sheet reports present() under its content component's name.
+// each mocked sheet reports present() under its content component's name,
+// and keeps the modal props it was presented with under that name.
 const mockPresented: string[] = [];
+const mockPresentedModalProps = new Map<
+  string,
+  { accessible?: boolean } | undefined
+>();
 jest.mock("components/BottomSheet", () => ({
   __esModule: true,
-  default: ({ modalRef, customContent }: any) => {
+  default: ({ modalRef, customContent, bottomSheetModalProps }: any) => {
     if (modalRef) {
       // eslint-disable-next-line no-param-reassign
       modalRef.current = {
-        present: () =>
-          mockPresented.push(
+        present: () => {
+          const name =
             customContent?.type?.displayName ||
-              customContent?.type?.name ||
-              "unknown",
-          ),
+            customContent?.type?.name ||
+            "unknown";
+          mockPresented.push(name);
+          mockPresentedModalProps.set(name, bottomSheetModalProps);
+        },
         dismiss: jest.fn(),
       };
     }
@@ -467,6 +474,7 @@ describe("AddTokenScreen — Popular tokens", () => {
         stellarExpertDown: false,
       });
       mockPresented.length = 0;
+      mockPresentedModalProps.clear();
       const { getByTestId } = renderScreen();
 
       fireEvent.press(getByTestId("add-token-button"));
@@ -488,6 +496,16 @@ describe("AddTokenScreen — Popular tokens", () => {
       pressAdd(NETWORKS.PUBLIC);
 
       expect(mockPresented).toEqual(["SecurityDetailBottomSheet"]);
+    });
+
+    // gorhom makes a sheet one accessibility element unless it's told
+    // otherwise, which hides its buttons from VoiceOver on iOS.
+    it("lets VoiceOver reach the security sheet's buttons", () => {
+      pressAdd(NETWORKS.PUBLIC);
+
+      expect(
+        mockPresentedModalProps.get("SecurityDetailBottomSheet")?.accessible,
+      ).toBe(false);
     });
   });
 });

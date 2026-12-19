@@ -186,6 +186,10 @@ export interface BlendSupplyPosition {
    * so the plain-supply bucket alone would read zero.
    */
   totalTokens: string;
+  /** The collateral part of `totalTokens`, in raw units. */
+  collateralTokens: string;
+  /** The plain-supply part of `totalTokens`, in raw units. */
+  plainSupplyTokens: string;
   /** Null when the token has no fresh price: unknown, not zero. */
   usdValue: number | null;
   /** Supply interest rate, without emissions; null when unavailable. */

@@ -1,4 +1,7 @@
 import BigNumber from "bignumber.js";
+import { logger } from "config/logger";
+import { PricedBalance } from "config/types";
+import { calculateSpendableAmount } from "helpers/balances";
 
 /**
  * Pure CTA state machine for the deposit amount screen. Precedence matters:
@@ -54,12 +57,13 @@ export const needsXlmForFee = ({
 /**
  * How much XLM a deposit is short of its network fee, or "0" if it fits.
  *
- * A Blend `submit` is dominated by its resource fee — ~0.0546 XLM against the
- * live pool, roughly 5,000x the inclusion fee — and that figure is only known
- * once simulation returns. Rather than hold a guessed buffer back from the
- * balance (which locks XLM the user may well want to deposit), the deposit
- * screen offers the whole spendable balance and checks the *measured* fee
- * here, after simulation and before the review sheet.
+ * A Blend `submit` is dominated by its resource fee — up to about 0.063 XLM
+ * measured, the 15% instruction margin included, roughly 6,000x the inclusion
+ * fee — and that figure is only known once simulation returns. Rather than
+ * hold a guessed buffer back from the balance (which locks XLM the user may
+ * well want to deposit), the deposit screen offers the whole spendable
+ * balance and checks the *measured* fee here, after simulation and before the
+ * review sheet.
  *
  * `spendableXlm` is expected to come from `calculateSpendableAmount`, which
  * already nets out the base reserve and the inclusion fee, so only the
@@ -88,18 +92,19 @@ export const getXlmFeeShortfall = ({
 };
 
 /**
- * Fallback fee fed to `getXlmFeeShortfall` when simulation did not report a
- * measured resource fee (`sorobanResourceFeeXlm === null` — the backend
- * omitted or returned an unparsable `minResourceFee`).
+ * Fallback fee fed to `getXlmFeeShortfall` when the builder store holds no
+ * resource fee (`sorobanResourceFeeXlm === null`). A successful Blend build
+ * always stores the margined fee its prepared transaction declares, so null
+ * only means the build hasn't run yet.
  *
  * `null` means UNKNOWN, not zero. Feeding "0" in that case would make
  * `getXlmFeeShortfall` report "0" any time `amount <= spendableXlm` — which,
  * given the CTA's own `isAmountTooHigh` guard, is every single time it would
  * be called — silently disabling the shortfall check entirely rather than
  * skipping it visibly. This floor is a stand-in fee, not a stand-in "no fee":
- * it sits comfortably above the ~0.0546 XLM resource fee measured against the
- * live pool, so an unreported fee still gets caught here instead of passing
- * through undetected.
+ * it sits comfortably above the largest Blend resource fee measured (about
+ * 0.063 XLM with the 15% margin), so an unreported fee still gets caught here
+ * instead of passing through undetected.
  *
  * This is NOT the removed Max-deposit buffer come back. That buffer applied
  * unconditionally and reduced the amount Max/the percentage buttons offered.
@@ -108,6 +113,69 @@ export const getXlmFeeShortfall = ({
  * enterable.
  */
 export const UNKNOWN_RESOURCE_FEE_FLOOR_XLM = "0.1";
+
+/**
+ * The XLM left to pay an Earn transaction's fees with at inclusion fee `fee`:
+ * the spendable balance, net of the reserve and that fee. No XLM balance at
+ * all can't cover any fee.
+ */
+export const getSpendableXlm = ({
+  xlmBalance,
+  subentryCount,
+  fee,
+}: {
+  xlmBalance: PricedBalance | undefined;
+  subentryCount: number;
+  fee: string;
+}): BigNumber =>
+  xlmBalance
+    ? calculateSpendableAmount({
+        balance: xlmBalance,
+        subentryCount,
+        transactionFee: fee,
+      })
+    : new BigNumber(0);
+
+/**
+ * How much XLM a built Earn transaction is short of its fees, or "0", by
+ * `getXlmFeeShortfall`. `resourceFeeXlm` is the builder store's
+ * `sorobanResourceFeeXlm`: the margined resource fee the prepared
+ * transaction declares, never a pre-simulation guess.
+ *
+ * It's null only while no build has stored a fee: the fee is UNKNOWN, not
+ * zero. For an XLM deposit the amount is already within the spendable XLM
+ * (the CTA's own guard), so feeding "0" would make the check report "0" in
+ * every case that reaches it: silently disabling it rather than skipping it
+ * visibly, and letting a transaction sign and only fail at submission. It
+ * falls back to `UNKNOWN_RESOURCE_FEE_FLOOR_XLM` instead, and logs the gap.
+ *
+ * @param p.amount The XLM the transaction itself takes from the balance: an
+ *   XLM deposit's amount, else "0".
+ * @param p.logSource The screen, for the log.
+ */
+export const getBuiltXlmFeeShortfall = ({
+  spendableXlm,
+  amount,
+  resourceFeeXlm,
+  logSource,
+}: {
+  spendableXlm: string;
+  amount: string;
+  resourceFeeXlm: string | null;
+  logSource: string;
+}): string => {
+  if (resourceFeeXlm === null) {
+    logger.warn(
+      logSource,
+      "sorobanResourceFeeXlm is null after a successful simulation; falling back to the unknown-fee floor for the shortfall check",
+    );
+  }
+  return getXlmFeeShortfall({
+    spendableXlm,
+    amount,
+    resourceFee: resourceFeeXlm ?? UNKNOWN_RESOURCE_FEE_FLOOR_XLM,
+  });
+};
 
 /**
  * Does a failed simulation read as "this account cannot cover the transfer"?

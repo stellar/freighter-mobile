@@ -58,6 +58,8 @@ import {
   trackSendCollectibleSuccess,
   trackEarnDepositSuccess,
   trackEarnDepositFail,
+  trackEarnWithdrawSuccess,
+  trackEarnWithdrawFail,
 } from "services/analytics/transactions";
 import {
   adoptWalletUserId,
@@ -130,9 +132,11 @@ export interface AnalyticsInstance {
   readonly trackTokenChartRangeChanged: typeof trackTokenChartRangeChanged;
   readonly trackTokenChartBrushed: typeof trackTokenChartBrushed;
 
-  // Earn (Blend deposit) analytics
+  // Earn (Blend deposit and withdrawal) analytics
   readonly trackEarnDepositSuccess: typeof trackEarnDepositSuccess;
   readonly trackEarnDepositFail: typeof trackEarnDepositFail;
+  readonly trackEarnWithdrawSuccess: typeof trackEarnWithdrawSuccess;
+  readonly trackEarnWithdrawFail: typeof trackEarnWithdrawFail;
 
   // Discover analytics
   readonly trackDiscoverProtocolOpened: typeof trackDiscoverProtocolOpened;
@@ -214,6 +218,8 @@ export const analytics: AnalyticsInstance = {
   trackTokenChartBrushed,
   trackEarnDepositSuccess,
   trackEarnDepositFail,
+  trackEarnWithdrawSuccess,
+  trackEarnWithdrawFail,
   trackDiscoverProtocolOpened,
   trackDiscoverProtocolDetailsViewed,
   trackDiscoverProtocolOpenedFromDetails,
