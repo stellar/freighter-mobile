@@ -671,7 +671,7 @@
     "pasteFromClipboard": "Paste from clipboard",
     "addToken": "Add token",
     "removeToken": "Remove token",
-    "disclaimer": "Allow token to be displayed in your wallet. This does not add the token to your account.",
+    "disclaimer": "Allow token to be displayed and used with this wallet address.",
     "removeDisclaimer": "Remove token from being displayed and used with this wallet address",
     "confirmTrust": "Only confirm if you trust this token",
     "maliciousToken": "This token was flagged as malicious",
