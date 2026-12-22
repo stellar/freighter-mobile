@@ -74,9 +74,11 @@ export default [
       "import/order": [
         "error",
         {
+          // React Native has no Node builtins: "buffer" and "crypto" are npm
+          // polyfills (rn-nodeify), so they sort with the other packages, as
+          // Prettier's import sorting puts them.
           groups: [
-            "builtin",
-            "external",
+            ["builtin", "external"],
             "internal",
             "parent",
             "sibling",
@@ -118,8 +120,10 @@ export default [
       "no-restricted-exports": "off",
 
       // Add these rules to match Prettier config and make sure we use double quotes
-      quotes: ["error", "double"],
-      "@typescript-eslint/quotes": ["error", "double"],
+      // avoidEscape: Prettier keeps single quotes around a string that holds
+      // double quotes, rather than escape them.
+      quotes: ["error", "double", { avoidEscape: true }],
+      "@typescript-eslint/quotes": ["error", "double", { avoidEscape: true }],
 
       "no-param-reassign": [
         "error",

@@ -1,6 +1,7 @@
 // "helpers/*" is remapped by jest.config.js's moduleNameMapper to
 // __mocks__/helpers/*, which has no entry for linkedText - import the real
 // module directly to get the actual implementation under test.
+// eslint-disable-next-line @fnando/consistent-import/consistent-import
 import { parseLinkedText } from "../../src/helpers/linkedText";
 
 describe("parseLinkedText", () => {
@@ -12,9 +13,7 @@ describe("parseLinkedText", () => {
 
   it("parses a markdown-style link", () => {
     expect(
-      parseLinkedText(
-        "See the [incident update](https://example.com/x) now.",
-      ),
+      parseLinkedText("See the [incident update](https://example.com/x) now."),
     ).toEqual([
       { text: "See the " },
       { text: "incident update", url: "https://example.com/x" },
@@ -40,9 +39,7 @@ describe("parseLinkedText", () => {
 
   it("handles multiple links in the same string", () => {
     expect(
-      parseLinkedText(
-        "First https://a.com then [second](https://b.com) link.",
-      ),
+      parseLinkedText("First https://a.com then [second](https://b.com) link."),
     ).toEqual([
       { text: "First " },
       { text: "https://a.com", url: "https://a.com" },
