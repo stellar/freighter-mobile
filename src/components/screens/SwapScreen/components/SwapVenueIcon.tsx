@@ -19,7 +19,9 @@ export const SwapVenueIcon: React.FC<SwapVenueIconProps> = ({
   ringColor,
 }) => {
   const { themeColors } = useColors();
-  const [failed, setFailed] = useState(false);
+  // The URL that failed, not a flag: a later quote can carry a different one.
+  const [failedUrl, setFailedUrl] = useState<string>();
+  const failed = failedUrl !== undefined && failedUrl === venue.iconUrl;
   const dimension = pxValue(size);
   const ring = ringColor ? pxValue(2) : 0;
   const containerStyle = {
@@ -52,13 +54,13 @@ export const SwapVenueIcon: React.FC<SwapVenueIconProps> = ({
           uri={venue.iconUrl}
           width={dimension}
           height={dimension}
-          onError={() => setFailed(true)}
+          onError={() => setFailedUrl(venue.iconUrl)}
         />
       ) : (
         <Image
           source={venue.iconSource ?? { uri: venue.iconUrl }}
           style={{ width: dimension, height: dimension }}
-          onError={() => setFailed(true)}
+          onError={() => setFailedUrl(venue.iconUrl)}
         />
       )}
     </View>
