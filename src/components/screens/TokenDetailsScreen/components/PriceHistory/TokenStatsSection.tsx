@@ -1,10 +1,12 @@
 import BigNumber from "bignumber.js";
 import { List, ListItemProps } from "components/List";
+import { formatCompactUsd } from "components/screens/EarnScreen/helpers/formatPoolStats";
 import { makeDetailRow } from "components/screens/TokenDetailsScreen/components/PriceHistory/detailRow";
 import { Text } from "components/sds/Typography";
 import { NETWORKS } from "config/constants";
 import { TokenIdentifier } from "config/types";
 import { usePriceHistoryStore, useTokenStatsEntry } from "ducks/priceHistory";
+import { formatPriceHistoryLabel } from "helpers/priceHistoryChart";
 import useAppTranslation from "hooks/useAppTranslation";
 import usePriceHistoryEnabled from "hooks/usePriceHistoryEnabled";
 import React, { useEffect } from "react";
@@ -58,6 +60,81 @@ const TokenStatsSection: React.FC<TokenStatsSectionProps> = ({
   }
 
   const rows: ListItemProps[] = [];
+  const { data } = entry;
+  // Only an exact "global" is the plain label; unknown future scopes must not
+  // claim to be global.
+  const isGlobal = data.marketCapScope === "global";
+
+  if (data.marketCap !== undefined) {
+    rows.push(
+      makeDetailRow(
+        t(
+          isGlobal
+            ? "priceHistory.tokenStats.marketCap"
+            : "priceHistory.tokenStats.marketCapOnStellar",
+        ),
+        formatCompactUsd(data.marketCap),
+      ),
+    );
+  }
+
+  if (data.fullyDilutedValuation !== undefined) {
+    rows.push(
+      makeDetailRow(
+        t(
+          isGlobal
+            ? "priceHistory.tokenStats.fullyDilutedValue"
+            : "priceHistory.tokenStats.fullyDilutedValueOnStellar",
+        ),
+        formatCompactUsd(data.fullyDilutedValuation),
+      ),
+    );
+  }
+
+  if (data.dailyVolume !== undefined) {
+    rows.push(
+      makeDetailRow(
+        t("priceHistory.tokenStats.dailyVolume"),
+        formatCompactUsd(data.dailyVolume),
+      ),
+    );
+  }
+
+  if (data.weeklyVolume !== undefined) {
+    rows.push(
+      makeDetailRow(
+        t("priceHistory.tokenStats.weeklyVolume"),
+        formatCompactUsd(data.weeklyVolume),
+      ),
+    );
+  }
+
+  // The chart formatter, not the spot-price fiat one: that shows sub-cent
+  // prices as $0.00. Its 8-decimal cap can still round a real price to
+  // zero, and that row is omitted rather than shown as $0.
+  let hasAllTimeRow = false;
+  const allTimeHigh =
+    data.allTimeHigh === undefined
+      ? undefined
+      : formatPriceHistoryLabel(String(data.allTimeHigh));
+  const allTimeLow =
+    data.allTimeLow === undefined
+      ? undefined
+      : formatPriceHistoryLabel(String(data.allTimeLow));
+
+  if (allTimeHigh !== undefined && /[1-9]/.test(allTimeHigh)) {
+    hasAllTimeRow = true;
+    rows.push(
+      makeDetailRow(t("priceHistory.tokenStats.allTimeHigh"), allTimeHigh),
+    );
+  }
+
+  if (allTimeLow !== undefined && /[1-9]/.test(allTimeLow)) {
+    hasAllTimeRow = true;
+    rows.push(
+      makeDetailRow(t("priceHistory.tokenStats.allTimeLow"), allTimeLow),
+    );
+  }
 
   if (entry.data.supplyOnStellar !== undefined) {
     rows.push(
@@ -88,6 +165,11 @@ const TokenStatsSection: React.FC<TokenStatsSectionProps> = ({
         {t("priceHistory.tokenStats.title")}
       </Text>
       <List variant="secondary" items={rows} />
+      {hasAllTimeRow && (
+        <Text sm secondary testID="token-stats-ath-note">
+          {t("priceHistory.tokenStats.allTimeNote")}
+        </Text>
+      )}
     </View>
   );
 };

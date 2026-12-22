@@ -304,6 +304,14 @@ export interface TokenStats {
   token: string;
   supplyOnStellar?: string;
   holders?: number;
+  marketCap?: number;
+  fullyDilutedValuation?: number;
+  /** Typed `string`, not a union: a value from a newer backend must still type-check. */
+  marketCapScope?: string;
+  dailyVolume?: number;
+  weeklyVolume?: number;
+  allTimeHigh?: number;
+  allTimeLow?: number;
 }
 
 export interface TokenStatsResponse {

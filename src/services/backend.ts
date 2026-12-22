@@ -886,6 +886,26 @@ const assertDrawableSeries = (data: TokenPriceHistory) => {
   }
 };
 
+/** Whether each numeric stats field must be strictly positive (else `>= 0`). */
+const STAT_MUST_BE_POSITIVE: Record<
+  Exclude<
+    {
+      [K in keyof TokenStats]-?: TokenStats[K] extends number | undefined
+        ? K
+        : never;
+    }[keyof TokenStats],
+    "holders"
+  >,
+  boolean
+> = {
+  marketCap: true,
+  fullyDilutedValuation: true,
+  allTimeHigh: true,
+  allTimeLow: true,
+  dailyVolume: false,
+  weeklyVolume: false,
+};
+
 /**
  * Absent fields are the contract; present ones must be numeric, or the card
  * renders a literal "NaN" row (BigNumber.DEBUG is unset, so nothing throws).
@@ -907,6 +927,22 @@ const assertTokenStats = (data: TokenStats) => {
     // down, so a fractional 1.9 would render as a plausible "1".
     throw new Error(`token stats: malformed holders (${String(data.holders)})`);
   }
+  (
+    Object.entries(STAT_MUST_BE_POSITIVE) as [
+      keyof typeof STAT_MUST_BE_POSITIVE,
+      boolean,
+    ][]
+  ).forEach(([field, mustBePositive]) => {
+    const value = data?.[field];
+    if (value === undefined) return;
+    if (
+      typeof value !== "number" ||
+      !Number.isFinite(value) ||
+      (mustBePositive ? value <= 0 : value < 0)
+    ) {
+      throw new Error(`token stats: malformed ${field} (${String(value)})`);
+    }
+  });
 };
 
 /**
@@ -951,9 +987,9 @@ export interface FetchTokenStatsParams {
 }
 
 /**
- * Fetches the Token Stats payload (supply on Stellar / holders) from the v2
- * backend. Fields the backend cannot source are absent from the payload
- * entirely — render only the rows present.
+ * Fetches the Token Stats payload from the v2 backend; assertTokenStats
+ * validates its numeric fields. Fields the backend cannot source are
+ * absent from the payload entirely — render only the rows present.
  *
  * @param params Token to fetch and the active network
  * @returns Promise resolving to the stats payload

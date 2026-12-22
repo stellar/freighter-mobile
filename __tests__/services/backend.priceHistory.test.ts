@@ -378,6 +378,68 @@ describe("fetchTokenStats", () => {
     ).rejects.toThrow(expected);
   });
 
+  const NUMERIC_FIELDS = [
+    "marketCap",
+    "fullyDilutedValuation",
+    "dailyVolume",
+    "weeklyVolume",
+    "allTimeHigh",
+    "allTimeLow",
+  ] as const;
+  const STRICTLY_POSITIVE = [
+    "marketCap",
+    "fullyDilutedValuation",
+    "allTimeHigh",
+    "allTimeLow",
+  ];
+
+  const fetchWith = (extra: Record<string, unknown>) => {
+    mockV2Get.mockResolvedValue({
+      data: { data: { token: "native", ...extra } },
+    });
+    return fetchTokenStats({ tokenId: "native", network: NETWORKS.PUBLIC });
+  };
+
+  describe.each(NUMERIC_FIELDS)("expanded field %s", (field) => {
+    it.each([
+      ["a string", "abc"],
+      ["null", null],
+      ["negative", -1],
+      ["NaN", NaN],
+      ["Infinity", Infinity],
+    ])("rejects %s", async (_label, value) => {
+      await expect(fetchWith({ [field]: value })).rejects.toThrow(
+        `token stats: malformed ${field}`,
+      );
+    });
+
+    it("accepts a positive value", async () => {
+      await expect(fetchWith({ [field]: 5 })).resolves.toMatchObject({
+        [field]: 5,
+      });
+    });
+
+    if (STRICTLY_POSITIVE.includes(field)) {
+      it("rejects 0", async () => {
+        await expect(fetchWith({ [field]: 0 })).rejects.toThrow(
+          `token stats: malformed ${field}`,
+        );
+      });
+    } else {
+      it("accepts 0", async () => {
+        await expect(fetchWith({ [field]: 0 })).resolves.toMatchObject({
+          [field]: 0,
+        });
+      });
+    }
+  });
+
+  it("keeps an unknown marketCapScope instead of rejecting it", async () => {
+    await expect(
+      fetchWith({ marketCap: 5, marketCapScope: "chain" }),
+    ).resolves.toMatchObject({ marketCapScope: "chain" });
+  });
+
   it("returns the stats payload", async () => {
     const result = await fetchTokenStats({
       tokenId: "native",
