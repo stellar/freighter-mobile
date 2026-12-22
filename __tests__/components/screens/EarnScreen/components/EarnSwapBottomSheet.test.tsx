@@ -5,6 +5,14 @@ import { renderWithProviders } from "helpers/testUtils";
 import { UseTokenFiatConverterResult } from "hooks/useTokenFiatConverter";
 import React from "react";
 
+// The OS reduced-motion query resolves after these synchronous tests end, an
+// update outside act. Motion plays no part here, so the hook stays on its
+// starting value (motion reduced), the one these tests always rendered with.
+jest.mock("hooks/useIsReduceMotionEnabled", () => ({
+  __esModule: true,
+  default: () => true,
+}));
+
 jest.mock("providers/ToastProvider", () => ({
   ToastProvider: ({ children }: { children: React.ReactNode }) => children,
   useToast: () => ({ showToast: jest.fn(), dismissToast: jest.fn() }),
