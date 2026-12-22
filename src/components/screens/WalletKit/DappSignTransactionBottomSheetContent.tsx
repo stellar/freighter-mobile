@@ -1,6 +1,11 @@
 import Blockaid from "@blockaid/client";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
+import { PinnedSlot, PinnedSlots } from "components/BottomSheetPinnedSlots";
 import { List } from "components/List";
+import {
+  StateChangesRequestType,
+  StateChangesSection,
+} from "components/StateChanges/StateChangesSection";
 import {
   SignTransactionDetailsButton,
   SignTransactionDetailsSheet,
@@ -18,11 +23,12 @@ import { Text } from "components/sds/Typography";
 import { AnalyticsEvent } from "config/analyticsConfig";
 import { NATIVE_TOKEN_CODE, NetworkDetails } from "config/constants";
 import { ActiveAccount } from "ducks/auth";
-import { WalletKitSessionRequest } from "ducks/walletKit";
+import { StellarSignXDRParams, WalletKitSessionRequest } from "ducks/walletKit";
 import { formatTokenForDisplay } from "helpers/formatAmount";
 import { useTransactionBalanceListItems } from "hooks/blockaid/useTransactionBalanceListItems";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
+import { useSignSheetStateChanges } from "hooks/useSignSheetStateChanges";
 import React, { useMemo, useRef } from "react";
 import { View } from "react-native";
 
@@ -48,6 +54,10 @@ interface DappSignTransactionBottomSheetContentProps {
   isUndisplayable?: boolean;
   /** Called when the transaction details throw while rendering. */
   onDetailsRenderError?: () => void;
+  /** Set when the sheet scrolls, to pin the header and the buttons. */
+  pinnedSlots?: PinnedSlots;
+  /** Reports whether the request's state changes are still loading. */
+  onStateChangesLoadingChange?: (isLoading: boolean) => void;
 }
 
 const formatFeeAmount = (feeXlm?: string | number) => {
@@ -94,6 +104,8 @@ export const DappSignTransactionBottomSheetContent: React.FC<
   onBannerPress,
   isUndisplayable,
   onDetailsRenderError,
+  pinnedSlots,
+  onStateChangesLoadingChange,
 }) => {
   const { themeColors } = useColors();
   const { t } = useAppTranslation();
@@ -101,8 +113,23 @@ export const DappSignTransactionBottomSheetContent: React.FC<
 
   const memoValue = signTransactionDetails?.summary.memo?.value;
 
+  const transactionXdr = (
+    requestEvent?.params?.request?.params as StellarSignXDRParams | undefined
+  )?.xdr;
+  const {
+    stateChanges,
+    hasStateChanges,
+    isConfirmBlocked,
+    hasWarningsInSection,
+  } = useSignSheetStateChanges({
+    transactionXdr: isUndisplayable ? undefined : transactionXdr,
+    accountAddress: account?.publicKey,
+    network: networkDetails.network,
+    onStateChangesLoadingChange,
+  });
+
   const transactionBalanceListItems = useTransactionBalanceListItems(
-    transactionScanResult,
+    hasStateChanges ? undefined : transactionScanResult,
     signTransactionDetails,
     account?.publicKey,
   );
@@ -110,10 +137,10 @@ export const DappSignTransactionBottomSheetContent: React.FC<
   const accountList = useMemo(
     () => [
       {
-        icon: (
+        icon: hasStateChanges ? undefined : (
           <Icon.Wallet01 size={16} color={themeColors.foreground.primary} />
         ),
-        title: t("wallet"),
+        title: hasStateChanges ? t("stateChanges.account") : t("wallet"),
         trailingContent: (
           <View className="flex-row items-center gap-2">
             <Avatar
@@ -129,7 +156,9 @@ export const DappSignTransactionBottomSheetContent: React.FC<
         titleColor: themeColors.text.secondary,
       },
       {
-        icon: <Icon.Globe02 size={16} color={themeColors.foreground.primary} />,
+        icon: hasStateChanges ? undefined : (
+          <Icon.Globe02 size={16} color={themeColors.foreground.primary} />
+        ),
         title: t("network"),
         trailingContent: (
           <Text md primary>
@@ -141,7 +170,7 @@ export const DappSignTransactionBottomSheetContent: React.FC<
       ...(isMemoMissing || memoValue
         ? [
             {
-              icon: (
+              icon: hasStateChanges ? undefined : (
                 <Icon.Annotation
                   size={16}
                   color={themeColors.foreground.primary}
@@ -176,7 +205,9 @@ export const DappSignTransactionBottomSheetContent: React.FC<
           ]
         : []),
       {
-        icon: <Icon.Route size={16} color={themeColors.foreground.primary} />,
+        icon: hasStateChanges ? undefined : (
+          <Icon.Route size={16} color={themeColors.foreground.primary} />
+        ),
         title: t("transactionAmountScreen.details.fee"),
         trailingContent: (
           <View className="flex-row items-center gap-2">
@@ -196,6 +227,7 @@ export const DappSignTransactionBottomSheetContent: React.FC<
       signTransactionDetails?.summary.feeXlm,
       isMemoMissing,
       memoValue,
+      hasStateChanges,
     ],
   );
 
@@ -207,11 +239,17 @@ export const DappSignTransactionBottomSheetContent: React.FC<
     <View className="flex-row items-center gap-[12px] w-full">
       <App size="lg" appName={dAppName} favicon={dAppFavicon} />
       <View className="ml-2">
-        <Text md primary testID="sign-transaction-title">
+        <Text
+          md
+          xl={hasStateChanges}
+          semiBold={hasStateChanges}
+          primary
+          testID="sign-transaction-title"
+        >
           {t("dappRequestBottomSheetContent.confirmTransaction")}
         </Text>
         {dAppDomain && (
-          <Text sm secondary>
+          <Text sm medium={hasStateChanges} secondary>
             {dAppDomain}
           </Text>
         )}
@@ -237,33 +275,52 @@ export const DappSignTransactionBottomSheetContent: React.FC<
           header={headerRow}
           onCancelRequest={onCancelRequest}
           isSigning={isSigning}
+          pinnedSlots={pinnedSlots}
         />
         {detailsSheet}
       </>
     );
   }
 
+  const banners = (
+    <DappRequestBanners
+      isMemoMissing={isMemoMissing}
+      onBannerPress={onBannerPress}
+      isMalicious={isMalicious}
+      isSuspicious={isSuspicious}
+      isExpectedToFail={isExpectedToFail}
+      isUnableToScan={isUnableToScan}
+      securityWarningAction={securityWarningAction}
+    />
+  );
+
   return (
     <>
       <View
         key="request"
-        className="flex-1 justify-center mt-2 gap-[16px]"
+        className={`flex-1 justify-center gap-[16px] ${
+          pinnedSlots ? "" : "mt-2"
+        }`}
         testID="dapp-request-bottom-sheet"
       >
-        {headerRow}
+        <PinnedSlot slots={pinnedSlots} name="header">
+          {headerRow}
 
-        <DappRequestBanners
-          isMemoMissing={isMemoMissing}
-          onBannerPress={onBannerPress}
-          isMalicious={isMalicious}
-          isSuspicious={isSuspicious}
-          isExpectedToFail={isExpectedToFail}
-          isUnableToScan={isUnableToScan}
-          securityWarningAction={securityWarningAction}
-        />
+          {!hasWarningsInSection && banners}
+        </PinnedSlot>
 
         <View className="gap-[12px]">
-          <List variant="secondary" items={transactionBalanceListItems} />
+          {hasStateChanges ? (
+            <StateChangesSection
+              state={stateChanges.state}
+              groups={stateChanges.groups}
+              requestType={StateChangesRequestType.TRANSACTION}
+              network={networkDetails.network}
+              banners={hasWarningsInSection ? banners : undefined}
+            />
+          ) : (
+            <List variant="secondary" items={transactionBalanceListItems} />
+          )}
           <List variant="secondary" items={accountList} />
           {signTransactionDetails && (
             <SignTransactionDetailsButton
@@ -272,28 +329,31 @@ export const DappSignTransactionBottomSheetContent: React.FC<
           )}
         </View>
 
-        {!isMalicious &&
-          !isSuspicious &&
-          !isExpectedToFail &&
-          !isUnableToScan && (
-            <Text sm secondary textAlign="center">
-              {t("blockaid.security.site.confirmTrust")}
-            </Text>
-          )}
+        <PinnedSlot slots={pinnedSlots} name="footer">
+          {!isMalicious &&
+            !isSuspicious &&
+            !isExpectedToFail &&
+            !isUnableToScan && (
+              <Text sm secondary textAlign="center">
+                {t("blockaid.security.site.confirmTrust")}
+              </Text>
+            )}
 
-        <View className="w-full">
-          <DappRequestButtons
-            isMalicious={isMalicious}
-            isSuspicious={isSuspicious}
-            isExpectedToFail={isExpectedToFail}
-            isUnableToScan={isUnableToScan}
-            isSigning={isSigning}
-            isValidatingMemo={isValidatingMemo}
-            isMemoMissing={isMemoMissing}
-            onCancelRequest={onCancelRequest}
-            onConfirm={onConfirm}
-          />
-        </View>
+          <View className="w-full">
+            <DappRequestButtons
+              isMalicious={isMalicious}
+              isSuspicious={isSuspicious}
+              isExpectedToFail={isExpectedToFail}
+              isUnableToScan={isUnableToScan}
+              isSigning={isSigning}
+              isValidatingMemo={isValidatingMemo}
+              isMemoMissing={isMemoMissing}
+              isConfirmDisabled={isConfirmBlocked}
+              onCancelRequest={onCancelRequest}
+              onConfirm={onConfirm}
+            />
+          </View>
+        </PinnedSlot>
       </View>
       {detailsSheet}
     </>

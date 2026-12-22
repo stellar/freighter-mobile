@@ -1,3 +1,4 @@
+import { PinnedSlot, PinnedSlots } from "components/BottomSheetPinnedSlots";
 import {
   UnreadableTransactionNotice,
   UnreadableTransactionNoticeVariant,
@@ -25,6 +26,8 @@ interface DappRequestUnreadableContentProps {
    * transaction wording.
    */
   variant?: UnreadableTransactionNoticeVariant;
+  /** Set when the sheet scrolls, to pin the header and the button. */
+  pinnedSlots?: PinnedSlots;
 }
 
 /**
@@ -40,30 +43,36 @@ interface DappRequestUnreadableContentProps {
  */
 export const DappRequestUnreadableContent: React.FC<
   DappRequestUnreadableContentProps
-> = ({ header, onCancelRequest, isSigning, variant }) => {
+> = ({ header, onCancelRequest, isSigning, variant, pinnedSlots }) => {
   const { t } = useAppTranslation();
 
   return (
     <View
-      className="flex-1 justify-center mt-2 gap-[16px]"
+      className={`flex-1 justify-center gap-[16px] ${
+        pinnedSlots ? "" : "mt-2"
+      }`}
       testID="dapp-request-bottom-sheet"
     >
-      {header}
+      <PinnedSlot slots={pinnedSlots} name="header">
+        {header}
+      </PinnedSlot>
 
       <UnreadableTransactionNotice variant={variant} />
 
-      <View className="w-full">
-        <Button
-          tertiary
-          xl
-          isFullWidth
-          onPress={onCancelRequest}
-          disabled={isSigning}
-          testID="dapp-request-cancel-button"
-        >
-          {t("common.cancel")}
-        </Button>
-      </View>
+      <PinnedSlot slots={pinnedSlots} name="footer">
+        <View className="w-full">
+          <Button
+            tertiary
+            xl
+            isFullWidth
+            onPress={onCancelRequest}
+            disabled={isSigning}
+            testID="dapp-request-cancel-button"
+          >
+            {t("common.cancel")}
+          </Button>
+        </View>
+      </PinnedSlot>
     </View>
   );
 };

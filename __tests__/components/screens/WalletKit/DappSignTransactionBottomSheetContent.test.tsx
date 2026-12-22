@@ -173,18 +173,14 @@ describe("DappSignTransactionBottomSheetContent", () => {
 
     // The banner's onPress opens the Blockaid sheet, which offers to confirm
     // anyway.
-    expect(
-      queryByText("dappConnectionBottomSheetContent.maliciousFlag"),
-    ).toBeNull();
+    expect(queryByText("blockaid.security.transaction.malicious")).toBeNull();
     expect(queryByTestId("dapp-request-buttons")).toBeNull();
   });
 
   it("shows the Blockaid banner on a flagged request it can display", () => {
     const { getByTestId, getByText } = renderSheet({ isMalicious: true });
 
-    expect(
-      getByText("dappConnectionBottomSheetContent.maliciousFlag"),
-    ).toBeTruthy();
+    expect(getByText("blockaid.security.transaction.malicious")).toBeTruthy();
     expect(getByTestId("dapp-request-buttons")).toBeTruthy();
   });
 
@@ -194,9 +190,7 @@ describe("DappSignTransactionBottomSheetContent", () => {
     expect(
       getByText("blockaid.security.transaction.expectedToFail"),
     ).toBeTruthy();
-    expect(
-      queryByText("dappConnectionBottomSheetContent.suspiciousFlag"),
-    ).toBeNull();
+    expect(queryByText("blockaid.security.transaction.suspicious")).toBeNull();
     expect(queryByText("blockaid.security.site.confirmTrust")).toBeNull();
   });
 
