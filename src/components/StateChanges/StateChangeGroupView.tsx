@@ -42,7 +42,11 @@ const ValueView: React.FC<{ value: StateChangeValue; network: NETWORKS }> = ({
           {value.text}
         </Text>
         {value.token && (
-          <StateChangeTokenIcon token={value.token} network={network} />
+          <StateChangeTokenIcon
+            token={value.token}
+            network={network}
+            legitimacy={value.legitimacy}
+          />
         )}
       </View>
       {!!value.secondary && (

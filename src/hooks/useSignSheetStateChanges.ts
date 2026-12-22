@@ -75,6 +75,9 @@ export const useSignSheetStateChanges = ({
   return {
     stateChanges,
     hasStateChanges,
+    /** The request allows calls the simulation did not use. */
+    hasCallsNotPreviewed:
+      hasStateChanges && stateChanges.callsNotPreviewed.length > 0,
     isConfirmBlocked,
     hasWarningsInSection,
   };

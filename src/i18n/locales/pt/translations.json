@@ -1681,7 +1681,23 @@
     "balanceAuthorized": "Saldo autorizado",
     "balanceUnauthorized": "Saldo não autorizado",
     "account": "Conta",
+    "callNotPreviewed": "1 chamada não pré-visualizada",
+    "callsNotPreviewed": "{{count}} chamadas não pré-visualizadas",
+    "unexpectedAuthorization": "Autorização inesperada",
     "confirmAuthorization": "Confirmar autorização",
-    "authorizationDetails": "Detalhes da autorização"
+    "authorizationDetails": "Detalhes da autorização",
+    "notPreviewed": {
+      "title": "Não pré-visualizadas",
+      "description": "Estas chamadas não foram usadas na simulação, mas ainda podem ser executadas se você confirmar.",
+      "token": "Token",
+      "amount": "Quantia",
+      "from": "De",
+      "to": "Para",
+      "owner": "Proprietário",
+      "expiryLedger": "Ledger de expiração",
+      "contract": "Contrato",
+      "contractCreation": "Criação de contrato",
+      "unknownCall": "Chamada desconhecida"
+    }
   }
 }

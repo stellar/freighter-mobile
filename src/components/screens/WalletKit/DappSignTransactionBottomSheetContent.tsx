@@ -3,6 +3,10 @@ import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { PinnedSlot, PinnedSlots } from "components/BottomSheetPinnedSlots";
 import { List } from "components/List";
 import {
+  CallsNotPreviewedBanner,
+  CallsNotPreviewedSheet,
+} from "components/StateChanges/CallsNotPreviewed";
+import {
   StateChangesRequestType,
   StateChangesSection,
 } from "components/StateChanges/StateChangesSection";
@@ -110,6 +114,7 @@ export const DappSignTransactionBottomSheetContent: React.FC<
   const { themeColors } = useColors();
   const { t } = useAppTranslation();
   const detailsSheetModalRef = useRef<BottomSheetModal>(null);
+  const callsNotPreviewedModalRef = useRef<BottomSheetModal>(null);
 
   const memoValue = signTransactionDetails?.summary.memo?.value;
 
@@ -119,6 +124,7 @@ export const DappSignTransactionBottomSheetContent: React.FC<
   const {
     stateChanges,
     hasStateChanges,
+    hasCallsNotPreviewed,
     isConfirmBlocked,
     hasWarningsInSection,
   } = useSignSheetStateChanges({
@@ -246,7 +252,9 @@ export const DappSignTransactionBottomSheetContent: React.FC<
           primary
           testID="sign-transaction-title"
         >
-          {t("dappRequestBottomSheetContent.confirmTransaction")}
+          {hasCallsNotPreviewed
+            ? t("stateChanges.unexpectedAuthorization")
+            : t("dappRequestBottomSheetContent.confirmTransaction")}
         </Text>
         {dAppDomain && (
           <Text sm medium={hasStateChanges} secondary>
@@ -294,6 +302,14 @@ export const DappSignTransactionBottomSheetContent: React.FC<
     />
   );
 
+  const callsNotPreviewedSheet = hasCallsNotPreviewed ? (
+    <CallsNotPreviewedSheet
+      key="calls-not-previewed-sheet"
+      modalRef={callsNotPreviewedModalRef}
+      calls={stateChanges.callsNotPreviewed}
+    />
+  ) : null;
+
   return (
     <>
       <View
@@ -307,6 +323,12 @@ export const DappSignTransactionBottomSheetContent: React.FC<
           {headerRow}
 
           {!hasWarningsInSection && banners}
+          {hasCallsNotPreviewed && (
+            <CallsNotPreviewedBanner
+              count={stateChanges.callsNotPreviewed.length}
+              onPress={() => callsNotPreviewedModalRef.current?.present()}
+            />
+          )}
         </PinnedSlot>
 
         <View className="gap-[12px]">
@@ -349,6 +371,7 @@ export const DappSignTransactionBottomSheetContent: React.FC<
               isValidatingMemo={isValidatingMemo}
               isMemoMissing={isMemoMissing}
               isConfirmDisabled={isConfirmBlocked}
+              isConfirmDestructive={hasCallsNotPreviewed}
               onCancelRequest={onCancelRequest}
               onConfirm={onConfirm}
             />
@@ -356,6 +379,7 @@ export const DappSignTransactionBottomSheetContent: React.FC<
         </PinnedSlot>
       </View>
       {detailsSheet}
+      {callsNotPreviewedSheet}
     </>
   );
 };
