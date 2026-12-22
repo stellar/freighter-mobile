@@ -8,6 +8,7 @@ import { logger } from "config/logger";
 import { BalanceMap } from "config/types";
 import { useAuthenticationStore } from "ducks/auth";
 import { useBalancesStore } from "ducks/balances";
+import { isDeviceDisconnected } from "ducks/networkInfo";
 import {
   getIsDustPayment,
   getIsPayment,
@@ -318,6 +319,12 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
 
     // Start polling after initial interval
     pollingIntervalId = setInterval(() => {
+      // Nothing to fetch without a connection, like Home's polls. A failed
+      // reachability probe doesn't stop the poll.
+      if (isDeviceDisconnected()) {
+        return;
+      }
+
       get().fetchAccountHistory({
         ...params,
         isBackgroundRefresh: true,

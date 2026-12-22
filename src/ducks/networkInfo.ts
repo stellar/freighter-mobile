@@ -36,3 +36,11 @@ export const useNetworkStore = create<NetworkState>((set) => ({
           : null,
     })),
 }));
+
+/**
+ * Whether the device has no connection at all. Unlike `isOffline`, a failed
+ * internet-reachability probe on a working connection doesn't count, so
+ * background polls keep running on networks that block the probe.
+ */
+export const isDeviceDisconnected = () =>
+  useNetworkStore.getState().isConnected === false;

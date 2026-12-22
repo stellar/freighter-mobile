@@ -89,13 +89,12 @@ const INITIAL_REMOTE_CONFIG_STATE =
         // every network; Amplitude flips this on to roll out v2 balances
         // without a release.
         use_balances_v2: false,
-        // OFF until Amplitude turns Earn on, dev included, while the Blend
-        // backend is not deployed to production.
-        earn_deposit: false,
-        // Positions too: it reads the same backend.
-        positions_enabled: false,
-        // And a position's Withdraw.
-        earn_withdraw: false,
+        // TEMP: ON in dev builds while the Home total is in review, so
+        // preview builds show Positions in the total. All three go back OFF
+        // (Amplitude turns Earn on, dev included) before it merges.
+        earn_deposit: true,
+        positions_enabled: true,
+        earn_withdraw: true,
         required_app_version: currentAppVersion,
         latest_app_version: currentAppVersion,
         app_update_banner_text: {

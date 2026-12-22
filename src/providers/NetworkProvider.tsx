@@ -1,5 +1,4 @@
 import NetInfo from "@react-native-community/netinfo";
-import { OfflineMessage } from "components/OfflineMessage";
 import { useNetworkStore } from "ducks/networkInfo";
 import { debug } from "helpers/debug";
 import React, { useEffect } from "react";
@@ -48,10 +47,5 @@ export const NetworkProvider = ({ children }: Props) => {
     );
   }, [isOffline, isConnected, isInternetReachable]);
 
-  return (
-    <>
-      {isOffline && <OfflineMessage />}
-      {children}
-    </>
-  );
+  return children;
 };

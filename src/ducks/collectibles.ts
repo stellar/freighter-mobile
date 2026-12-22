@@ -70,6 +70,10 @@ export interface Collection {
   count: number;
 }
 
+/** The account and network a collectibles fetch belongs to. */
+export const collectiblesKeyFor = (publicKey: string, network: string) =>
+  `${publicKey}:${network}`;
+
 /**
  * State interface for the collectibles Zustand store
  * @interface CollectiblesState
@@ -79,8 +83,15 @@ interface CollectiblesState {
   collections: Collection[];
   /** Loading state indicator */
   isLoading: boolean;
-  /** Error message if fetch fails */
+  /**
+   * Error message if a fetch fails. Set only while nothing ever loaded for
+   * `fetchedKey`: a failed refresh keeps the collections and no error.
+   */
   error: string | null;
+  /** The account and network the state above belongs to */
+  fetchedKey: string | null;
+  /** A fetch has succeeded at least once for `fetchedKey` */
+  hasLoaded: boolean;
   /** Function to fetch collectibles from API */
   fetchCollectibles: (params: {
     publicKey: string;
@@ -129,6 +140,18 @@ interface CollectiblesState {
     tokenId: string;
   }) => Promise<void>;
 }
+
+/**
+ * A read is running with nothing loaded yet for this account and network
+ * (`key`). Only then does the collectibles grid show its spinner, and Home's
+ * Add collectible button stand down with it. A read over loaded collections
+ * (Home's pull to refresh, the grid's own, adding or removing a collectible)
+ * updates them in place, and a failed one keeps them.
+ */
+export const isLoadingFirstCollectibles = (
+  state: Pick<CollectiblesState, "isLoading" | "hasLoaded" | "fetchedKey">,
+  key: string,
+): boolean => state.isLoading && !(state.hasLoaded && state.fetchedKey === key);
 
 /*
 // Dummy data to test the collectibles UI
@@ -307,19 +330,23 @@ export const useCollectiblesStore = create<CollectiblesState>((set, get) => ({
   collections: [],
   isLoading: false,
   error: null,
+  fetchedKey: null,
+  hasLoaded: false,
 
   /**
    * Fetches collectibles from the API and updates the store
    *
    * Retrieves collectibles from local storage contracts and fetches their metadata
    * from the backend API. Filters out error collections and only includes collectibles
-   * owned by the specified public key.
+   * owned by the specified public key. Switching account or network first
+   * resets `collections`, `error` and `hasLoaded`, and a result for a key that
+   * is no longer active is dropped. A failure sets `error` only while nothing
+   * has loaded for the key; a refresh that fails keeps what it showed.
    *
    * @param {Object} params - Parameters for fetching collectibles
    * @param {string} params.publicKey - The public key of the account to fetch collectibles for
    * @param {string} params.network - The network to query (mainnet/testnet)
    * @returns {Promise<void>} Promise that resolves when fetch completes
-   * @throws {Error} When API request fails or data transformation fails
    *
    * @example
    * ```ts
@@ -336,7 +363,22 @@ export const useCollectiblesStore = create<CollectiblesState>((set, get) => ({
     publicKey: string;
     network: string;
   }) => {
+    const key = collectiblesKeyFor(publicKey, network);
+    // Another account or network starts from a clean slate, so the previous
+    // one's collections and error can't pass for this one's.
+    if (get().fetchedKey !== key) {
+      set({
+        fetchedKey: key,
+        collections: [],
+        hasLoaded: false,
+        error: null,
+      });
+    }
     set({ isLoading: true });
+
+    // A fetch for another account or network started since this one: its
+    // result belongs to the old key, so it writes nothing.
+    const isStale = () => get().fetchedKey !== key;
 
     try {
       // Retrieve collectible contracts from local storage
@@ -344,12 +386,14 @@ export const useCollectiblesStore = create<CollectiblesState>((set, get) => ({
         network,
         publicKey,
       });
+      if (isStale()) return;
 
       // Retrieve hidden collectibles contracts from local storage
       const hiddenCollectiblesContracts = await retrieveHiddenCollectibles({
         network,
         publicKey,
       });
+      if (isStale()) return;
 
       // Transform local storage data to API format
       const contracts = collectiblesContracts.map((contract) => ({
@@ -363,6 +407,7 @@ export const useCollectiblesStore = create<CollectiblesState>((set, get) => ({
         contracts,
         network,
       });
+      if (isStale()) return;
 
       // Filter collections that are an error
       const errorCollections = collections.filter(
@@ -470,19 +515,24 @@ export const useCollectiblesStore = create<CollectiblesState>((set, get) => ({
         ownedCollections,
         hiddenCollectiblesContracts,
       );
+      if (isStale()) return;
 
       // Set the transformed collections
       set({
         collections: transformedCollections,
         isLoading: false,
         error: null,
+        hasLoaded: true,
       });
     } catch (error) {
+      if (isStale()) return;
+
+      const message =
+        error instanceof Error ? error.message : "Failed to fetch collectibles";
       set({
-        error:
-          error instanceof Error
-            ? error.message
-            : "Failed to fetch collectibles",
+        // A failed refresh keeps the last good collections and shows no error;
+        // only a first load that failed has one to show.
+        error: get().hasLoaded ? null : message,
         isLoading: false,
       });
     }
@@ -523,7 +573,7 @@ export const useCollectiblesStore = create<CollectiblesState>((set, get) => ({
     contractId: string;
     tokenId: string;
   }) => {
-    set({ isLoading: true, error: null });
+    set({ isLoading: true });
 
     try {
       // Fetch the single collectible from the API
@@ -586,15 +636,11 @@ export const useCollectiblesStore = create<CollectiblesState>((set, get) => ({
       // Re-fetch collections to include the new collectible
       await get().fetchCollectibles({ publicKey, network });
 
-      set({ isLoading: false, error: null });
+      set({ isLoading: false });
     } catch (error) {
-      set({
-        error:
-          error instanceof Error
-            ? error.message
-            : t("collectibles.errors.failedToAdd"),
-        isLoading: false,
-      });
+      // `error` means only "the list failed to load", which Home shows as a
+      // panel; this failure reaches the caller through the throw.
+      set({ isLoading: false });
 
       throw error;
     }
@@ -635,7 +681,7 @@ export const useCollectiblesStore = create<CollectiblesState>((set, get) => ({
     contractId: string;
     tokenId: string;
   }) => {
-    set({ isLoading: true, error: null });
+    set({ isLoading: true });
 
     try {
       // Remove the collectible from local storage
@@ -649,15 +695,11 @@ export const useCollectiblesStore = create<CollectiblesState>((set, get) => ({
       // Re-fetch collections to reflect the removal
       await get().fetchCollectibles({ publicKey, network });
 
-      set({ isLoading: false, error: null });
+      set({ isLoading: false });
     } catch (error) {
-      set({
-        error:
-          error instanceof Error
-            ? error.message
-            : t("collectibles.errors.failedToRemove"),
-        isLoading: false,
-      });
+      // As in addCollectible, a failed removal doesn't touch `error`.
+      logger.error("removeCollectible", "Error removing collectible:", error);
+      set({ isLoading: false });
     }
   },
 

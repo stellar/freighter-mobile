@@ -16,7 +16,13 @@ import {
   PoolFrozenSheet,
   usePoolFrozenSheet,
 } from "components/screens/EarnScreen/components/PoolFrozenBottomSheet";
+import {
+  BalanceInfoSheet,
+  useBalanceInfoSheet,
+} from "components/screens/HomeScreen/BalanceInfoBottomSheet";
 import ConnectedApps from "components/screens/HomeScreen/ConnectedApps";
+import { HomeOfflineNotice } from "components/screens/HomeScreen/HomeOfflineNotice";
+import { HomeTotal } from "components/screens/HomeScreen/HomeTotal";
 import ManageAccounts from "components/screens/HomeScreen/ManageAccounts";
 import { PositionsTab } from "components/screens/PositionsScreen/components/PositionsTab";
 import { useEarnPool } from "components/screens/PositionsScreen/hooks/useCatalogPool";
@@ -33,7 +39,6 @@ import {
   usePositionsRefresh,
 } from "components/screens/PositionsScreen/hooks/usePositionsRefresh";
 import Icon from "components/sds/Icon";
-import { Display, DISPLAY_SIZES } from "components/sds/Typography";
 import { BlendPoolPosition } from "config/blendTypes";
 import { NATIVE_TOKEN_CODE } from "config/constants";
 import {
@@ -49,17 +54,19 @@ import {
 import { TokenTypeWithCustomToken } from "config/types";
 import { useAccountsFiatTotalsStore } from "ducks/accountsFiatTotals";
 import { useAuthenticationStore } from "ducks/auth";
-import { useBalancesStore } from "ducks/balances";
-import { useCollectiblesStore } from "ducks/collectibles";
+import { balancesKeyFor, useBalancesStore } from "ducks/balances";
+import {
+  collectiblesKeyFor,
+  isLoadingFirstCollectibles,
+  useCollectiblesStore,
+} from "ducks/collectibles";
 import { EarnSource } from "ducks/earn";
 import { TabType, useHomeTabsStore } from "ducks/homeTabs";
 import { usePositionsStore } from "ducks/positions";
-import { usePricesStore } from "ducks/prices";
 import { useRemoteConfigStore } from "ducks/remoteConfig";
 import { useWalletKitStore } from "ducks/walletKit";
 import { isNativeAssetId } from "helpers/assetIdentity";
 import { getTokenType } from "helpers/balances";
-import { fsValue } from "helpers/dimensions";
 import { isContractId } from "helpers/soroban";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
@@ -67,7 +74,13 @@ import { useFilteredCollectibles } from "hooks/useFilteredCollectibles";
 import { useFloatingTabBarClearance } from "hooks/useFloatingTabBarClearance";
 import useGetActiveAccount from "hooks/useGetActiveAccount";
 import { useHomeHeaders } from "hooks/useHomeHeaders";
+import {
+  useHomeTabErrors,
+  useTrackHomeTabErrorShown,
+} from "hooks/useHomeTabErrors";
+import { useRefreshOnReconnect } from "hooks/useRefreshOnReconnect";
 import { useScrollUnderHeader } from "hooks/useScrollUnderHeader";
+import { useSyncAccountsFiatTotals } from "hooks/useSyncAccountsFiatTotals";
 import { useTotalBalance } from "hooks/useTotalBalance";
 import { useWarmUpAccountsFiatTotals } from "hooks/useWarmUpAccountsFiatTotals";
 import React, {
@@ -78,22 +91,12 @@ import React, {
   useRef,
   useState,
 } from "react";
-import {
-  ActivityIndicator,
-  View,
-  ScrollView,
-  RefreshControl,
-} from "react-native";
+import { View, ScrollView, RefreshControl } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   trackPositionsEmptyCtaSelected,
   trackPositionsPoolSelected,
 } from "services/analytics/positions";
-
-// Figma's Display/LG/600, which the fiat hero is set in: Inter SemiBold 48/56
-// (Typography's DISPLAY_SIZES.lg) with -4% letter spacing. React Native takes
-// the spacing in points, so it is a fraction of the font size.
-const DISPLAY_LG_LETTER_SPACING = -0.04;
 
 type HomeScreenProps = BottomTabScreenProps<
   MainTabStackParamList & RootStackParamList,
@@ -138,23 +141,28 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
 
     const { t } = useAppTranslation();
 
-    const { totalLabel, hasFiatTotal } = useTotalBalance();
-    const {
-      balances,
-      isFunded,
-      isLoading: isLoadingBalances,
-      fetchAccountBalances,
-    } = useBalancesStore();
+    const total = useTotalBalance();
+    // Home stays mounted under the tab navigator, so the active account's row
+    // in the manage-accounts sheet follows the total on every tab.
+    useSyncAccountsFiatTotals({
+      publicKey: account?.publicKey ?? "",
+      network,
+      total,
+    });
+    const { modalRef: balanceInfoRef, open: openBalanceInfo } =
+      useBalanceInfoSheet(total);
+    const { balances, isFunded, fetchAccountBalances } = useBalancesStore();
     const fetchCollectibles = useCollectiblesStore((s) => s.fetchCollectibles);
-    const isCollectiblesLoading = useCollectiblesStore((s) => s.isLoading);
-    const collectiblesError = useCollectiblesStore((s) => s.error);
+    const isCollectiblesSpinnerShown = useCollectiblesStore((s) =>
+      isLoadingFirstCollectibles(
+        s,
+        collectiblesKeyFor(account?.publicKey ?? "", network),
+      ),
+    );
+    const tabErrors = useHomeTabErrors();
     // Same source the grid renders from, so "empty" here means what the user
     // sees on that tab.
     const { visibleCollectibles } = useFilteredCollectibles();
-    // Covers the balances store's 3s price-timeout path: balances settle
-    // with an unpriced map while quotes are still in flight, so the hero
-    // must keep its spinner until the prices store finishes too.
-    const isPricesLoading = usePricesStore((state) => state.isLoading);
     const { fetchActiveSessions } = useWalletKitStore();
     const { swap_enabled: swapEnabled } = useRemoteConfigStore();
     const fetchAccountsFiatTotals = useAccountsFiatTotalsStore(
@@ -173,18 +181,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     );
 
     // The collectibles grid carries its own Add Collectible button, funded
-    // or not, wherever it shows no collectibles: in its empty card (Figma
-    // ?node-id=372-11772) and in its error view, which replaces the grid while
-    // a fetch fails, even over collectibles from an earlier fetch. Add
-    // collectible ends a grid with content instead, so the two are never on
-    // screen together. Holding a collectible needs no funded account, so a
+    // or not, in its empty card. Add collectible
+    // ends a grid with content instead, so the two are never on screen
+    // together. Holding a collectible needs no funded account, so a
     // grid with content can follow an unfunded tokens tab too.
-    // It also goes while collectibles load, a pull to refresh included: the
-    // grid then shows a spinner that fills the tab, which would push the
-    // button to the bottom of the screen.
+    // It also goes while the grid shows its spinner, which fills the tab and
+    // would push the button to the bottom of the screen: only while nothing
+    // has loaded yet for this account and network. A refresh over loaded
+    // collections, a pull to refresh included, keeps the grid and the button
+    // and updates them in place.
     const isCollectiblesGridEmpty = visibleCollectibles.length === 0;
     const showAddCollectibleButton =
-      !isCollectiblesLoading && !isCollectiblesGridEmpty && !collectiblesError;
+      !isCollectiblesSpinnerShown && !isCollectiblesGridEmpty;
 
     // Earn needs an allowlisted Blend pool on this network and the
     // `earn_deposit` flag (see `useIsEarnDepositAvailable`).
@@ -196,6 +204,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
       (state) => state.isInitialized,
     );
     const activeTab = useHomeTabsStore((state) => state.activeTab);
+    useTrackHomeTabErrorShown({
+      activeTab,
+      errors: tabErrors,
+      accountKey: balancesKeyFor(account?.publicKey ?? "", network),
+    });
     const setActiveTab = useHomeTabsStore((state) => state.setActiveTab);
     const fetchPositions = usePositionsStore((state) => state.fetchPositions);
     const fetchPools = usePositionsStore((state) => state.fetchPools);
@@ -434,22 +447,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
       walletConnectE2EHelperRef.current?.present();
     }, []);
 
-    const handleRefresh = useCallback(async () => {
-      if (!account?.publicKey) return;
+    // The reads behind Home's sections, shared by pull to refresh and the
+    // reconnect refresh. Collectibles are read only when asked for: a pull to
+    // refresh always does, a reconnect only while that tab is in error.
+    const refreshSections = useCallback(
+      (includeCollectibles: boolean) => {
+        if (!account?.publicKey) return Promise.resolve([]);
 
-      // throw it out of the loop for instant state update
-      setTimeout(() => setIsRefreshing(true));
-
-      try {
-        await Promise.all([
-          fetchAccountBalances({
-            publicKey: account.publicKey,
-            network,
-          }),
-          fetchCollectibles({
-            publicKey: account.publicKey,
-            network,
-          }),
+        return Promise.all([
+          fetchAccountBalances({ publicKey: account.publicKey, network }),
+          includeCollectibles
+            ? fetchCollectibles({ publicKey: account.publicKey, network })
+            : Promise.resolve(),
           arePositionsAvailable
             ? fetchPositions({ publicKey: account.publicKey, network })
             : Promise.resolve(),
@@ -459,6 +468,30 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
           areBlendCatalogsNeeded
             ? fetchEarnOptions(network)
             : Promise.resolve(),
+        ]);
+      },
+      [
+        account?.publicKey,
+        network,
+        fetchAccountBalances,
+        fetchCollectibles,
+        arePositionsAvailable,
+        fetchPositions,
+        areBlendCatalogsNeeded,
+        fetchPools,
+        fetchEarnOptions,
+      ],
+    );
+
+    const handleRefresh = useCallback(async () => {
+      if (!account?.publicKey) return;
+
+      // throw it out of the loop for instant state update
+      setTimeout(() => setIsRefreshing(true));
+
+      try {
+        await Promise.all([
+          refreshSections(true),
           // The liquidity of a frozen Earn pool, for its Restricted badge.
           refreshRestrictedPool(),
           Promise.resolve(fetchActiveSessions(account.publicKey, network)),
@@ -483,18 +516,23 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     }, [
       account?.publicKey,
       network,
-      fetchAccountBalances,
-      fetchCollectibles,
-      arePositionsAvailable,
-      fetchPositions,
-      areBlendCatalogsNeeded,
-      fetchPools,
-      fetchEarnOptions,
+      refreshSections,
       refreshRestrictedPool,
       fetchActiveSessions,
       fetchAccountsFiatTotals,
       allAccounts,
     ]);
+
+    // Home's polls pause while offline, so the sections are read once when the
+    // connection returns rather than waiting out the next interval. The same
+    // calls as a pull to refresh makes for them; the rest is left to its own
+    // schedule.
+    const refreshOnReconnect = useCallback(() => {
+      refreshSections(tabErrors.collectibles).catch(() => {
+        // The stores report their own failures.
+      });
+    }, [refreshSections, tabErrors.collectibles]);
+    useRefreshOnReconnect(refreshOnReconnect);
 
     return (
       <BaseLayout
@@ -531,44 +569,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
             paddingBottom: tabBarClearance,
           }}
         >
-          {/* Fixed at the Display lg line height so swapping between the
-              spinner and the total never shifts the layout below. Only the
+          <HomeOfflineNotice />
+
+          {/* HomeTotal keeps its box at the Display lg line height, so
+              swapping looks never shifts the layout below. Only the
               header's height pads it above: the bar's own bottom padding is
               the gap. */}
-          <View
-            className="w-full px-[16px] items-center justify-center"
-            style={{ height: fsValue(DISPLAY_SIZES.lg.lineHeight) }}
-          >
-            {(isLoadingBalances || isPricesLoading) && !hasFiatTotal ? (
-              // On a cold start the sum of an empty/unpriced map is a
-              // placeholder $0.00 — a spinner beats flashing a scary zero
-              // at the top of a funded wallet. Once a real total exists,
-              // later loads keep showing it (no spinner flicker per poll).
-              <ActivityIndicator
-                testID="home-fiat-total-spinner"
-                size="large"
-                color={themeColors.foreground.primary}
-              />
-            ) : (
-              // One line only: the box is fixed to it, so a long total that
-              // wrapped would spill onto the action tiles. It shrinks to fit
-              // instead, down to 60%.
-              <Display
-                lg
-                semiBold
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.6}
-                style={{
-                  letterSpacing:
-                    DISPLAY_LG_LETTER_SPACING *
-                    fsValue(DISPLAY_SIZES.lg.fontSize),
-                }}
-              >
-                {totalLabel}
-              </Display>
-            )}
-          </View>
+          <HomeTotal total={total} onInfoPress={openBalanceInfo} />
 
           {/* 24pt from the total above and from the tabs below (Figma
               662:9780); the tab row pads its own sides. */}
@@ -620,13 +627,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
             onAddCollectiblePress={handleAddCollectiblePress}
             // Adding a token creates a trustline, which needs XLM for the
             // reserve + fee — so its button is only useful once the account is
-            // funded.
+            // funded. The tabs also hide it while the list shows its spinner.
             onAddTokenPress={handleAddTokenPress}
             showAddTokenButton={isFunded}
-            // Stands down while the grid's empty card or error view carries
-            // its own button, so the two are never both on screen, and while
-            // the collectibles load.
+            // Stands down while the grid's empty card carries its own button,
+            // so the two are never both on screen, and while the grid shows
+            // its first-load spinner.
             showAddCollectibleButton={showAddCollectibleButton}
+            // A tab that never loaded shows its warning panel instead.
+            isTokensError={tabErrors.tokens}
+            isCollectiblesError={tabErrors.collectibles}
           />
         </ScrollView>
 
@@ -642,6 +652,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
           modalRef={frozenSheetRef}
           title={t("earnPoolFrozen.limited")}
         />
+        <BalanceInfoSheet modalRef={balanceInfoRef} reasons={total.reasons} />
 
         {/* WalletConnect E2E Helper - E2E Test Mode Only */}
         <WalletConnectE2EHelper ref={walletConnectE2EHelperRef} />

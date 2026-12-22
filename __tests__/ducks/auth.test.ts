@@ -27,7 +27,7 @@ import {
   SESSION_AUTH_VALID_TTL_MS,
   getActiveMnemonicPhrase,
 } from "ducks/auth";
-import { useBalancesStore } from "ducks/balances";
+import { invalidateBalancesFetches, useBalancesStore } from "ducks/balances";
 import { useCollectiblesStore } from "ducks/collectibles";
 import { useHistoryStore } from "ducks/history";
 import { TabType, useHomeTabsStore } from "ducks/homeTabs";
@@ -206,6 +206,7 @@ jest.mock("ducks/balances", () => ({
     })),
     setState: jest.fn(),
   },
+  invalidateBalancesFetches: jest.fn(),
 }));
 
 jest.mock("ducks/history", () => ({
@@ -2881,6 +2882,12 @@ describe("auth duck", () => {
       jest.clearAllMocks();
     });
 
+    it("should drop the balances reads still in flight", () => {
+      clearAccountData();
+
+      expect(invalidateBalancesFetches).toHaveBeenCalledTimes(1);
+    });
+
     it("should clear all balances store data", () => {
       // Call clearAccountData
       clearAccountData();
@@ -2897,6 +2904,8 @@ describe("auth duck", () => {
         subentryCount: 0,
         hiddenTokenIds: [],
         error: null,
+        loadedKey: null,
+        errorKey: null,
       });
     });
 
@@ -3083,6 +3092,8 @@ describe("auth duck", () => {
         collections: [],
         isLoading: false,
         error: null,
+        fetchedKey: null,
+        hasLoaded: false,
       });
     });
   });

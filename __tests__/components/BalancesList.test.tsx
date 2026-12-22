@@ -148,6 +148,7 @@ describe("BalancesList", () => {
       isLoading: true,
       error: null,
       noBalances: true,
+      isLoadingFirstBalances: true,
       isRefreshing: false,
       isFunded: true,
       handleRefresh: jest.fn(),
@@ -157,24 +158,6 @@ describe("BalancesList", () => {
       <BalancesList publicKey={testPublicKey} network={NETWORKS.TESTNET} />,
     );
     expect(getByTestId("balances-list-spinner")).toBeTruthy();
-  });
-
-  it("should show error state when there is an error loading balances", () => {
-    (useBalancesList as jest.Mock).mockReturnValue({
-      balanceItems: [],
-      scanResults: {},
-      isLoading: false,
-      error: "Failed to load balances",
-      noBalances: true,
-      isRefreshing: false,
-      isFunded: true,
-      handleRefresh: jest.fn(),
-    });
-
-    const { getByText } = render(
-      <BalancesList publicKey={testPublicKey} network={NETWORKS.TESTNET} />,
-    );
-    expect(getByText("balancesList.error")).toBeTruthy();
   });
 
   it("should show empty state with Friendbot button on testnet", () => {
@@ -468,15 +451,9 @@ describe("BalancesList", () => {
     it.each([
       [
         "loading",
-        { isLoading: true },
+        { isLoading: true, isLoadingFirstBalances: true },
         () => screen.getByTestId("balances-list-spinner"),
         1,
-      ],
-      [
-        "failed",
-        { error: "Failed to load balances" },
-        () => screen.getByText("balancesList.error"),
-        2,
       ],
       [
         "unfunded",

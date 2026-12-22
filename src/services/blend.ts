@@ -237,6 +237,42 @@ const suppliesNothing = (position: ApiPoolPosition) =>
 const BLEND_PROTOCOL = "blend";
 
 /**
+ * One account's entry of the positions endpoint: the Blend pools it supplies
+ * to, mapped, in the order the backend lists them. See `getBlendPositions`
+ * for what is left out.
+ */
+const mapAccountPositions = (
+  account: ApiAccountPositions | undefined,
+): BlendPoolPosition[] =>
+  (account?.positions || [])
+    .filter(
+      (position) =>
+        position.protocol === BLEND_PROTOCOL && !suppliesNothing(position),
+    )
+    .map(mapPoolPosition);
+
+const postPositions = async (
+  addresses: string[],
+  networkDetails: NetworkDetails,
+  caller: string,
+): Promise<ApiAccountPositions[]> => {
+  const { data } = await freighterBackendV2.post<{
+    data?: ApiAccountPositions[];
+  }>(
+    "/accounts/positions",
+    { addresses },
+    { params: { network: networkDetails.network } },
+  );
+
+  if (!data?.data) {
+    logger.warn(caller, "Missing data envelope");
+    throw new Error("Failed to fetch Blend positions");
+  }
+
+  return data.data;
+};
+
+/**
  * The account's positions in every Blend pool the indexer tracks, with their
  * supplied tokens, in the order the backend lists them. Deposits are offered
  * in the supported pool alone (`isEarnSupportedPool`), but what the account
@@ -253,31 +289,48 @@ export const getBlendPositions = async ({
   publicKey: string;
   networkDetails: NetworkDetails;
 }): Promise<BlendAccountPositions> => {
-  const { data } = await freighterBackendV2.post<{
-    data?: ApiAccountPositions[];
-  }>(
-    "/accounts/positions",
-    { addresses: [publicKey] },
-    { params: { network: networkDetails.network } },
+  const accounts = await postPositions(
+    [publicKey],
+    networkDetails,
+    "getBlendPositions",
   );
-
-  if (!data?.data) {
-    logger.warn("getBlendPositions", "Missing data envelope");
-    throw new Error("Failed to fetch Blend positions");
-  }
 
   // The endpoint is a batch: `data` holds one entry per requested address,
   // so unwrap the single one asked for.
-  const account = data.data[0];
+  const account = accounts[0];
   return {
     totalValueUsd: account?.total_value_usd ?? null,
-    positions: (account?.positions || [])
-      .filter(
-        (position) =>
-          position.protocol === BLEND_PROTOCOL && !suppliesNothing(position),
-      )
-      .map(mapPoolPosition),
+    positions: mapAccountPositions(account),
   };
+};
+
+/**
+ * Positions for up to 100 accounts in one request, keyed by address, with the
+ * same filters as `getBlendPositions`. An address the backend leaves out maps
+ * to an empty list.
+ */
+export const getBlendPositionsForAccounts = async ({
+  publicKeys,
+  networkDetails,
+}: {
+  publicKeys: string[];
+  networkDetails: NetworkDetails;
+}): Promise<Record<string, BlendPoolPosition[]>> => {
+  const accounts = await postPositions(
+    publicKeys,
+    networkDetails,
+    "getBlendPositionsForAccounts",
+  );
+  const byAddress = new Map(
+    accounts.map((account) => [account.address, account]),
+  );
+
+  return Object.fromEntries(
+    publicKeys.map((publicKey) => [
+      publicKey,
+      mapAccountPositions(byAddress.get(publicKey)),
+    ]),
+  );
 };
 
 /**

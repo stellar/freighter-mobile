@@ -28,7 +28,44 @@ import { fetchBalances } from "services/backend";
 import { dataStorage } from "services/storage/storageFactory";
 import { create } from "zustand";
 
-// Keep track of the polling interval ID
+/** The account and network a balances fetch belongs to. */
+export const balancesKeyFor = (publicKey: string, network: NETWORKS) =>
+  `${publicKey}:${network}`;
+
+/**
+ * A balances read is running with nothing listed and nothing loaded yet for
+ * this account and network (`key`), which is when the tokens list shows its
+ * spinner: the first load for an account (after unlock, or a switch to
+ * another account) until its balances are priced. Whatever must stand down
+ * with that spinner, like Home's Add token button, reads this too. A read
+ * over loaded balances (Home's pull to refresh, the poll) updates them in
+ * place, an unfunded account's empty ones included.
+ */
+export const isLoadingFirstBalances = (
+  state: Pick<BalancesState, "isLoading" | "pricedBalances" | "loadedKey">,
+  key: string,
+): boolean =>
+  state.isLoading &&
+  Object.keys(state.pricedBalances).length === 0 &&
+  state.loadedKey !== key;
+
+/**
+ * The account and network of the fetch started last, and a generation that
+ * changes only when that key does. A fetch from an earlier generation (an
+ * account or network switch since it started) writes nothing when it lands.
+ * Overlapping fetches for the same key all write, the last writer winning.
+ */
+let latestFetchKey: string | null = null;
+let fetchGeneration = 0;
+
+/**
+ * Makes every fetch still running write nothing when it lands, for when the
+ * store is cleared under them (an account switch, a new or imported account).
+ */
+export const invalidateBalancesFetches = () => {
+  latestFetchKey = null;
+  fetchGeneration += 1;
+};
 
 /**
  * Balances State Interface
@@ -43,9 +80,11 @@ import { create } from "zustand";
  * @property {boolean} isLoading - Indicates if balance data is currently being fetched
  * @property {boolean} isFunded - Whether the account is funded
  * @property {number} subentryCount - The number of subentries for the account
- * @property {string | null} error - Error message if fetch failed, null otherwise
+ * @property {string | null} error - Error message of a failed fetch, set only while nothing ever loaded for `errorKey`
  * @property {string | null} fetchedPublicKey - The public key the current balances snapshot was fetched for, null before the first fetch
  * @property {NETWORKS | null} fetchedNetwork - The network the current balances snapshot was fetched for, null before the first fetch
+ * @property {string | null} loadedKey - The account and network whose balances and (mainnet) prices have come back at least once
+ * @property {string | null} errorKey - The account and network `error` belongs to
  * @property {string[]} hiddenTokenIds - Balance identifiers the user hid for the fetched account and network
  * @property {Function} fetchAccountBalances - Function to fetch account balances from the backend
  * @property {Function} hideToken - Hides a token from the balances list and persists the choice
@@ -64,9 +103,17 @@ interface BalancesState {
    * everything else the backend returns on its own.
    */
   localOnlyTokenIds: string[];
+  /**
+   * Set only while nothing ever loaded for `errorKey`: a failed refresh keeps
+   * the last good balances on screen instead.
+   */
   error: string | null;
   fetchedPublicKey: string | null;
   fetchedNetwork: NETWORKS | null;
+  /** The account:network whose balances AND (mainnet) prices have come back at least once. */
+  loadedKey: string | null;
+  /** The account:network `error` belongs to; set only when nothing ever loaded for it. */
+  errorKey: string | null;
   /**
    * Balance identifiers the user hid. `balances` and `pricedBalances` still
    * hold them, so one source of truth feeds both the visible list and the
@@ -197,6 +244,8 @@ const getUpdatedPricedBalances = (
 /**
  * Fetches and processes priced balances with a timeout for price fetching
  *
+ * @param isStale - Whether a fetch for another account or network has
+ *   started since, so this one must not write
  * @returns The priced balances, and whether the price fetch succeeded. On a
  *   price error the balances keep their old prices, so only `pricesOk` tells
  *   the two cases apart.
@@ -206,6 +255,7 @@ const fetchPricedBalances = async (
   balances: BalanceMap,
   statePricedBalances: PricedBalanceMap,
   params: { publicKey: string; network: NETWORKS },
+  isStale: () => boolean,
 ): Promise<{ pricedBalances: PricedBalanceMap; pricesOk: boolean }> => {
   // Initialize pricedBalances with basic balance data
   const existingPricedBalances = getExistingPricedBalances(
@@ -233,7 +283,9 @@ const fetchPricedBalances = async (
     ]);
   } catch (error) {
     // If price fetch times out, set existing data and continue fetching
-    set({ pricedBalances: existingPricedBalances, isLoading: false });
+    if (!isStale()) {
+      set({ pricedBalances: existingPricedBalances, isLoading: false });
+    }
   }
 
   // Make sure to wait until the prices finishes fetching
@@ -354,15 +406,30 @@ export const useBalancesStore = create<BalancesState>((set, get) => ({
   error: null,
   fetchedPublicKey: null,
   fetchedNetwork: null,
+  loadedKey: null,
+  errorKey: null,
   hiddenTokenIds: [],
   fetchAccountBalances: async (params) => {
-    try {
-      // It can happen that the public key is not available yet during app initialization
-      // In this case, we should early return and wait for the public key to be available
-      // to prevent UI glitches due to balances fetching error
-      if (!params.publicKey) return;
+    // It can happen that the public key is not available yet during app initialization
+    // In this case, we should early return and wait for the public key to be available
+    // to prevent UI glitches due to balances fetching error
+    if (!params.publicKey) return;
 
-      set({ isLoading: true, error: null });
+    const key = balancesKeyFor(params.publicKey, params.network);
+    if (key !== latestFetchKey) {
+      latestFetchKey = key;
+      fetchGeneration += 1;
+    }
+    const generation = fetchGeneration;
+    const isStale = () => fetchGeneration !== generation;
+
+    try {
+      // A first load's error holds through its retries; another account's
+      // or network's goes.
+      set((state) => ({
+        isLoading: true,
+        ...(state.errorKey === key ? {} : { error: null, errorKey: null }),
+      }));
 
       const [customTokensContractsIds, hiddenTokenIds] = await Promise.all([
         retrieveCustomTokens({
@@ -374,6 +441,7 @@ export const useBalancesStore = create<BalancesState>((set, get) => ({
           publicKey: params.publicKey,
         }),
       ]);
+      if (isStale()) return;
 
       // Combine provided contract IDs with custom token contract IDs
       const allContractIds = [
@@ -396,6 +464,8 @@ export const useBalancesStore = create<BalancesState>((set, get) => ({
         useV2: useRemoteConfigStore.getState().use_balances_v2,
       });
 
+      if (isStale()) return;
+
       if (!balances) {
         throw new Error("No balances returned from API");
       }
@@ -407,6 +477,9 @@ export const useBalancesStore = create<BalancesState>((set, get) => ({
         subentryCount: subentryCount ?? 0,
         fetchedPublicKey: params.publicKey,
         fetchedNetwork: params.network,
+        // The raw fields now belong to this key, so another key's
+        // loaded mark must not sit over them.
+        ...(state.loadedKey === key ? {} : { loadedKey: null }),
         localOnlyTokenIds: localOnlyTokenIds ?? [],
         hiddenTokenIds: isSnapshotFor(state, params.publicKey, params.network)
           ? state.hiddenTokenIds
@@ -420,7 +493,9 @@ export const useBalancesStore = create<BalancesState>((set, get) => ({
         balances,
         statePricedBalances,
         params,
+        isStale,
       );
+      if (isStale()) return;
 
       const scanResult = extractScanResultsFromBalances(
         pricedBalances,
@@ -439,6 +514,8 @@ export const useBalancesStore = create<BalancesState>((set, get) => ({
         pricedBalances,
         isLoading: false,
         error: null,
+        loadedKey: key,
+        errorKey: null,
       });
 
       // account.funded detection. It reads only the data fetched above and
@@ -494,10 +571,14 @@ export const useBalancesStore = create<BalancesState>((set, get) => ({
         },
       );
 
-      set({
-        error: message,
-        isLoading: false,
-      });
+      if (isStale()) return;
+
+      // After a good load the last good balances stay, with no error.
+      set((state) =>
+        state.loadedKey === key
+          ? { isLoading: false }
+          : { isLoading: false, error: message, errorKey: key },
+      );
     }
   },
   /**

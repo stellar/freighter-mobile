@@ -8,6 +8,7 @@ import {
   getBlendEarnOptions,
   getBlendPools,
   getBlendPositions,
+  getBlendPositionsForAccounts,
   getBlendSuppliedTokens,
   readBlendReserve,
 } from "services/blend";
@@ -239,6 +240,71 @@ describe("getBlendSuppliedTokens", () => {
       { addresses: ["GABC"] },
       { params: { network: NETWORKS.PUBLIC } },
     );
+  });
+});
+
+describe("getBlendPositionsForAccounts", () => {
+  const pool = (id: string, overrides: Record<string, unknown> = {}) => ({
+    protocol: "blend",
+    id,
+    name: "Fixed v2.1",
+    net_usd: 10,
+    supplied_usd: 10,
+    net_apy: null,
+    blend: {
+      supply: [{ asset_id: USDC_SAC, total_tokens: "100" }],
+      borrow: [],
+    },
+    ...overrides,
+  });
+
+  it("posts once with every address and the network", async () => {
+    mockPost.mockResolvedValue({ data: { data: [] } });
+    await getBlendPositionsForAccounts({
+      publicKeys: ["GA", "GB"],
+      networkDetails,
+    });
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    expect(mockPost).toHaveBeenCalledWith(
+      "/accounts/positions",
+      { addresses: ["GA", "GB"] },
+      { params: { network: NETWORKS.PUBLIC } },
+    );
+  });
+
+  it("maps each entry by its address, with the same filters, and an omitted address to []", async () => {
+    mockPost.mockResolvedValue({
+      data: {
+        data: [
+          {
+            address: "GB",
+            positions: [
+              pool(POOL_ID),
+              pool(OTHER_POOL_ID, { protocol: "other" }),
+              pool("CEMPTY", { blend: { supply: [], borrow: [] } }),
+            ],
+          },
+          { address: "GA", positions: [] },
+        ],
+      },
+    });
+
+    const result = await getBlendPositionsForAccounts({
+      publicKeys: ["GA", "GB", "GC"],
+      networkDetails,
+    });
+
+    expect(Object.keys(result).sort()).toEqual(["GA", "GB", "GC"]);
+    expect(result.GA).toEqual([]);
+    expect(result.GC).toEqual([]);
+    expect(result.GB.map((position) => position.poolId)).toEqual([POOL_ID]);
+  });
+
+  it("rejects when the payload has no data envelope", async () => {
+    mockPost.mockResolvedValue({ data: {} });
+    await expect(
+      getBlendPositionsForAccounts({ publicKeys: ["GA"], networkDetails }),
+    ).rejects.toThrow("Failed to fetch Blend positions");
   });
 });
 

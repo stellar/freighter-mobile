@@ -231,6 +231,48 @@ const isCollectibleHidden = (
   );
 };
 
+const NON_NEGATIVE_INTEGER = /^\d+$/;
+
+/**
+ * Compares two token IDs for a stable display order. Non-negative integer IDs
+ * compare numerically (length, then lexicographically, so huge IDs work and
+ * "2" sorts before "10"); they come before non-numeric IDs, which fall back to
+ * code-unit order.
+ */
+export const compareTokenIds = (a: string, b: string): number => {
+  const aNumeric = NON_NEGATIVE_INTEGER.test(a);
+  const bNumeric = NON_NEGATIVE_INTEGER.test(b);
+
+  if (aNumeric && bNumeric) {
+    const aDigits = a.replace(/^0+(?=\d)/, "");
+    const bDigits = b.replace(/^0+(?=\d)/, "");
+    if (aDigits.length !== bDigits.length) {
+      return aDigits.length - bDigits.length;
+    }
+    if (aDigits !== bDigits) {
+      return aDigits < bDigits ? -1 : 1;
+    }
+    // Same value ("7" and "007"): the raw strings decide, so the order never
+    // depends on the order the backend returned them in.
+    if (a === b) {
+      return 0;
+    }
+    return a < b ? -1 : 1;
+  }
+  if (aNumeric) {
+    return -1;
+  }
+  if (bNumeric) {
+    return 1;
+  }
+  // Code-unit order, not localeCompare: it never ties two different IDs and
+  // doesn't depend on the locale, so both apps order them the same way.
+  if (a === b) {
+    return 0;
+  }
+  return a < b ? -1 : 1;
+};
+
 /**
  * Transforms backend collectibles collections to frontend Collection interface
  *
@@ -319,6 +361,10 @@ export const transformBackendCollections = async (
             }
           }),
         );
+
+        // The backend returns each collection's collectibles in the order its
+        // parallel token reads finish, so sort them for a stable display order
+        collectibles.sort((a, b) => compareTokenIds(a.tokenId, b.tokenId));
 
         return {
           collectionAddress: collection.address,

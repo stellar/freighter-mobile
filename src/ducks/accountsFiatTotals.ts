@@ -1,19 +1,28 @@
 import { BigNumber } from "bignumber.js";
-import { NETWORKS } from "config/constants";
+import { BlendPoolPosition } from "config/blendTypes";
+import { NETWORKS, mapNetworkToNetworkDetails } from "config/constants";
 import { logger } from "config/logger";
-import { BalanceMap, PricedBalanceMap, TokenPricesMap } from "config/types";
+import { BalanceMap, TokenPricesMap } from "config/types";
 import { usePricesStore } from "ducks/prices";
 import { useRemoteConfigStore } from "ducks/remoteConfig";
 import {
   getTokenIdentifier,
   getTokenIdentifiersFromBalances,
-  getTotalUsdLabel,
   omitHiddenBalances,
 } from "helpers/balances";
 import { getBalanceInWholeUnits } from "helpers/formatAmount";
 import { retrieveHiddenTokens } from "helpers/hiddenTokens";
+import {
+  HomeTotal,
+  HomeTotalPositionsPart,
+  getAccountTotalLabel,
+  getHomeTotal,
+  hasFailedReason,
+  isPositionsOffered,
+} from "helpers/homeTotal";
 import { isMainnet } from "helpers/networks";
 import { fetchBalances } from "services/backend";
+import { getBlendPositionsForAccounts } from "services/blend";
 import { create } from "zustand";
 
 /**
@@ -44,11 +53,8 @@ interface FetchAccountsFiatTotalsParams {
 interface SyncAccountFiatTotalParams {
   publicKey: string;
   network: NETWORKS;
-  pricedBalances: PricedBalanceMap;
-  /** Whether the active account is funded, from the balances store. */
-  isFunded: boolean;
-  /** Whether the active account's balances fetch failed. */
-  hasError: boolean;
+  /** The active account's total, as Home shows it (`useTotalBalance`). */
+  total: HomeTotal;
 }
 
 /**
@@ -56,9 +62,9 @@ interface SyncAccountFiatTotalParams {
  *
  * The label is the finished display string rather than a number, because the
  * choice between "$1,234.56", "$0.00" and "--" needs inputs (funded state,
- * whether anything priced, whether the fetch failed) that only the fetch cycle
- * holds — see {@link getTotalUsdLabel}. `hasError` is kept alongside so a
- * failed account is retried by the next trigger instead of being treated as
+ * whether anything priced, whether a read failed) that only the fetch cycle
+ * holds — see `getHomeTotal`. `hasError` is kept alongside so an account with
+ * a failed read is retried by the next trigger instead of being treated as
  * successfully fetched.
  */
 export interface AccountFiatTotal {
@@ -177,12 +183,23 @@ export const useAccountsFiatTotalsStore = create<AccountsFiatTotalsState>(
           // known zero. Filled in so the row never has to infer a missing
           // entry (and never shows "--" on a network that simply has no
           // prices).
-          const noFeedLabel = getTotalUsdLabel({
-            hasError: false,
-            hasPriceFeed: false,
-            isFunded: false,
-            hasPrices: false,
-          });
+          const noFeedLabel = getAccountTotalLabel(
+            getHomeTotal({
+              hasPriceFeed: false,
+              tokens: {
+                state: "loaded",
+                isFunded: false,
+                totalUsd: new BigNumber(0),
+                hasPrices: false,
+              },
+              positions: {
+                state: "not_offered",
+                positions: [],
+                isUpdating: false,
+              },
+              isPastWait: true,
+            }),
+          );
 
           set({
             lastNetwork: network,
@@ -245,7 +262,18 @@ export const useAccountsFiatTotalsStore = create<AccountsFiatTotalsState>(
 
         fetchGeneration += 1;
         const thisGeneration = fetchGeneration;
-        const useBalancesV2 = useRemoteConfigStore.getState().use_balances_v2;
+        const {
+          use_balances_v2: useBalancesV2,
+          isInitialized: isFlagsInitialized,
+          positions_enabled: positionsEnabled,
+        } = useRemoteConfigStore.getState();
+        // Read once per cycle, so the flags settling mid-cycle can't give
+        // one batch positions and the next none.
+        const shouldFetchPositions = isPositionsOffered({
+          network,
+          isInitialized: !!isFlagsInitialized,
+          positionsEnabled: !!positionsEnabled,
+        });
 
         // The prices store skips identifiers it already holds, so without an
         // occasional forced pass a quote fetched once would price totals for
@@ -270,6 +298,28 @@ export const useAccountsFiatTotalsStore = create<AccountsFiatTotalsState>(
               i,
               i + ACCOUNTS_FIAT_TOTALS_BATCH_SIZE,
             );
+
+            // One positions request covers the whole batch. Its failure is
+            // this batch's alone: the rows fall back to their tokens figure
+            // and the next trigger retries them.
+            // Resolves to undefined when positions aren't offered, and to null
+            // when the request failed.
+            const positionsRequest: Promise<
+              Record<string, BlendPoolPosition[]> | null | undefined
+            > = shouldFetchPositions
+              ? getBlendPositionsForAccounts({
+                  publicKeys: batch,
+                  networkDetails: mapNetworkToNetworkDetails(network),
+                }).catch((error) => {
+                  logger.warn(
+                    "fetchAccountsFiatTotals",
+                    "Failed to fetch positions for accounts",
+                    { publicKeys: batch, error },
+                  );
+
+                  return null;
+                })
+              : Promise.resolve(undefined);
 
             // eslint-disable-next-line no-await-in-loop
             const results = await Promise.all(
@@ -318,6 +368,10 @@ export const useAccountsFiatTotalsStore = create<AccountsFiatTotalsState>(
               }),
             );
 
+            // Started beside the balances reads, so it is normally in by now.
+            // eslint-disable-next-line no-await-in-loop
+            const positionsByKey = await positionsRequest;
+
             const tokens = [
               ...new Set(
                 results.flatMap(({ balances }) =>
@@ -359,25 +413,42 @@ export const useAccountsFiatTotalsStore = create<AccountsFiatTotalsState>(
             const prices = usePricesStore.getState().pricesByNetwork[network];
 
             // The label is decided here rather than in the row because this is
-            // the only place that knows all of it: whether the fetch failed,
+            // the only place that knows all of it: whether the reads failed,
             // whether the account is funded, and whether anything priced.
+            // Rows update once per batch, when every part has settled, so no
+            // wait applies (`isPastWait`).
             const batchTotals: Record<string, AccountFiatTotal> = {};
             results.forEach(({ publicKey, balances, isFunded }) => {
-              const hasError = balances === null;
               const { total, pricedCount } = balances
                 ? computeFiatTotal(balances, prices ?? {})
                 : { total: new BigNumber(0), pricedCount: 0 };
+              let positionsState: HomeTotalPositionsPart["state"] = "loaded";
+              if (positionsByKey === undefined) {
+                positionsState = "not_offered";
+              } else if (positionsByKey === null) {
+                positionsState = "failed";
+              }
+
+              const homeTotal = getHomeTotal({
+                // Past the guard above, so the network prices tokens.
+                hasPriceFeed: true,
+                tokens: {
+                  state: balances ? "loaded" : "failed",
+                  isFunded,
+                  totalUsd: total,
+                  hasPrices: pricedCount > 0,
+                },
+                positions: {
+                  state: positionsState,
+                  positions: positionsByKey?.[publicKey] ?? [],
+                  isUpdating: false,
+                },
+                isPastWait: true,
+              });
 
               batchTotals[publicKey] = {
-                label: getTotalUsdLabel({
-                  hasError,
-                  // Past the guard above, so the network prices tokens.
-                  hasPriceFeed: isMainnet(network),
-                  isFunded,
-                  hasPrices: pricedCount > 0,
-                  totalUsd: total,
-                }),
-                hasError,
+                label: getAccountTotalLabel(homeTotal),
+                hasError: hasFailedReason(homeTotal),
               };
             });
 
@@ -401,7 +472,8 @@ export const useAccountsFiatTotalsStore = create<AccountsFiatTotalsState>(
           // Per-account and price errors are already handled above; this is a
           // safety net so isLoading can't get stuck if something unexpected
           // throws mid-cycle. Warn (not error): the wallets-list totals are a
-          // nice-to-have, and rows degrade gracefully to zero totals.
+          // nice-to-have, and a row with no entry keeps its shimmer until its batch
+          // lands.
           logger.warn(
             "fetchAccountsFiatTotals",
             "Unexpected error during totals fetch cycle",
@@ -424,58 +496,37 @@ export const useAccountsFiatTotalsStore = create<AccountsFiatTotalsState>(
        * other rows refresh on the TTL'd triggers instead (sheet open,
        * pull-to-refresh, account switch).
        */
-      syncAccountFiatTotal: ({
-        publicKey,
-        network,
-        pricedBalances,
-        isFunded,
-        hasError,
-      }) => {
-        // Fiat totals are mainnet-only, and this gate is not redundant with
-        // the unpriced-balances one below: right after a switch to another
+      syncAccountFiatTotal: ({ publicKey, network, total }) => {
+        // Fiat totals are mainnet-only. Right after a switch to another
         // network, the balances store still briefly holds the previous
-        // mainnet data — real fiatTotal values included — until the refetch
-        // replaces it. Syncing in that window would write USD totals into a
-        // store that was just cleared for the new network.
+        // mainnet data until the refetch replaces it, so syncing in that
+        // window would write USD totals into a store that was just cleared
+        // for the new network.
         if (!isMainnet(network)) {
           return;
         }
 
-        const entries = Object.values(pricedBalances);
-        const hasPrices = entries.some((balance) => balance.fiatTotal != null);
-        // Distinguishes "quotes failed" from "quotes still in flight" — both
-        // leave the map unpriced, but only the former is a real "--".
-        const pricesError = usePricesStore.getState().error;
+        const current = get().fiatTotals[publicKey];
 
-        // A failed fetch and an unfunded account are both decided without
-        // prices, so they're written straight through. Everything else needs
-        // to guard against transient states:
-        if (!hasError && isFunded) {
-          // An empty map is indistinguishable from the transient cleared
-          // state during an account switch, and an unpriced map with no price
-          // error is just quotes that haven't landed yet — syncing either
-          // would replace a real label with a placeholder.
-          if (entries.length === 0 || (!hasPrices && !pricesError)) {
-            return;
-          }
+        // No figure yet while still loading (`loading`, or `partialLoading`
+        // with nothing countable): the row keeps shimmering rather than
+        // taking a placeholder. A `partialLoading` figure is part of the
+        // whole, so it only fills a row that has nothing yet: an account
+        // switch clears the balances while the old account is still active
+        // (its total drops to the positions alone), and positions trail a
+        // deposit, and neither may overwrite the row's last settled value.
+        if (
+          total.look === "loading" ||
+          (total.look === "partialLoading" &&
+            (total.totalUsd === null || current != null))
+        ) {
+          return;
         }
 
-        const total = entries.reduce(
-          (sum, balance) => sum.plus(balance.fiatTotal || 0),
-          new BigNumber(0),
-        );
-
-        // Same helper as the fetch cycle and the Home header, so the active
-        // account's row can't disagree with the balance shown above it.
-        const label = getTotalUsdLabel({
-          hasError,
-          hasPriceFeed: isMainnet(network),
-          isFunded,
-          hasPrices,
-          totalUsd: total,
-        });
-
-        const current = get().fiatTotals[publicKey];
+        // Same helper as the fetch cycle and the Home total, so the active
+        // account's row can't disagree with the figure shown above it.
+        const label = getAccountTotalLabel(total);
+        const hasError = hasFailedReason(total);
 
         if (current?.label === label && current.hasError === hasError) {
           return;
