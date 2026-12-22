@@ -61,7 +61,12 @@ import {
   trackEarnWithdrawSuccess,
   trackEarnWithdrawFail,
 } from "services/analytics/transactions";
-import { identifyUser } from "services/analytics/user";
+import {
+  adoptWalletUserId,
+  clearWalletUserId,
+  getIdentityGeneration,
+  identifyUser,
+} from "services/analytics/user";
 
 export interface AnalyticsInstance {
   // Core functions
@@ -71,6 +76,9 @@ export interface AnalyticsInstance {
   readonly setAttRequested: typeof setAttRequested;
   readonly setAnalyticsUserId: typeof setAnalyticsUserId;
   readonly identifyUser: typeof identifyUser;
+  readonly adoptWalletUserId: typeof adoptWalletUserId;
+  readonly clearWalletUserId: typeof clearWalletUserId;
+  readonly getIdentityGeneration: typeof getIdentityGeneration;
 
   // Authentication analytics
   readonly trackReAuthSuccess: typeof trackReAuthSuccess;
@@ -167,6 +175,9 @@ export const analytics: AnalyticsInstance = {
   setAttRequested,
   setAnalyticsUserId,
   identifyUser,
+  adoptWalletUserId,
+  clearWalletUserId,
+  getIdentityGeneration,
   trackReAuthSuccess,
   trackReAuthFail,
   trackSignedTransaction,

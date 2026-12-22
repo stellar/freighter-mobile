@@ -1,5 +1,6 @@
 import { renderHook, act } from "@testing-library/react-hooks";
 import { AUTH_STATUS } from "config/types";
+import { useAnalyticsStore } from "ducks/analytics";
 import { useAuthenticationStore } from "ducks/auth";
 import { useAnalyticsPermissions } from "hooks/useAnalyticsPermissions";
 import { reconcileAnalyticsUserId } from "services/analytics/reconcileUserId";
@@ -89,6 +90,52 @@ describe("useAnalyticsPermissions — auth-transition identity reconciliation", 
     });
 
     expect(mockReconcile).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+});
+
+describe("useAnalyticsPermissions — identify when analytics turns on or off", () => {
+  // `analytics` is globally mocked in jest.setup.js.
+  const { analytics } = jest.requireMock<{
+    analytics: { identifyUser: jest.Mock };
+  }>("services/analytics");
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useAuthenticationStore.setState({ authStatus: AUTH_STATUS.LOCKED });
+    useAnalyticsStore.setState({ isEnabled: false });
+  });
+
+  it("identifies again when analytics changes from off to on", async () => {
+    const { unmount } = renderHook(() => useAnalyticsPermissions());
+    await act(async () => {
+      await flushMicrotasks();
+    });
+    analytics.identifyUser.mockClear();
+
+    await act(async () => {
+      useAnalyticsStore.setState({ isEnabled: true });
+      await flushMicrotasks();
+    });
+
+    expect(analytics.identifyUser).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+
+  it("identifies again when analytics changes from on to off (clears the id)", async () => {
+    useAnalyticsStore.setState({ isEnabled: true });
+    const { unmount } = renderHook(() => useAnalyticsPermissions());
+    await act(async () => {
+      await flushMicrotasks();
+    });
+    analytics.identifyUser.mockClear();
+
+    await act(async () => {
+      useAnalyticsStore.setState({ isEnabled: false });
+      await flushMicrotasks();
+    });
+
+    expect(analytics.identifyUser).toHaveBeenCalledTimes(1);
     unmount();
   });
 });

@@ -19,13 +19,15 @@ import { useEffect } from "react";
  * ```
  */
 export const useSentryContext = (): void => {
-  const { isEnabled: analyticsEnabled } = useAnalyticsStore();
+  const { isEnabled: analyticsEnabled, userId } = useAnalyticsStore();
   const { account, authStatus } = useAuthenticationStore();
 
   useEffect(() => {
-    // Update Sentry context whenever analytics preferences change
+    // Update Sentry context whenever analytics preferences or the analytics
+    // user id change. identifyUser sets the user id asynchronously (after
+    // onboarding, after consent, or after a wipe).
     updateSentryContext();
-  }, [analyticsEnabled]);
+  }, [analyticsEnabled, userId]);
 
   useEffect(() => {
     // Update Sentry context whenever authentication state changes
