@@ -488,6 +488,14 @@ describe("token_chart throttling (per-occurrence event contracts)", () => {
     jest.advanceTimersByTime(THROTTLE_DELAY_MS + 1);
     expect(amplitudeMock.track).toHaveBeenCalledTimes(2);
   });
+
+  it("keeps both simulations that settle close together", () => {
+    track(AnalyticsEvent.STATE_CHANGES_SIMULATED, { result: "ready" });
+    jest.advanceTimersByTime(100);
+    track(AnalyticsEvent.STATE_CHANGES_SIMULATED, { result: "unavailable" });
+
+    expect(amplitudeMock.track).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("screen.viewed throttling (D1: cross-screen collapse regression)", () => {
