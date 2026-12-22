@@ -7,13 +7,16 @@ import { Button } from "components/sds/Button";
 import Icon from "components/sds/Icon";
 import { Text } from "components/sds/Typography";
 import { LoginType } from "config/constants";
+import { logger } from "config/logger";
 import { SETTINGS_ROUTES, SettingsStackParamList } from "config/routes";
-import { useAuthenticationStore } from "ducks/auth";
+import { getActiveMnemonicPhrase, useAuthenticationStore } from "ducks/auth";
 import { useLoginDataStore } from "ducks/loginData";
+import { hasRecoveryPhrase } from "helpers/hasRecoveryPhrase";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { View, ScrollView, StyleSheet } from "react-native";
+import { getSecretSources } from "services/auth/secretSources";
 
 type ShowRecoveryPhraseScreenProps = NativeStackScreenProps<
   SettingsStackParamList,
@@ -29,10 +32,6 @@ const styles = StyleSheet.create({
   scrollContent: { paddingHorizontal: FOCUS_RING_WIDTH },
 });
 
-interface KeyExtra {
-  mnemonicPhrase: string;
-}
-
 const ShowRecoveryPhraseScreen: React.FC<ShowRecoveryPhraseScreenProps> = ({
   navigation,
 }) => {
@@ -44,16 +43,43 @@ const ShowRecoveryPhraseScreen: React.FC<ShowRecoveryPhraseScreenProps> = ({
   const { getKeyFromKeyManager, signInMethod } = useAuthenticationStore();
   const { setMnemonicPhrase } = useLoginDataStore();
 
+  // Security hides the way here for a wallet with no phrase (one onboarded
+  // from a secret key); anything that still lands here goes back.
+  useEffect(() => {
+    let isActive = true;
+
+    getSecretSources()
+      .then((map) => {
+        if (isActive && !hasRecoveryPhrase(Object.values(map))) {
+          navigation.goBack();
+        }
+      })
+      .catch((sourcesError: unknown) => {
+        logger.error(
+          "ShowRecoveryPhraseScreen",
+          "Failed to read secret sources",
+          sourcesError,
+        );
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [navigation]);
+
   const showRecoveryPhraseAction = async (password: string) => {
     try {
-      const key = await getKeyFromKeyManager(password ?? localPassword);
-      const keyExtra = key.extra as KeyExtra;
+      // Verifies the password against the active keystore, then shows the
+      // phrase the session holds. The active keystore itself may carry none:
+      // a secret-key import is stamped with no phrase.
+      await getKeyFromKeyManager(password ?? localPassword);
+      const mnemonicPhrase = await getActiveMnemonicPhrase();
 
-      if (keyExtra?.mnemonicPhrase) {
-        setMnemonicPhrase(keyExtra.mnemonicPhrase);
+      if (mnemonicPhrase) {
+        setMnemonicPhrase(mnemonicPhrase);
         navigation.navigate(SETTINGS_ROUTES.YOUR_RECOVERY_PHRASE_SCREEN);
       } else {
-        throw new Error(t("authStore.error.noKeyPairFound"));
+        throw new Error(t("authStore.error.noRecoveryPhrase"));
       }
     } catch (err) {
       if (err instanceof Error) {
