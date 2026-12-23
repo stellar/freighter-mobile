@@ -32,9 +32,9 @@ const ACTION_GUARD_MS = 1000;
  * the expanded page. An action only navigates: it opens a web link, or one
  * of five wallet screens with a token preselected.
  *
- * A token the destination screen cannot use (one the account does not hold,
- * for Swap's source and for Send) is dropped, and the screen opens in its
- * default state.
+ * A token the destination screen cannot use (one the account does not hold
+ * or has hidden, for Swap's source and for Send) is dropped, and the screen
+ * opens in its default state.
  *
  * A screen opens only where Home would offer it, by the rule in
  * `getBannerActionAvailability`. The page draws such a button disabled or

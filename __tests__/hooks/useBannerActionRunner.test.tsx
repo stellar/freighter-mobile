@@ -45,6 +45,7 @@ describe("useBannerActionRunner", () => {
       isFunded: true,
       fetchedPublicKey: ACCOUNT,
       fetchedNetwork: NETWORKS.PUBLIC,
+      hiddenTokenIds: [],
     });
     useRemoteConfigStore.setState({
       discover_enabled: true,
@@ -143,6 +144,24 @@ describe("useBannerActionRunner", () => {
     });
   });
 
+  it("opens Swap from XLM when the source is hidden", () => {
+    useBalancesStore.setState({ hiddenTokenIds: [`USDC:${ISSUER}`] });
+
+    run({
+      type: "screen",
+      screen: "swap",
+      params: { from: `USDC:${ISSUER}` },
+    });
+
+    expect(navigation.navigate).toHaveBeenCalledWith("SwapStack", {
+      screen: "SwapAmountScreen",
+      params: expect.objectContaining({
+        tokenId: "XLM",
+        tokenSymbol: "XLM",
+      }),
+    });
+  });
+
   it("opens Send at the recipient with a held token chosen", () => {
     run({
       type: "screen",
@@ -170,6 +189,21 @@ describe("useBannerActionRunner", () => {
     expect(useTransactionSettingsStore.getState().selectedTokenId).toBe("");
     expect(navigation.navigate).toHaveBeenCalledTimes(2);
     expect(navigation.navigate).toHaveBeenLastCalledWith("SendPaymentStack", {
+      screen: "TransactionTokenScreen",
+    });
+  });
+
+  it("opens Send at the token picker when the token is hidden", () => {
+    useBalancesStore.setState({ hiddenTokenIds: [`USDe:${CONTRACT}`] });
+
+    run({
+      type: "screen",
+      screen: "send",
+      params: { asset: `USDE:${CONTRACT}` },
+    });
+
+    expect(useTransactionSettingsStore.getState().selectedTokenId).toBe("");
+    expect(navigation.navigate).toHaveBeenCalledWith("SendPaymentStack", {
       screen: "TransactionTokenScreen",
     });
   });

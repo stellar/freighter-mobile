@@ -18,11 +18,15 @@ interface BalancesSnapshot {
   isFunded: boolean;
   fetchedPublicKey: string | null;
   fetchedNetwork: NETWORKS | null;
+  hiddenTokenIds?: string[];
 }
 
 /**
  * Reads what the account can do from a balances snapshot. A snapshot left
  * over from another account or network counts as an empty account.
+ *
+ * A token the user hid is left out of `heldIds`, as the Send and Swap pickers
+ * leave it out, so a banner cannot preselect it.
  */
 const readFunds = ({
   publicKey,
@@ -31,14 +35,18 @@ const readFunds = ({
   isFunded,
   fetchedPublicKey,
   fetchedNetwork,
+  hiddenTokenIds = [],
 }: BalancesSnapshot) => {
   const isCurrent =
     !!publicKey && fetchedPublicKey === publicKey && fetchedNetwork === network;
 
   return {
-    heldIds: isCurrent ? Object.keys(balances) : [],
+    heldIds: isCurrent
+      ? Object.keys(balances).filter((id) => !hiddenTokenIds.includes(id))
+      : [],
     isFunded: isCurrent && isFunded,
     // As Home's Send and Swap tiles: there has to be something to spend.
+    // Those tiles count a hidden balance, so this does too.
     hasFunds:
       isCurrent &&
       Object.values(balances).some((balance) =>
