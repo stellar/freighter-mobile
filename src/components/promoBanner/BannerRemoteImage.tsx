@@ -1,3 +1,4 @@
+import { isSvgUrl } from "helpers/isSvgUrl";
 import React, { useCallback, useState } from "react";
 import { Image, ImageStyle, StyleProp, View } from "react-native";
 import { SvgUri } from "react-native-svg";
@@ -11,10 +12,6 @@ interface BannerRemoteImageProps {
   style?: StyleProp<ImageStyle>;
   testID?: string;
 }
-
-/** Whether a banner image is drawn as an SVG, by its URL's extension. */
-export const isSvgUrl = (url: string): boolean =>
-  /\.svg$/i.test(url.split(/[?#]/)[0]);
 
 /**
  * A banner image at a fixed size. A publisher may upload an SVG or a bitmap,

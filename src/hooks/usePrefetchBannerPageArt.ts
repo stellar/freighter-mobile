@@ -1,4 +1,4 @@
-import { isSvgUrl } from "components/promoBanner/BannerRemoteImage";
+import { isSvgUrl } from "helpers/isSvgUrl";
 import { PromoBanner } from "helpers/promoBanner";
 import { useEffect } from "react";
 import { Image } from "react-native";
