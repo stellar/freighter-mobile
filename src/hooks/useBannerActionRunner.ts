@@ -39,6 +39,8 @@ const ACTION_GUARD_MS = 1000;
  * A screen opens only where Home would offer it, by the rule in
  * `getBannerActionAvailability`. The page draws such a button disabled or
  * leaves it out, and a press that still gets here does nothing.
+ *
+ * @returns Whether the action ran, so a caller can count only real taps
  */
 export const useBannerActionRunner = () => {
   const navigation =
@@ -46,10 +48,10 @@ export const useBannerActionRunner = () => {
   const { open: openInAppBrowser } = useInAppBrowser();
 
   const runScreenAction = useCallback(
-    (action: ScreenAction, attribution: PromoBannerAttribution) => {
+    (action: ScreenAction, attribution: PromoBannerAttribution): boolean => {
       const state = readBannerActionState();
       if (getBannerActionAvailability(action, state) !== "available") {
-        return;
+        return false;
       }
       const { heldIds } = state;
 
@@ -130,6 +132,8 @@ export const useBannerActionRunner = () => {
         default:
           break;
       }
+
+      return true;
     },
     [navigation],
   );
@@ -137,11 +141,11 @@ export const useBannerActionRunner = () => {
   const lastRunAt = useRef(0);
 
   return useCallback(
-    (action: BannerAction, attribution: PromoBannerAttribution) => {
+    (action: BannerAction, attribution: PromoBannerAttribution): boolean => {
       // Two presses in a row would open the browser or the screen twice.
       const now = Date.now();
       if (now - lastRunAt.current < ACTION_GUARD_MS) {
-        return;
+        return false;
       }
       lastRunAt.current = now;
 
@@ -149,9 +153,9 @@ export const useBannerActionRunner = () => {
         // The hook has already fallen back to the system browser by the
         // time it rejects, so there is nothing left to do here.
         openInAppBrowser(action.url).catch(() => {});
-        return;
+        return true;
       }
-      runScreenAction(action, attribution);
+      return runScreenAction(action, attribution);
     },
     [openInAppBrowser, runScreenAction],
   );

@@ -286,6 +286,11 @@ export const trackSwapSuccess = (data: SwapSuccessEvent): void => {
     to_asset_code: data.destToken,
     // Where the swap was opened from: "token_details" or "earn".
     ...swapSourceProps(data.source),
+    // A swap opened from a remote banner also names the banner and the
+    // button, so it can be charted against that campaign.
+    ...(data.bannerId !== undefined && data.ctaId !== undefined
+      ? { banner_id: data.bannerId, cta_id: data.ctaId }
+      : {}),
     ...(volume
       ? {
           ...swapAssetIdentityProps("from_", volume.identity),

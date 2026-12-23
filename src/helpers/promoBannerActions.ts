@@ -1,6 +1,7 @@
 import { NATIVE_TOKEN_CODE } from "config/constants";
+import { BannerAction } from "helpers/promoBanner";
 
-// What every banner event and the swap attribution carry as `source`.
+// What a swap started from a banner reports as its `source`.
 export const PROMO_BANNER_SOURCE = "promo_banner";
 
 // The id a card reports when a tap runs the banner's own action, which has
@@ -75,4 +76,17 @@ export const toSwapTokenId = (token: string): string => {
   const { code, issuer } = parseBannerToken(token);
 
   return issuer ? `${code}:${issuer}` : NATIVE_TOKEN_CODE;
+};
+
+/**
+ * Where an action leads, for metrics: a link's host, or the screen's name.
+ */
+export const getBannerActionDestination = (action: BannerAction): string => {
+  if (action.type === "screen") {
+    return action.screen;
+  }
+  // The validator only lets an https URL with a host through.
+  const match = /^https:\/\/([^/?#:]+)/i.exec(action.url);
+
+  return match ? match[1].toLowerCase() : "";
 };

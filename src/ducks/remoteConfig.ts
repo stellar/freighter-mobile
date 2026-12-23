@@ -12,6 +12,7 @@ import { syncBannerTranslations } from "helpers/promoBannerText";
 import { getBundleId, getVersion } from "react-native-device-info";
 import { ANALYTICS_CONFIG } from "services/analytics/constants";
 import { getExperimentClient } from "services/analytics/core";
+import { reportRejectedPromoBanners } from "services/promoBannerReports";
 import { create } from "zustand";
 
 // Section refs (§N) below are to the token-price-graphs design doc:
@@ -238,6 +239,16 @@ export const useRemoteConfigStore = create<RemoteConfigState>()((set, get) => ({
       // its translations.
       syncBannerTranslations(bannerState.promoBanners);
       set(bannerState);
+      try {
+        reportRejectedPromoBanners(bannerState.rejectedPromoBanners);
+      } catch (error) {
+        // A failed report must not undo a good fetch.
+        logger.warn(
+          "remoteConfig.fetchFeatureFlags",
+          "Failed to report rejected banners",
+          error,
+        );
+      }
 
       // Mark as initialized after successful fetch
       set({ isInitialized: true });
