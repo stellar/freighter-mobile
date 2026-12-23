@@ -35,7 +35,13 @@ import useColors from "hooks/useColors";
 import useDebounce from "hooks/useDebounce";
 import { useInAppBrowser } from "hooks/useInAppBrowser";
 import { useRightHeaderButton } from "hooks/useRightHeader";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -145,6 +151,8 @@ const SendSearchContacts: React.FC<SendSearchContactsProps> = ({
   const { open: openInAppBrowser } = useInAppBrowser();
   const { getClipboardText } = useClipboard();
   const [address, setAddress] = useState("");
+  // Two keystrokes can arrive before the address re-renders.
+  const latestAddressRef = useRef(address);
   const [isPasted, setIsPasted] = useState(false);
   const {
     saveRecipientAddress,
@@ -239,6 +247,7 @@ const SendSearchContacts: React.FC<SendSearchContactsProps> = ({
    */
   const handleSearch = useCallback(
     (text: string, isPaste = false) => {
+      latestAddressRef.current = text;
       setAddress(text);
       setIsPasted(isPaste);
       debouncedSearchAddress.cancel();
@@ -315,6 +324,7 @@ const SendSearchContacts: React.FC<SendSearchContactsProps> = ({
         (c) => c.address === contactAddress,
       );
       if (isFederation && isRecentContact) {
+        latestAddressRef.current = contactName;
         setAddress(contactName);
         const lookup = searchAddress(contactName);
         const { requestId } = useSendRecipientStore.getState();
@@ -605,7 +615,7 @@ const SendSearchContacts: React.FC<SendSearchContactsProps> = ({
             testID="send-recipient-input"
             placeholder={t("sendPaymentScreen.inputPlaceholder")}
             onChangeText={(text) =>
-              handleSearch(text, isPasteChange(address, text))
+              handleSearch(text, isPasteChange(latestAddressRef.current, text))
             }
             endButton={{
               content: t("common.paste"),

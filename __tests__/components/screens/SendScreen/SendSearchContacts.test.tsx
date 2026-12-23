@@ -456,6 +456,25 @@ describe("SendSearchContacts", () => {
       expect(screen.queryByText("Pasted address")).toBeNull();
     });
 
+    it("says Entered address when the last keys arrive before a re-render", async () => {
+      renderWithProviders(
+        <NavigationContainer>
+          <SendSearchContacts navigation={mockNavigation} route={mockRoute} />
+        </NavigationContainer>,
+      );
+
+      const input = await screen.findByPlaceholderText("Enter address");
+      const { address } = mockSearchResults[0];
+      await userEvent.type(input, address.slice(0, -2));
+      act(() => {
+        input.props.onChangeText(address.slice(0, -1));
+        input.props.onChangeText(address);
+      });
+
+      expect(await screen.findByText("Entered address")).toBeTruthy();
+      expect(screen.queryByText("Pasted address")).toBeNull();
+    });
+
     it("turns off autocorrect, whose changes would look like a paste", async () => {
       renderWithProviders(
         <NavigationContainer>
