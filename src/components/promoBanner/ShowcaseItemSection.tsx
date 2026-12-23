@@ -7,8 +7,10 @@ import { Button } from "components/sds/Button";
 import Icon from "components/sds/Icon";
 import { Text } from "components/sds/Typography";
 import { DEFAULT_PADDING } from "config/constants";
+import { BannerActionAvailability } from "helpers/bannerActionAvailability";
 import { pxValue } from "helpers/dimensions";
 import {
+  BannerAction,
   BannerButton,
   BannerTextTone,
   ShowcaseItem,
@@ -46,6 +48,8 @@ interface ShowcaseItemSectionProps {
   tone: BannerTextTone;
   bannerText: BannerTextResolver;
   onButtonPress: (button: BannerButton) => void;
+  // How to offer a button. Without it every button is usable.
+  getActionAvailability?: (action: BannerAction) => BannerActionAvailability;
 }
 
 /**
@@ -57,9 +61,16 @@ export const ShowcaseItemSection: React.FC<ShowcaseItemSectionProps> = ({
   tone,
   bannerText,
   onButtonPress,
+  getActionAvailability,
 }) => {
   const toneColors = getBannerToneColors(tone);
   const colorScheme = getToneColorScheme(tone);
+  const buttons = item.buttons
+    .map((button) => ({
+      button,
+      availability: getActionAvailability?.(button.action) ?? "available",
+    }))
+    .filter(({ availability }) => availability !== "hidden");
 
   return (
     <View style={styles.section}>
@@ -92,7 +103,7 @@ export const ShowcaseItemSection: React.FC<ShowcaseItemSectionProps> = ({
       </View>
 
       <View style={styles.actions}>
-        {item.buttons.map((button) => (
+        {buttons.map(({ button, availability }) => (
           <Button
             key={button.id}
             // The payload's `text` style is the design system's minimal one.
@@ -106,6 +117,8 @@ export const ShowcaseItemSection: React.FC<ShowcaseItemSectionProps> = ({
                 <Icon.ArrowUpRight size={pxValue(LINK_ICON_SIZE)} />
               ) : undefined
             }
+            // The account cannot use this screen yet, as on Home's tiles.
+            disabled={availability === "disabled"}
             onPress={() => onButtonPress(button)}
             testID={`promo-banner-button-${button.id}`}
           >
