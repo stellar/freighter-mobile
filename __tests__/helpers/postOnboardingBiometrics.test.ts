@@ -51,7 +51,6 @@ describe("triggerFaceIdOnboarding", () => {
       AUTH_STATUS.AUTHENTICATED,
       checkBiometrics,
       false,
-      false,
     );
 
     await jest.runAllTimersAsync();
@@ -60,19 +59,5 @@ describe("triggerFaceIdOnboarding", () => {
       AUTH_STACK_ROUTES.BIOMETRICS_ENABLE_SCREEN,
       { source: BiometricsSource.POST_ONBOARDING },
     );
-  });
-
-  it("leaves the prompt for the next launch when the Ethena launch promo opens on this one", async () => {
-    triggerFaceIdOnboarding(
-      navigation,
-      AUTH_STATUS.AUTHENTICATED,
-      checkBiometrics,
-      false,
-      true,
-    );
-
-    await jest.runAllTimersAsync();
-
-    expect(navigate).not.toHaveBeenCalled();
   });
 });
