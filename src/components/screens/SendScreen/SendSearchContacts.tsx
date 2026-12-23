@@ -594,6 +594,8 @@ const SendSearchContacts: React.FC<SendSearchContactsProps> = ({
         <View className="mb-8">
           <Input
             fieldSize="lg"
+            autoCapitalize="none"
+            autoCorrect={false}
             leftElement={
               <Icon.UserCircle
                 size={16}

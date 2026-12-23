@@ -455,6 +455,18 @@ describe("SendSearchContacts", () => {
       expect(await screen.findByText("Entered address")).toBeTruthy();
       expect(screen.queryByText("Pasted address")).toBeNull();
     });
+
+    it("turns off autocorrect, whose changes would look like a paste", async () => {
+      renderWithProviders(
+        <NavigationContainer>
+          <SendSearchContacts navigation={mockNavigation} route={mockRoute} />
+        </NavigationContainer>,
+      );
+
+      const input = await screen.findByPlaceholderText("Enter address");
+      expect(input.props.autoCorrect).toBe(false);
+      expect(input.props.autoCapitalize).toBe("none");
+    });
   });
 
   describe("suggestions from recent addresses", () => {
