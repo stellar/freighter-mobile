@@ -269,9 +269,7 @@
     "receive": "Receber {{code}}",
     "learnMore": "Saiba mais sobre a Ethena"
   },
-  "ethenaLaunchBanner": {
-    "title": "Conheça a Ethena na Stellar",
-    "subtitle": "USDe e sUSDe já estão disponíveis.",
+  "promoBanner": {
     "dismissAccessibilityLabel": "Dispensar banner"
   },
   "lockScreen": {
