@@ -166,4 +166,24 @@ describe("promoBannerPreview", () => {
       [],
     );
   });
+
+  it("accepts a prefilled Send", () => {
+    const prefilledSend = {
+      type: "screen",
+      screen: "send",
+      params: {
+        amount: "12.5",
+        recipient: "GA6SXIZIKLJHCZI2KEOBEUUOFMM4JUPPM2UTWX6STAWT25JWIEUFIMFF",
+      },
+    };
+    const result = check({
+      schema_version: 1,
+      card: { title: "Send a tip" },
+      action: prefilledSend,
+    });
+
+    expect(result.status).toBe("valid");
+    if (result.status !== "valid") return;
+    expect(result.banner.action).toEqual(prefilledSend);
+  });
 });
