@@ -5,12 +5,13 @@ import { track } from "services/analytics/core";
 
 // The banners whose card was already reported as viewed since the app was
 // last opened. A card is reported once per banner each time the app is
-// opened, which is a launch or a return from the background.
+// opened, which is a launch or a return from a real stay in the background.
 const viewedBannerIds = new Set<string>();
 
 /**
  * Forgets which cards were viewed, so they are reported again. Called when
- * the app comes back from the background.
+ * the app comes back from the background after long enough to count as
+ * opening it again.
  */
 export const resetPromoBannerViews = (): void => {
   viewedBannerIds.clear();
