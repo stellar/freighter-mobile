@@ -1,4 +1,4 @@
-import { getDeviceLanguage } from "helpers/localeUtils";
+import { getRawDeviceLanguage } from "helpers/localeUtils";
 import { t } from "i18next";
 
 /**
@@ -15,8 +15,9 @@ export const appUpdateBannerText = (appUpdateText: {
     return t("appUpdate.defaultMessage");
   }
 
-  // Get current device language
-  const currentLanguage = getDeviceLanguage();
+  // The device's own language, even one the app does not ship: the payload
+  // can carry text for it
+  const currentLanguage = getRawDeviceLanguage();
 
   // The app_update_banner_text payload is a flat map of language code -> message string
   const { payload } = appUpdateText;

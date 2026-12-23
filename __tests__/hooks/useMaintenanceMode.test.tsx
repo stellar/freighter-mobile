@@ -1,5 +1,5 @@
 import { renderHook } from "@testing-library/react-hooks";
-import { getDeviceLanguage } from "helpers/localeUtils";
+import { getRawDeviceLanguage } from "helpers/localeUtils";
 import { useMaintenanceMode } from "hooks/useMaintenanceMode";
 
 const mockUseRemoteConfigStore = jest.fn();
@@ -19,8 +19,8 @@ jest.mock("components/sds/NoticeBanner", () => ({
   },
 }));
 
-// getDeviceLanguage is already globally mocked returning "en" via jest.setup.js
-const mockGetDeviceLanguage = getDeviceLanguage as jest.Mock;
+// getRawDeviceLanguage is already globally mocked returning "en" via jest.setup.js
+const mockGetRawDeviceLanguage = getRawDeviceLanguage as jest.Mock;
 
 const BANNER_PAYLOAD = {
   theme: "warning",
@@ -54,7 +54,7 @@ const DEFAULT_FLAGS = {
 describe("useMaintenanceMode", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockGetDeviceLanguage.mockReturnValue("en");
+    mockGetRawDeviceLanguage.mockReturnValue("en");
     mockUseRemoteConfigStore.mockReturnValue(DEFAULT_FLAGS);
   });
 
@@ -160,7 +160,7 @@ describe("useMaintenanceMode", () => {
       ])(
         "returns correct title, modal title and body for lang=$lang",
         ({ lang, expectedTitle, expectedModalTitle, expectedModalBody }) => {
-          mockGetDeviceLanguage.mockReturnValue(lang);
+          mockGetRawDeviceLanguage.mockReturnValue(lang);
           mockUseRemoteConfigStore.mockReturnValue({
             ...DEFAULT_FLAGS,
             maintenance_banner: { enabled: true, payload: BANNER_PAYLOAD },
@@ -177,6 +177,43 @@ describe("useMaintenanceMode", () => {
           );
         },
       );
+
+      it("uses a language the app does not ship when the payload has it", () => {
+        mockGetRawDeviceLanguage.mockReturnValue("fr");
+        mockUseRemoteConfigStore.mockReturnValue({
+          ...DEFAULT_FLAGS,
+          maintenance_banner: {
+            enabled: true,
+            payload: {
+              ...BANNER_PAYLOAD,
+              banner: {
+                title: {
+                  ...BANNER_PAYLOAD.banner.title,
+                  fr: "Certains services sont indisponibles",
+                },
+              },
+              modal: {
+                title: { ...BANNER_PAYLOAD.modal.title, fr: "Titre" },
+                body: {
+                  ...BANNER_PAYLOAD.modal.body,
+                  fr: ["Paragraphe un", "Paragraphe deux"],
+                },
+              },
+            },
+          },
+        });
+
+        const { result } = renderHook(() => useMaintenanceMode());
+
+        expect(result.current.bannerContent.title).toBe(
+          "Certains services sont indisponibles",
+        );
+        expect(result.current.bannerContent.modal?.title).toBe("Titre");
+        expect(result.current.bannerContent.modal?.body).toEqual([
+          "Paragraphe un",
+          "Paragraphe deux",
+        ]);
+      });
     });
 
     describe("theme", () => {
@@ -295,7 +332,7 @@ describe("useMaintenanceMode", () => {
       ])(
         "returns correct title and body for lang=$lang",
         ({ lang, expectedTitle, expectedBody }) => {
-          mockGetDeviceLanguage.mockReturnValue(lang);
+          mockGetRawDeviceLanguage.mockReturnValue(lang);
           mockUseRemoteConfigStore.mockReturnValue({
             ...DEFAULT_FLAGS,
             maintenance_screen: { enabled: true, payload: SCREEN_PAYLOAD },
@@ -307,6 +344,35 @@ describe("useMaintenanceMode", () => {
           expect(result.current.screenContent.body).toEqual(expectedBody);
         },
       );
+
+      it("uses a language the app does not ship when the payload has it", () => {
+        mockGetRawDeviceLanguage.mockReturnValue("fr");
+        mockUseRemoteConfigStore.mockReturnValue({
+          ...DEFAULT_FLAGS,
+          maintenance_screen: {
+            enabled: true,
+            payload: {
+              content: {
+                title: {
+                  ...SCREEN_PAYLOAD.content.title,
+                  fr: "Maintenance en cours",
+                },
+                body: {
+                  ...SCREEN_PAYLOAD.content.body,
+                  fr: ["Nous revenons bientôt"],
+                },
+              },
+            },
+          },
+        });
+
+        const { result } = renderHook(() => useMaintenanceMode());
+
+        expect(result.current.screenContent.title).toBe("Maintenance en cours");
+        expect(result.current.screenContent.body).toEqual([
+          "Nous revenons bientôt",
+        ]);
+      });
     });
 
     describe("body parsing", () => {

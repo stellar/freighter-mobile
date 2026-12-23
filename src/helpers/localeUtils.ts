@@ -7,8 +7,9 @@ export const isSupportedLanguage = (language: string): boolean =>
 
 /**
  * The device's language as a two-letter code, whether or not the app ships
- * that language. A remote banner can carry translations for a language the
- * app does not, so its text is looked up with this.
+ * that language. Remote text (promo banners, the app-update banner,
+ * maintenance content) can carry a language the app does not, so it is
+ * looked up with this.
  *
  * @returns {string} Two-letter language code or 'en' as fallback
  */

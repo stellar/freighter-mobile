@@ -43,7 +43,7 @@ describe("localeUtils", () => {
     expect(getRawDeviceLanguage()).toBe("en");
   });
 
-  it("keeps a language the app does not ship, for banners only", () => {
+  it("keeps a language the app does not ship, for remote text only", () => {
     setAndroidLocale("fr_FR");
 
     expect(getRawDeviceLanguage()).toBe("fr");

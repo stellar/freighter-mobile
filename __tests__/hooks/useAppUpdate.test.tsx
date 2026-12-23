@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { renderHook, waitFor } from "@testing-library/react-native";
 import { logger } from "config/logger";
 import { isDev } from "helpers/isEnv";
-import { getDeviceLanguage } from "helpers/localeUtils";
+import { getRawDeviceLanguage } from "helpers/localeUtils";
 import { useAppUpdate } from "hooks/useAppUpdate";
 import { Linking } from "react-native";
 
@@ -156,8 +156,8 @@ describe("useAppUpdate", () => {
   });
 
   it("should use Portuguese text when language is pt", () => {
-    // Mock getDeviceLanguage to return Portuguese
-    (getDeviceLanguage as jest.Mock).mockReturnValue("pt");
+    // Mock getRawDeviceLanguage to return Portuguese
+    (getRawDeviceLanguage as jest.Mock).mockReturnValue("pt");
 
     const { result } = renderHook(() => useAppUpdate());
 
@@ -167,8 +167,8 @@ describe("useAppUpdate", () => {
   });
 
   it("should fallback to English when current language is not available", () => {
-    // Mock getDeviceLanguage to return French (not available in payload)
-    (getDeviceLanguage as jest.Mock).mockReturnValue("fr");
+    // Mock getRawDeviceLanguage to return French (not available in payload)
+    (getRawDeviceLanguage as jest.Mock).mockReturnValue("fr");
 
     const { result } = renderHook(() => useAppUpdate());
 

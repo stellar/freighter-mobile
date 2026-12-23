@@ -1,13 +1,13 @@
 // Mock the dependencies
 const mockT = jest.fn((key: string) => key);
-const mockGetDeviceLanguage = jest.fn(() => "en");
+const mockGetRawDeviceLanguage = jest.fn(() => "en");
 
 jest.doMock("i18next", () => ({
   t: mockT,
 }));
 
 jest.doMock("helpers/localeUtils", () => ({
-  getDeviceLanguage: mockGetDeviceLanguage,
+  getRawDeviceLanguage: mockGetRawDeviceLanguage,
 }));
 
 // Import after mocking
@@ -18,7 +18,7 @@ describe("appUpdateBannerText", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockT.mockImplementation((key: string) => key);
-    mockGetDeviceLanguage.mockImplementation(() => "en");
+    mockGetRawDeviceLanguage.mockImplementation(() => "en");
   });
 
   it("should return localized text for current language", () => {
@@ -36,7 +36,7 @@ describe("appUpdateBannerText", () => {
   });
 
   it("should fallback to English when current language is not available", () => {
-    mockGetDeviceLanguage.mockReturnValue("fr");
+    mockGetRawDeviceLanguage.mockReturnValue("fr");
 
     const appUpdateText = {
       enabled: true,
@@ -51,8 +51,25 @@ describe("appUpdateBannerText", () => {
     expect(result).toBe("Update available in English");
   });
 
+  it("should use a language the app does not ship when the payload has it", () => {
+    mockGetRawDeviceLanguage.mockReturnValue("fr");
+
+    const appUpdateText = {
+      enabled: true,
+      payload: {
+        en: "Update available in English",
+        pt: "Atualização disponível em Português",
+        fr: "Mise à jour disponible en français",
+      },
+    };
+
+    const result = appUpdateBannerText(appUpdateText);
+
+    expect(result).toBe("Mise à jour disponible en français");
+  });
+
   it("should handle Portuguese language correctly", () => {
-    mockGetDeviceLanguage.mockReturnValue("pt");
+    mockGetRawDeviceLanguage.mockReturnValue("pt");
 
     const appUpdateText = {
       enabled: true,
@@ -107,7 +124,7 @@ describe("appUpdateBannerText", () => {
   });
 
   it("should fallback to translation when neither current language nor English is available", () => {
-    mockGetDeviceLanguage.mockReturnValue("fr");
+    mockGetRawDeviceLanguage.mockReturnValue("fr");
 
     const appUpdateText = {
       enabled: true,
