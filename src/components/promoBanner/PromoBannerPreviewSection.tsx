@@ -21,7 +21,7 @@ import {
 import useAppTranslation from "hooks/useAppTranslation";
 import { BannerLanguageContext } from "hooks/useBannerText";
 import useColors from "hooks/useColors";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import { View } from "react-native";
 
 const ENGLISH = "en";
@@ -61,21 +61,6 @@ export const PromoBannerPreviewSection: React.FC<
       : null;
   const previewBannerId = previewBanner?.id;
 
-  // Registered while it is shown, then handed to the store for the page
-  // preview route. The page preview keeps the registration alive after the
-  // sheet closes, so nothing is removed here on unmount.
-  useEffect(() => {
-    if (result.status !== "valid") {
-      return;
-    }
-    const banner = {
-      ...result.banner,
-      id: toPreviewBannerId(result.banner.id),
-    };
-    registerBannerTranslations(banner);
-    setPreview(banner);
-  }, [result, setPreview]);
-
   const handleCheck = useCallback(() => {
     if (previewBannerId) {
       unregisterBannerTranslations(previewBannerId);
@@ -85,10 +70,22 @@ export const PromoBannerPreviewSection: React.FC<
       json,
       PROMO_BANNER_IMAGE_HOSTS,
     );
-    if (next.status !== "valid") {
+    if (next.status === "valid") {
+      const banner = {
+        ...next.banner,
+        id: toPreviewBannerId(next.banner.id),
+      };
+      // Registered before the result is set: the card reads its text as it
+      // renders, and adding a translation later does not redraw it. The page
+      // preview needs the registration after the sheet closes, so nothing is
+      // removed on unmount.
+      registerBannerTranslations(banner);
+      setPreview(banner);
+      if (language !== ENGLISH && !next.languages.includes(language)) {
+        setLanguage(ENGLISH);
+      }
+    } else {
       setPreview(null);
-    } else if (language !== ENGLISH && !next.languages.includes(language)) {
-      setLanguage(ENGLISH);
     }
     setResult(next);
   }, [bannerId, json, language, previewBannerId, setLanguage, setPreview]);

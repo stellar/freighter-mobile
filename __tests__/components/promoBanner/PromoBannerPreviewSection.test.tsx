@@ -123,6 +123,22 @@ describe("PromoBannerPreviewSection", () => {
     ).toBeGreaterThan(0);
   });
 
+  it("shows an edited translation when it is checked again", () => {
+    paste("ethena", translatedPayload);
+    fireEvent.press(screen.getByTestId("promo-banner-preview-language-pt"));
+    expect(screen.getByText("Conheça a Ethena na Stellar")).toBeTruthy();
+
+    paste("ethena", {
+      ...validPayload,
+      translations: {
+        pt: { [validPayload.card.title]: "Descubra a Ethena na Stellar" },
+      },
+    });
+
+    expect(usePromoBannerPreviewStore.getState().language).toBe("pt");
+    expect(screen.getByText("Descubra a Ethena na Stellar")).toBeTruthy();
+  });
+
   it("never touches the live banners", () => {
     paste("ethena", validPayload);
 
