@@ -3,6 +3,7 @@ import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import BottomSheet from "components/BottomSheet";
 import { PinnedBottomSheetHeader } from "components/BottomSheetHeader";
+import { PromoBannerPreviewSection } from "components/promoBanner/PromoBannerPreviewSection";
 import { Button } from "components/sds/Button";
 import { Input } from "components/sds/Input";
 import { Text } from "components/sds/Typography";
@@ -32,9 +33,9 @@ enum TransactionFailureMode {
 
 /**
  * The debug sheet's controls: the app version, Blockaid response and
- * transaction failure overrides, the W address simulation stub, and a few
- * actions. Each override lives in the debug store, which is a no-op outside
- * DEV.
+ * transaction failure overrides, the W address simulation stub, the remote
+ * banner preview, and a few actions. Each override lives in the debug store,
+ * which is a no-op outside DEV.
  *
  * @param onDismiss - Closes the sheet, for the actions that leave it
  * @returns {JSX.Element} The sheet's scrollable content
@@ -476,6 +477,8 @@ const CustomContent: React.FC<{
             : t("debug.muxedContractSimulationStub.disabled")}
         </Button>
       </View>
+
+      <PromoBannerPreviewSection onOpenPage={onDismiss} />
 
       <View className="gap-3">
         <Text lg medium>

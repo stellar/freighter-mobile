@@ -18,6 +18,7 @@ import {
   PoolPositionScreen,
   TokenPositionScreen,
 } from "components/screens/PositionsScreen";
+import { PromoBannerPreviewScreen } from "components/screens/PromoBannerPreviewScreen";
 import { PromoBannerScreen } from "components/screens/PromoBannerScreen";
 import { RebrandAnnouncementScreen } from "components/screens/RebrandAnnouncementScreen";
 import ScanQRCodeScreen from "components/screens/ScanQRCodeScreen";
@@ -371,6 +372,19 @@ export const RootNavigator = () => {
                     animationDuration: PROMO_BANNER_PAGE_FADE_MS,
                   }}
                 />
+                {__DEV__ && (
+                  // The debug sheet's banner preview. Never registered in
+                  // a production build.
+                  <RootStack.Screen
+                    name={ROOT_NAVIGATOR_ROUTES.PROMO_BANNER_PREVIEW_SCREEN}
+                    component={PromoBannerPreviewScreen}
+                    options={{
+                      headerShown: false,
+                      animation: "fade",
+                      animationDuration: PROMO_BANNER_PAGE_FADE_MS,
+                    }}
+                  />
+                )}
                 <RootStack.Screen
                   name={ROOT_NAVIGATOR_ROUTES.TOKEN_DETAILS_SCREEN}
                   component={TokenDetailsScreen}

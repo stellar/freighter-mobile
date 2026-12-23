@@ -1,8 +1,17 @@
 import { getRawDeviceLanguage } from "helpers/localeUtils";
 import { resolveBannerText } from "helpers/promoBannerText";
-import { useCallback } from "react";
+import { createContext, useCallback, useContext } from "react";
 
 export type BannerTextResolver = (english: string) => string;
+
+/**
+ * Overrides the language banner text is shown in for the components under
+ * it. The preview panel uses it to switch languages without touching the
+ * device's setting.
+ */
+export const BannerLanguageContext = createContext<string | undefined>(
+  undefined,
+);
 
 /**
  * Resolves a banner's English text for the user's language. Every banner
@@ -15,7 +24,8 @@ export type BannerTextResolver = (english: string) => string;
  * @param bannerId - The banner the text belongs to
  */
 export const useBannerText = (bannerId: string): BannerTextResolver => {
-  const language = getRawDeviceLanguage() || "en";
+  const overrideLanguage = useContext(BannerLanguageContext);
+  const language = overrideLanguage ?? (getRawDeviceLanguage() || "en");
 
   return useCallback(
     (english: string) => resolveBannerText(bannerId, english, language),
