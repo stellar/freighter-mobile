@@ -93,6 +93,7 @@ jobs:
       WALLET_KIT_MT_REDIRECT_NATIVE_DEV:
         ${{ vars.WALLET_KIT_MT_REDIRECT_NATIVE_DEV }}
       MP_COLLECTIONS_ADDRESSES: ${{ vars.MP_COLLECTIONS_ADDRESSES }}
+      PROMO_BANNER_IMAGE_HOSTS: ${{ vars.PROMO_BANNER_IMAGE_HOSTS }}
       IS_E2E_TEST: "false"
       E2E_TEST_RECOVERY_PHRASE: ""
       # Skips the jail-monkey root check, which reports true on many

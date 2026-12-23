@@ -12,6 +12,11 @@ import { DebugBottomSheet } from "components/analytics/DebugBottomSheet";
 import { DebugTrigger } from "components/debug/DebugTrigger";
 import { BaseLayout } from "components/layout/BaseLayout";
 import { getNavigationHeaderHeight } from "components/layout/CustomNavigationHeader";
+import { PromoBannerSlot } from "components/promoBanner/PromoBannerSlot";
+import {
+  BANNER_SLOT_EXIT,
+  BANNER_SLOT_REFLOW,
+} from "components/promoBanner/bannerSlotMotion";
 import {
   PoolFrozenSheet,
   usePoolFrozenSheet,
@@ -58,6 +63,7 @@ import { useWalletKitStore } from "ducks/walletKit";
 import { isNativeAssetId } from "helpers/assetIdentity";
 import { getTokenType } from "helpers/balances";
 import { fsValue } from "helpers/dimensions";
+import { PromoBanner } from "helpers/promoBanner";
 import { isContractId } from "helpers/soroban";
 import useAppTranslation from "hooks/useAppTranslation";
 import useColors from "hooks/useColors";
@@ -65,6 +71,8 @@ import { useFilteredCollectibles } from "hooks/useFilteredCollectibles";
 import { useFloatingTabBarClearance } from "hooks/useFloatingTabBarClearance";
 import useGetActiveAccount from "hooks/useGetActiveAccount";
 import { useHomeHeaders } from "hooks/useHomeHeaders";
+import { useHomePromoBanners } from "hooks/useHomePromoBanners";
+import { usePrefetchBannerPageArt } from "hooks/usePrefetchBannerPageArt";
 import { useScrollUnderHeader } from "hooks/useScrollUnderHeader";
 import { useTotalBalance } from "hooks/useTotalBalance";
 import { useWarmUpAccountsFiatTotals } from "hooks/useWarmUpAccountsFiatTotals";
@@ -81,7 +89,9 @@ import {
   View,
   ScrollView,
   RefreshControl,
+  StyleSheet,
 } from "react-native";
+import Reanimated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   trackPositionsEmptyCtaSelected,
@@ -92,6 +102,12 @@ import {
 // (Typography's DISPLAY_SIZES.lg) with -4% letter spacing. React Native takes
 // the spacing in points, so it is a fraction of the font size.
 const DISPLAY_LG_LETTER_SPACING = -0.04;
+
+const styles = StyleSheet.create({
+  // 8pt from the banner to the tabs.
+  promoBannerSlot: { paddingHorizontal: 16, marginBottom: 8 },
+  tabs: { flex: 1 },
+});
 
 type HomeScreenProps = BottomTabScreenProps<
   MainTabStackParamList & RootStackParamList,
@@ -274,6 +290,27 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
     // Prefetch the wallets-list USD totals in the background so the account
     // list opens with final values instead of loading placeholders.
     useWarmUpAccountsFiatTotals();
+
+    // The whole list, highest priority first. Home draws the first: when
+    // the user closes it, the next one takes its place.
+    const { banners: promoBanners, dismiss: dismissPromoBanner } =
+      useHomePromoBanners();
+    const hasPromoBanners = promoBanners.length > 0;
+    // Fetches each shown banner's hero art ahead of the tap, so the page's
+    // entrance has it to animate.
+    usePrefetchBannerPageArt(promoBanners);
+    // A tap opens the banner's page. A banner with no page runs its action,
+    // which arrives with the change that adds banner actions.
+    const handlePromoBannerPress = useCallback(
+      (banner: PromoBanner) => {
+        if (banner.page) {
+          navigation.navigate(ROOT_NAVIGATOR_ROUTES.PROMO_BANNER_SCREEN, {
+            bannerId: banner.id,
+          });
+        }
+      },
+      [navigation],
+    );
 
     const navigateToBuyXLM = useCallback(() => {
       // Navigation analytics already tracked by useNavigationAnalytics
@@ -559,8 +596,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
           </View>
 
           {/* 24pt from the total above and from the tabs below (Figma
-              662:9780); the tab row pads its own sides. */}
-          <View className="flex-row gap-[12px] w-full px-[16px] mt-[24px] mb-[24px]">
+              662:9780); the tab row pads its own sides. With a banner up,
+              16pt to the banner and 8pt from it to the tabs. */}
+          <View
+            className={`flex-row gap-[12px] w-full px-[16px] mt-[24px] ${
+              hasPromoBanners ? "mb-[16px]" : "mb-[24px]"
+            }`}
+          >
             <HomeActionButton
               Icon={Icon.Plus}
               title={t("home.buy")}
@@ -594,28 +636,45 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(
             )}
           </View>
 
-          <TokensCollectiblesTabs
-            // Should disable inner scrolling here since the whole Home screen is scrollable
-            disableInnerScrolling
-            activeTab={activeTab}
-            onTabChange={setActiveTab}
-            positionsContent={positionsContent}
-            publicKey={account?.publicKey ?? ""}
-            network={network}
-            onTokenPress={handleTokenPress}
-            onCollectiblePress={handleCollectiblePress}
-            balanceRowTestIDPrefix="home-token"
-            onAddCollectiblePress={handleAddCollectiblePress}
-            // Adding a token creates a trustline, which needs XLM for the
-            // reserve + fee — so its button is only useful once the account is
-            // funded.
-            onAddTokenPress={handleAddTokenPress}
-            showAddTokenButton={isFunded}
-            // Stands down while the grid's empty card or error view carries
-            // its own button, so the two are never both on screen, and while
-            // the collectibles load.
-            showAddCollectibleButton={showAddCollectibleButton}
-          />
+          {hasPromoBanners && (
+            <Reanimated.View
+              exiting={BANNER_SLOT_EXIT}
+              style={styles.promoBannerSlot}
+            >
+              <PromoBannerSlot
+                banner={promoBanners[0]}
+                onPress={handlePromoBannerPress}
+                onDismiss={dismissPromoBanner}
+              />
+            </Reanimated.View>
+          )}
+
+          {/* Slides to its new place when the banner slot above comes or
+              goes, where it would otherwise jump. */}
+          <Reanimated.View layout={BANNER_SLOT_REFLOW} style={styles.tabs}>
+            <TokensCollectiblesTabs
+              // Should disable inner scrolling here since the whole Home screen is scrollable
+              disableInnerScrolling
+              activeTab={activeTab}
+              onTabChange={setActiveTab}
+              positionsContent={positionsContent}
+              publicKey={account?.publicKey ?? ""}
+              network={network}
+              onTokenPress={handleTokenPress}
+              onCollectiblePress={handleCollectiblePress}
+              balanceRowTestIDPrefix="home-token"
+              onAddCollectiblePress={handleAddCollectiblePress}
+              // Adding a token creates a trustline, which needs XLM for the
+              // reserve + fee — so its button is only useful once the account is
+              // funded.
+              onAddTokenPress={handleAddTokenPress}
+              showAddTokenButton={isFunded}
+              // Stands down while the grid's empty card or error view carries
+              // its own button, so the two are never both on screen, and while
+              // the collectibles load.
+              showAddCollectibleButton={showAddCollectibleButton}
+            />
+          </Reanimated.View>
         </ScrollView>
 
         {__DEV__ && (

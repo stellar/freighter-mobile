@@ -1,7 +1,13 @@
 import { logger } from "config/logger";
+import { PROMO_BANNER_IMAGE_HOSTS } from "config/promoBanner";
 import { useNetworkStore } from "ducks/networkInfo";
 import { isAndroid } from "helpers/device";
 import { isDev } from "helpers/isEnv";
+import {
+  ON_VARIANT_VALUES,
+  PromoBannerState,
+  readPromoBannerFlags,
+} from "helpers/promoBannerFlags";
 import { getBundleId, getVersion } from "react-native-device-info";
 import { ANALYTICS_CONFIG } from "services/analytics/constants";
 import { getExperimentClient } from "services/analytics/core";
@@ -11,9 +17,6 @@ import { create } from "zustand";
 // wallet-eng-monorepo/design-docs/token-price-graphs/token-price-graphs-design.md
 
 const ONE_HOUR_IN_MS = 60 * 60 * 1000;
-
-// Amplitude variant values that are considered "on"
-const ON_VARIANT_VALUES = ["on", "true", "enabled", "yes"];
 
 // Feature flags configuration arrays
 const BOOLEAN_FLAGS = [
@@ -60,7 +63,7 @@ type FeatureFlags = BooleanFeatureFlags &
   StringFeatureFlags &
   ComplexFeatureFlags;
 
-interface RemoteConfigState extends FeatureFlags {
+interface RemoteConfigState extends FeatureFlags, PromoBannerState {
   // State
   isInitialized: boolean;
   // Actions
@@ -141,11 +144,17 @@ const INITIAL_REMOTE_CONFIG_STATE =
         isInitialized: false,
       };
 
+const INITIAL_PROMO_BANNER_STATE: PromoBannerState = {
+  promoBanners: [],
+  rejectedPromoBanners: [],
+};
+
 let featureFlagsPollInterval: NodeJS.Timeout | null = null;
 let isPollingStarted = false;
 
 export const useRemoteConfigStore = create<RemoteConfigState>()((set, get) => ({
   ...INITIAL_REMOTE_CONFIG_STATE,
+  ...INITIAL_PROMO_BANNER_STATE,
 
   fetchFeatureFlags: async () => {
     try {
@@ -216,6 +225,11 @@ export const useRemoteConfigStore = create<RemoteConfigState>()((set, get) => ({
           updates,
         );
       }
+
+      // Set on every successful fetch, so a banner whose flag was switched
+      // off goes away. A failed fetch never reaches this line and keeps the
+      // banners from the last good one.
+      set(readPromoBannerFlags(allVariants, PROMO_BANNER_IMAGE_HOSTS));
 
       // Mark as initialized after successful fetch
       set({ isInitialized: true });
