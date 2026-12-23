@@ -20,7 +20,7 @@ import { Account } from "config/types";
 import { useAuthenticationStore } from "ducks/auth";
 import * as sendDuck from "ducks/sendRecipient";
 import * as transactionSettingsDuck from "ducks/transactionSettings";
-import { isFederationAddress } from "helpers/stellar";
+import { isFederationAddress, isValidStellarAddress } from "helpers/stellar";
 import { renderWithProviders } from "helpers/testUtils";
 import { useRightHeaderButton } from "hooks/useRightHeader";
 import React, { ReactNode } from "react";
@@ -203,6 +203,8 @@ jest.mock("hooks/useAppTranslation", () => () => ({
       "sendPaymentScreen.inputPlaceholder": "Enter address",
       "sendPaymentScreen.recents": "Recent",
       "sendPaymentScreen.suggestions": "Suggestions",
+      "sendPaymentScreen.pastedAddress": "Pasted address",
+      "sendPaymentScreen.enteredAddress": "Entered address",
       "common.paste": "Paste",
       "sendSearchContacts.myWallets": "My Wallets",
       "sendSearchContacts.unfunded.title":
@@ -375,6 +377,188 @@ describe("SendSearchContacts", () => {
     await waitFor(() => {
       expect(screen.getByText("Recent Contact")).toBeTruthy();
       expect(screen.getByText("My Second Wallet")).toBeTruthy();
+    });
+  });
+
+  describe("heading above the address", () => {
+    beforeEach(() => {
+      jest.spyOn(sendDuck, "useSendRecipientStore").mockImplementation(
+        getSendStoreMock({
+          searchResults: mockSearchResults,
+          recentAddresses: mockRecentAddresses,
+          loadRecentAddresses: mockLoadRecentAddresses,
+        }),
+      );
+    });
+
+    it("says Pasted address after the paste button", async () => {
+      mockGetClipboardText.mockResolvedValueOnce(mockSearchResults[0].address);
+      renderWithProviders(
+        <NavigationContainer>
+          <SendSearchContacts navigation={mockNavigation} route={mockRoute} />
+        </NavigationContainer>,
+      );
+
+      await userEvent.press(
+        await screen.findByTestId("send-recipient-input-end-button"),
+      );
+
+      expect(await screen.findByText("Pasted address")).toBeTruthy();
+      expect(screen.queryByText("Entered address")).toBeNull();
+      expect(screen.queryByText("Suggestions")).toBeNull();
+    });
+
+    it("says Pasted address when the whole address lands in the input at once", async () => {
+      renderWithProviders(
+        <NavigationContainer>
+          <SendSearchContacts navigation={mockNavigation} route={mockRoute} />
+        </NavigationContainer>,
+      );
+
+      fireEvent.changeText(
+        await screen.findByPlaceholderText("Enter address"),
+        mockSearchResults[0].address,
+      );
+
+      expect(await screen.findByText("Pasted address")).toBeTruthy();
+    });
+
+    it("does not label a previous result as the newly pasted address", async () => {
+      renderWithProviders(
+        <NavigationContainer>
+          <SendSearchContacts navigation={mockNavigation} route={mockRoute} />
+        </NavigationContainer>,
+      );
+
+      const input = await screen.findByPlaceholderText("Enter address");
+      fireEvent.changeText(input, mockSearchResults[0].address);
+      expect(await screen.findByText("Pasted address")).toBeTruthy();
+
+      // The store still has the first lookup while the second is in flight.
+      fireEvent.changeText(input, mockRecentAddresses[0].address);
+      expect(screen.queryByText("Pasted address")).toBeNull();
+      expect(screen.queryByTestId("search-suggestion-0")).toBeNull();
+    });
+
+    it("says Entered address when the address is typed", async () => {
+      renderWithProviders(
+        <NavigationContainer>
+          <SendSearchContacts navigation={mockNavigation} route={mockRoute} />
+        </NavigationContainer>,
+      );
+
+      await userEvent.type(
+        await screen.findByPlaceholderText("Enter address"),
+        mockSearchResults[0].address,
+      );
+
+      expect(await screen.findByText("Entered address")).toBeTruthy();
+      expect(screen.queryByText("Pasted address")).toBeNull();
+    });
+
+    it("says Entered address when the last keys arrive before a re-render", async () => {
+      renderWithProviders(
+        <NavigationContainer>
+          <SendSearchContacts navigation={mockNavigation} route={mockRoute} />
+        </NavigationContainer>,
+      );
+
+      const input = await screen.findByPlaceholderText("Enter address");
+      const { address } = mockSearchResults[0];
+      await userEvent.type(input, address.slice(0, -2));
+      act(() => {
+        input.props.onChangeText(address.slice(0, -1));
+        input.props.onChangeText(address);
+      });
+
+      expect(await screen.findByText("Entered address")).toBeTruthy();
+      expect(screen.queryByText("Pasted address")).toBeNull();
+    });
+
+    it("turns off autocorrect, whose changes would look like a paste", async () => {
+      renderWithProviders(
+        <NavigationContainer>
+          <SendSearchContacts navigation={mockNavigation} route={mockRoute} />
+        </NavigationContainer>,
+      );
+
+      const input = await screen.findByPlaceholderText("Enter address");
+      expect(input.props.autoCorrect).toBe(false);
+      expect(input.props.autoCapitalize).toBe("none");
+    });
+  });
+
+  describe("suggestions from recent addresses", () => {
+    beforeEach(() => {
+      (isValidStellarAddress as jest.Mock).mockReturnValue(false);
+      jest.spyOn(sendDuck, "useSendRecipientStore").mockImplementation(
+        getSendStoreMock({
+          recentAddresses: mockRecentAddresses,
+          searchError: "Invalid address format",
+          loadRecentAddresses: mockLoadRecentAddresses,
+        }),
+      );
+    });
+
+    afterEach(() => {
+      (isValidStellarAddress as jest.Mock).mockReturnValue(true);
+    });
+
+    it("suggests the recent addresses that contain a partial address", async () => {
+      renderWithProviders(
+        <NavigationContainer>
+          <SendSearchContacts navigation={mockNavigation} route={mockRoute} />
+        </NavigationContainer>,
+      );
+
+      await userEvent.type(
+        await screen.findByPlaceholderText("Enter address"),
+        "gacj",
+      );
+
+      expect(await screen.findByText("Suggestions")).toBeTruthy();
+      expect(screen.queryByText("Invalid address format")).toBeNull();
+
+      await userEvent.press(screen.getByTestId("search-suggestion-0"));
+
+      await waitFor(() => {
+        expect(mockSetDestinationAddress).toHaveBeenCalledWith(
+          mockRecentAddresses[0].address,
+          undefined,
+        );
+      });
+    });
+
+    it("suggests a recent address by its name", async () => {
+      renderWithProviders(
+        <NavigationContainer>
+          <SendSearchContacts navigation={mockNavigation} route={mockRoute} />
+        </NavigationContainer>,
+      );
+
+      await userEvent.type(
+        await screen.findByPlaceholderText("Enter address"),
+        "contact",
+      );
+
+      expect(await screen.findByText("Suggestions")).toBeTruthy();
+      expect(screen.getByTestId("search-suggestion-0")).toBeTruthy();
+    });
+
+    it("shows the error instead when no recent address matches", async () => {
+      renderWithProviders(
+        <NavigationContainer>
+          <SendSearchContacts navigation={mockNavigation} route={mockRoute} />
+        </NavigationContainer>,
+      );
+
+      await userEvent.type(
+        await screen.findByPlaceholderText("Enter address"),
+        "GZZZ",
+      );
+
+      expect(await screen.findByText("Invalid address format")).toBeTruthy();
+      expect(screen.queryByText("Suggestions")).toBeNull();
     });
   });
 

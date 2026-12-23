@@ -21,6 +21,8 @@ interface Contact {
 }
 
 interface SendStore {
+  /** Incremented on edits, selections and resets to invalidate older lookups. */
+  requestId: number;
   recentAddresses: Contact[];
   searchResults: Contact[];
   destinationAddress: string;
@@ -82,6 +84,7 @@ const initialState: Omit<
   | "prepareForSearch"
   | "resetSendRecipient"
 > = {
+  requestId: 0,
   recentAddresses: [],
   searchResults: [],
   destinationAddress: "",
@@ -203,7 +206,10 @@ export const useSendRecipientStore = create<SendStore>((set, get) => ({
    * @param searchTerm The address or federation address to search for
    */
   searchAddress: async (searchTerm: string) => {
-    set(SEARCH_RESET_STATE);
+    const requestId = get().requestId + 1;
+    set({ ...SEARCH_RESET_STATE, requestId });
+
+    const isCurrent = () => get().requestId === requestId;
 
     try {
       const { network } = useAuthenticationStore.getState();
@@ -215,6 +221,7 @@ export const useSendRecipientStore = create<SendStore>((set, get) => ({
 
       // Get current active account public key
       const activePublicKey = await getActiveAccountPublicKey();
+      if (!isCurrent()) return;
 
       const isSyntacticallyValid = isValidStellarAddress(searchTerm);
 
@@ -246,6 +253,7 @@ export const useSendRecipientStore = create<SendStore>((set, get) => ({
           const fedRecord = await StellarFederation.Server.resolve(searchTerm, {
             timeout: 10000,
           });
+          if (!isCurrent()) return;
 
           if (!StrKey.isValidEd25519PublicKey(fedRecord.account_id)) {
             set({
@@ -274,6 +282,7 @@ export const useSendRecipientStore = create<SendStore>((set, get) => ({
             return;
           }
         } catch (error) {
+          if (!isCurrent()) return;
           logger.error(
             "[sendRecipient]",
             "Federation resolution failed:",
@@ -299,9 +308,11 @@ export const useSendRecipientStore = create<SendStore>((set, get) => ({
             getFundingLookupAddress(resolvedAddress),
             network,
           );
+          if (!isCurrent()) return;
           isFunded = !!account;
         }
       } catch (error: unknown) {
+        if (!isCurrent()) return;
         let isNotFoundError = false;
 
         if (
@@ -348,6 +359,7 @@ export const useSendRecipientStore = create<SendStore>((set, get) => ({
         searchError: null,
       });
     } catch (error) {
+      if (!isCurrent()) return;
       logger.error("[sendRecipient]", "Error searching for address:", error);
 
       set({
@@ -374,24 +386,20 @@ export const useSendRecipientStore = create<SendStore>((set, get) => ({
    * @param fedAddress The federation address the destination came from, if any
    */
   setDestinationAddress: (address: string, fedAddress?: string) => {
-    if (isContractDestination(address)) {
-      set({
-        destinationAddress: address,
-        federationAddress: fedAddress || "",
-        isValidDestination: true,
-        isDestinationFunded: false,
-      });
-      return;
-    }
-
-    const { network } = useAuthenticationStore.getState();
-
+    const requestId = get().requestId + 1;
+    const isContract = isContractDestination(address);
     set({
+      requestId,
+      isSearching: false,
+      searchError: null,
       destinationAddress: address,
       federationAddress: fedAddress || "",
       isValidDestination: true,
-      isDestinationFunded: null, // Will be updated async
+      isDestinationFunded: isContract ? false : null,
     });
+    if (isContract) return;
+
+    const { network } = useAuthenticationStore.getState();
 
     // Fetch the account funding status asynchronously
     (async () => {
@@ -400,10 +408,12 @@ export const useSendRecipientStore = create<SendStore>((set, get) => ({
           getFundingLookupAddress(address),
           network,
         );
+        if (get().requestId !== requestId) return;
         set({
           isDestinationFunded: !!account,
         });
       } catch (error) {
+        if (get().requestId !== requestId) return;
         logger.error(
           "[sendRecipient]",
           "Failed to check account status:",
@@ -427,12 +437,13 @@ export const useSendRecipientStore = create<SendStore>((set, get) => ({
   },
 
   prepareForSearch: () => {
-    set(SEARCH_RESET_STATE);
+    set({ ...SEARCH_RESET_STATE, requestId: get().requestId + 1 });
   },
 
   resetSendRecipient: () => {
     set({
       ...initialState,
+      requestId: get().requestId + 1,
     });
   },
 }));
