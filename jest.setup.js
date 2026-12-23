@@ -166,6 +166,7 @@ jest.mock("@react-native-async-storage/async-storage", () =>
 
 jest.mock("helpers/localeUtils", () => ({
   getDeviceLanguage: jest.fn().mockReturnValue("en"),
+  getRawDeviceLanguage: jest.fn().mockReturnValue("en"),
   isSupportedLanguage: jest.fn().mockReturnValue(true),
 }));
 

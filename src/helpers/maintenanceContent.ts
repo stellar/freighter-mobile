@@ -2,7 +2,7 @@ import {
   NoticeBannerVariants,
   type NoticeBannerVariant,
 } from "components/sds/NoticeBanner";
-import { getDeviceLanguage } from "helpers/localeUtils";
+import { getRawDeviceLanguage } from "helpers/localeUtils";
 
 type LocalizedString = {
   [lang: string]: string | undefined;
@@ -39,7 +39,7 @@ const getLocalizedString = (
   fallback: string,
 ): string => {
   if (!obj) return fallback;
-  const lang = getDeviceLanguage();
+  const lang = getRawDeviceLanguage();
   const value = obj[lang] ?? obj.en;
   return typeof value === "string" && value.trim() ? value : fallback;
 };
@@ -49,7 +49,7 @@ const getLocalizedStringArray = (
   fallback: string[],
 ): string[] => {
   if (!obj) return fallback;
-  const lang = getDeviceLanguage();
+  const lang = getRawDeviceLanguage();
   const value = obj[lang] ?? obj.en;
   if (!Array.isArray(value)) return fallback;
   return value.filter(
@@ -60,7 +60,7 @@ const getLocalizedStringArray = (
 /**
  * Parses the maintenance_banner Amplitude flag payload into localized content.
  * Payload shape:
- *   { theme, url?, banner: { title: { en, pt } }, modal?: { title: { en, pt }, body: { en: [], pt: [] } } }
+ *   { theme, url?, banner: { title: { en, pt, ... } }, modal?: { title: { en, pt, ... }, body: { en: [], pt: [], ... } } }
  */
 export const maintenanceBannerContent = (flag: {
   enabled: boolean;
@@ -100,7 +100,7 @@ export const maintenanceBannerContent = (flag: {
 /**
  * Parses the maintenance_screen Amplitude flag payload into localized content.
  * Payload shape:
- *   { content: { title: { en, pt }, body: { en: [], pt: [] } } }
+ *   { content: { title: { en, pt, ... }, body: { en: [], pt: [], ... } } }
  */
 export const maintenanceScreenContent = (flag: {
   enabled: boolean;

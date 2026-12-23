@@ -10,6 +10,7 @@ import {
   readPromoBannerFlags,
   selectPromoBannersForNetwork,
 } from "helpers/promoBannerFlags";
+import i18n from "i18n";
 import { getExperimentClient } from "services/analytics/core";
 
 import { createMockExperimentClient } from "../../__mocks__/experimentClient";
@@ -220,6 +221,26 @@ describe("fetchFeatureFlags with banner flags", () => {
     client.all.mockReturnValue({});
     await useRemoteConfigStore.getState().fetchFeatureFlags();
     expect(useRemoteConfigStore.getState().promoBanners).toEqual([]);
+  });
+
+  it("registers a banner's translations and removes them with the banner", async () => {
+    const client = createMockExperimentClient();
+    client.all.mockReturnValue({
+      promo_banner_ethena: on(validPayload),
+    } as ReturnType<typeof client.all>);
+    mockGetExperimentClient.mockReturnValue(client);
+
+    await useRemoteConfigStore.getState().fetchFeatureFlags();
+    expect(i18n.hasResourceBundle("pt", "promo_banner_ethena")).toBe(true);
+
+    // A failed fetch keeps the banner, so it keeps its translations.
+    client.fetch.mockRejectedValueOnce(new Error("offline"));
+    await useRemoteConfigStore.getState().fetchFeatureFlags();
+    expect(i18n.hasResourceBundle("pt", "promo_banner_ethena")).toBe(true);
+
+    client.all.mockReturnValue({});
+    await useRemoteConfigStore.getState().fetchFeatureFlags();
+    expect(i18n.hasResourceBundle("pt", "promo_banner_ethena")).toBe(false);
   });
 
   it("keeps the last good banners when a fetch fails", async () => {
